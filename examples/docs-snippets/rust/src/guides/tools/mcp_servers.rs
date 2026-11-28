@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/tools/mcp-servers/>.
+//! Samples for <https://strata.datalium.dev/guides/tools/mcp-servers/>.
 //!
 //! The samples connect to `inventory-mcp`, this crate's example
 //! `examples/inventory-mcp`: as a stdio child process found on the `PATH` by

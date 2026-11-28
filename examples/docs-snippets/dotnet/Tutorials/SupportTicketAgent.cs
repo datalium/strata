@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/tutorials/support-ticket-agent/
+// Samples for https://strata.datalium.dev/tutorials/support-ticket-agent/
 //
 // The tutorial builds Program.cs a step at a time. Each class below is the program as it stands after one step,
 // with the samples that step adds, and FullProgram is the program the page ends with. Program.cs is top-level

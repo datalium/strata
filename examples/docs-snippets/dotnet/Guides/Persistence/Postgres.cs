@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/persistence/postgres/
+// Samples for https://strata.datalium.dev/guides/persistence/postgres/
 //
 // Each sample is in a namespace block of its own, so it can show its own `using` lines. Every test opens its
 // stores in a Postgres schema of its own (PostgresSandbox), so the thread IDs the page shows can't collide with

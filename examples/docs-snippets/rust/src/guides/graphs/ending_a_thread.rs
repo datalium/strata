@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/graphs/ending-a-thread/>.
+//! Samples for <https://strata.datalium.dev/guides/graphs/ending-a-thread/>.
 //!
 //! Each sample starts with its own `use` lines, so each is in a module of its own.
 

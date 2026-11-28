@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/persistence/redis/
+// Samples for https://strata.datalium.dev/guides/persistence/redis/
 //
 // Each sample has its own using lines, so each one is in a namespace block of its own. The tests need the Redis at
 // STRATA_TEST_REDIS_URL, which CI sets to redis://localhost:6379, the URL the samples show. Each test writes under a

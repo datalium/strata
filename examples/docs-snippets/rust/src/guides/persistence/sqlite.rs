@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/persistence/sqlite/>.
+//! Samples for <https://strata.datalium.dev/guides/persistence/sqlite/>.
 //!
 //! Every test uses a SQLite file of its own in the temp directory.
 

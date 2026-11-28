@@ -1,4 +1,4 @@
-//! Samples for the pages under <https://stratamesh.dev/guides/production/>.
+//! Samples for the pages under <https://strata.datalium.dev/guides/production/>.
 
 mod hosting;
 mod multiple_workers;

@@ -1,4 +1,4 @@
-//! The tutorial's `src/scripted_model.rs`, for <https://stratamesh.dev/tutorials/llm-agent/>.
+//! The tutorial's `src/scripted_model.rs`, for <https://strata.datalium.dev/tutorials/llm-agent/>.
 
 // docs:begin tutorials/llm-agent/scripted-model
 use std::collections::VecDeque;

@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/production/observability/
+// Samples for https://strata.datalium.dev/guides/production/observability/
 
 // docs:begin guides/production/observability/opentelemetry
 using Datalium.Strata.Observability;

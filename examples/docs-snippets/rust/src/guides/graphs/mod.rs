@@ -1,4 +1,4 @@
-//! Samples for the pages under <https://stratamesh.dev/guides/graphs/>.
+//! Samples for the pages under <https://strata.datalium.dev/guides/graphs/>.
 
 mod ending_a_thread;
 mod event_waits_and_timers;

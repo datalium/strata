@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/reference/configuration/: the full appsettings.json, a whole-file sample in
+// Samples for https://strata.datalium.dev/reference/configuration/: the full appsettings.json, a whole-file sample in
 // files/reference/configuration/. The tests bind it, then start hosts on it: one on the SQLite stores with the
 // scheduler, retention, the memory retention and the wake and recovery drivers, and one each on the Postgres and
 // Redis stores when STRATA_TEST_POSTGRES_URL / STRATA_TEST_REDIS_URL are set.

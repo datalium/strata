@@ -1,4 +1,4 @@
-// The tutorial's PicnicTools.cs, for https://stratamesh.dev/tutorials/llm-agent/.
+// The tutorial's PicnicTools.cs, for https://strata.datalium.dev/tutorials/llm-agent/.
 
 // docs:begin tutorials/llm-agent/tools
 using Datalium.Strata.Tools;

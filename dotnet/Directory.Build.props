@@ -9,7 +9,7 @@
     <Company>Datalium</Company>
     <Copyright>Copyright (c) Datalium</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageProjectUrl>https://stratamesh.ai</PackageProjectUrl>
+    <PackageProjectUrl>https://strata.datalium.ai</PackageProjectUrl>
     <RepositoryUrl>https://github.com/datalium/strata</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>agents;orchestration;state-graph;llm;workflow</PackageTags>

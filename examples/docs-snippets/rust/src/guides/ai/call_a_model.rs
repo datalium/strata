@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/ai/call-a-model/>. A stand-in model, `Answering`, answers every
+//! Samples for <https://strata.datalium.dev/guides/ai/call-a-model/>. A stand-in model, `Answering`, answers every
 //! call, so the tests need no provider. The streaming sample prints the answer, so the test that checks what
 //! it prints runs it in a child process (`run_alone`).
 

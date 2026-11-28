@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/persistence/strata-cloud/
+// Samples for https://strata.datalium.dev/guides/persistence/strata-cloud/
 //
 // Each sample has its own using lines, so each one is in a namespace block of its own. The store, run and decision
 // worker samples talk to a live Strata Cloud: like strata's CloudLiveTests, they need STRATA_CLOUD_URL and

@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/tutorials/llm-agent/. The tutorial builds one program: its Program.cs is the
+// Samples for https://strata.datalium.dev/tutorials/llm-agent/. The tutorial builds one program: its Program.cs is the
 // tutorials/llm-agent/program region below (the FullProgram test, with --scripted), and its PicnicTools.cs and
 // ScriptedModel.cs are in LlmAgent/. The steps that show code in another order than Program.cs are in
 // LlmAgentStepsSamples, with their own copies of the types.

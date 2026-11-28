@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/ai/long-term-memory/>.
+//! Samples for <https://strata.datalium.dev/guides/ai/long-term-memory/>.
 //!
 //! The stores sample needs `STRATA_TEST_POSTGRES_URL` (with pgvector) and `STRATA_TEST_REDIS_URL` (Redis 8).
 //! Without them it prints `SKIPPED` and passes, unless `STRATA_REQUIRE_BACKENDS=1`. Its Postgres tables go in

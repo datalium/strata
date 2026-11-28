@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/graphs/loop-circuit-breaker/
+// Samples for https://strata.datalium.dev/guides/graphs/loop-circuit-breaker/
 
 // docs:begin guides/graphs/loop-circuit-breaker/compile
 using Datalium.Strata.Graph;

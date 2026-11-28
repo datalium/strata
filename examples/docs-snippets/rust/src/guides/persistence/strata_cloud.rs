@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/persistence/strata-cloud/>.
+//! Samples for <https://strata.datalium.dev/guides/persistence/strata-cloud/>.
 //!
 //! The store, run and decision worker samples talk to a live Strata Cloud:
 //! like `strata-cloud`'s `tests/live.rs`, they need `STRATA_CLOUD_URL` and

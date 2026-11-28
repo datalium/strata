@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/ai/model-routes/>.
+//! Samples for <https://strata.datalium.dev/guides/ai/model-routes/>.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

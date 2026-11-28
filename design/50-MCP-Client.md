@@ -463,7 +463,7 @@ Rust's `StrataTool::name()` returns `&'static str`, and `ToolRegistry` keys on i
 
 - **.NET:** the sixth package. It goes in `Datalium.Strata.sln` and `Package.props`, in `pack-smoke.sh` (packed and checked), in the `PackageSmoke` app (which connects to the stdio fixture server through the package alone), and in design/36.
 - **Rust:** the seventh published crate. It goes in the workspace members, and in `[workspace.dependencies]` pinned at `=<version>` (which `versions.sh` checks). `cargo package --workspace --exclude strata-bench` builds it from its package. Cargo features `stdio` and `http`, both on by default, so a build that only uses one doesn't compile the other (and `http` brings `reqwest`).
-- **Docs:** `CHANGELOG.md`, the stratamesh.dev page and the Known limitations page (STR-92's other tasks).
+- **Docs:** `CHANGELOG.md`, the strata.datalium.dev page and the Known limitations page (STR-92's other tasks).
 
 ---
 

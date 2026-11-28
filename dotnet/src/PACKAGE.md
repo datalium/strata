@@ -23,8 +23,8 @@ An application usually references `Datalium.Strata.Hosting` alone: it brings the
 
 ## Links
 
-- Documentation: https://stratamesh.dev
+- Documentation: https://strata.datalium.dev
 - Source and changelog: https://github.com/datalium/strata
-- Known limitations: https://stratamesh.dev/reference/known-limitations/
+- Known limitations: https://strata.datalium.dev/reference/known-limitations/
 - Contact: strata@datalium.com
 - Security issues: see SECURITY.md in the repository. Please don't email them to the contact address

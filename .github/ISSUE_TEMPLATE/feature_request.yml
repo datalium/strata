@@ -7,7 +7,7 @@ body:
           value: |
               Thanks for the idea. For an open-ended question or an early idea, a [discussion](https://github.com/datalium/strata/discussions) may be a better start.
 
-              Check the [Known limitations](https://stratamesh.dev/reference/known-limitations/) first: it may already be planned.
+              Check the [Known limitations](https://strata.datalium.dev/reference/known-limitations/) first: it may already be planned.
 
     - type: textarea
       id: problem

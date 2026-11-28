@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/graphs/event-waits-and-timers/
+// Samples for https://strata.datalium.dev/guides/graphs/event-waits-and-timers/
 
 using System.Globalization;
 using Datalium.Strata.Graph;

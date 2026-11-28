@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/graphs/parallel-execution/
+// Samples for https://strata.datalium.dev/guides/graphs/parallel-execution/
 
 // docs:begin guides/graphs/parallel-execution/branches
 using Datalium.Strata.Graph;

@@ -1,4 +1,4 @@
-//! Samples for the pages under <https://stratamesh.dev/guides/>.
+//! Samples for the pages under <https://strata.datalium.dev/guides/>.
 
 mod ai;
 mod graphs;

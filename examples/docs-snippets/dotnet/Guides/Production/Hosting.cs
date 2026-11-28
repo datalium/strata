@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/production/hosting/
+// Samples for https://strata.datalium.dev/guides/production/hosting/
 
 using System.Collections.Concurrent;
 using System.Diagnostics;

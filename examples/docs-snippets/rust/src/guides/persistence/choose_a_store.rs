@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/persistence/choose-a-store/>.
+//! Samples for <https://strata.datalium.dev/guides/persistence/choose-a-store/>.
 //!
 //! The Postgres tests need `STRATA_TEST_POSTGRES_URL` and the Redis test
 //! `STRATA_TEST_REDIS_URL`: without them they print `SKIPPED` and pass, unless

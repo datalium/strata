@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/graphs/map-fan-out/
+// Samples for https://strata.datalium.dev/guides/graphs/map-fan-out/
 
 using System.Globalization;
 using Datalium.Strata.Graph;

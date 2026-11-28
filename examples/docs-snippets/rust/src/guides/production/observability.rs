@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/production/observability/>.
+//! Samples for <https://strata.datalium.dev/guides/production/observability/>.
 
 use std::cell::RefCell;
 use std::sync::Arc;

@@ -7,7 +7,7 @@ body:
           value: |
               Thanks for reporting a bug. **Security issues don't go here:** follow [SECURITY.md](https://github.com/datalium/strata/blob/main/SECURITY.md) instead.
 
-              Before you open it, check the [Known limitations](https://stratamesh.dev/reference/known-limitations/) and the existing issues.
+              Before you open it, check the [Known limitations](https://strata.datalium.dev/reference/known-limitations/) and the existing issues.
 
     - type: input
       id: version

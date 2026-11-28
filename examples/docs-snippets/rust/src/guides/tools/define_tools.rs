@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/tools/define-tools/>.
+//! Samples for <https://strata.datalium.dev/guides/tools/define-tools/>.
 
 use std::sync::Arc;
 

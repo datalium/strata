@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/tools/define-tools/
+// Samples for https://strata.datalium.dev/guides/tools/define-tools/
 //
 // A sample that starts with using lines has a namespace block of its own: using directives can only open a
 // namespace, so each block's are the ones its sample shows.

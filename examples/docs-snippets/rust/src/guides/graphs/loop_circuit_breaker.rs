@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/graphs/loop-circuit-breaker/>.
+//! Samples for <https://strata.datalium.dev/guides/graphs/loop-circuit-breaker/>.
 //!
 //! The page shows the whole program, `main` included, so the first sample is a `main` that the test calls.
 

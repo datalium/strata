@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/concepts/graphs/
+// Samples for https://strata.datalium.dev/concepts/graphs/
 
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;

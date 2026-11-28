@@ -7,9 +7,9 @@
 
 Datalium Strata is a type-safe, compiled, open-source, high-performance, and native agentic AI orchestration framework targeting the Rust and .NET/C# ecosystems, built for high-concurrency production workloads.
 
-The current version is `0.9.0`, the first **stable release**. Read [What 0.9.0 means](#what-090-means) and the [Known limitations](https://stratamesh.dev/reference/known-limitations/) before you build on it.
+The current version is `0.9.0`, the first **stable release**. Read [What 0.9.0 means](#what-090-means) and the [Known limitations](https://strata.datalium.dev/reference/known-limitations/) before you build on it.
 
-**Documentation:** [stratamesh.dev](https://stratamesh.dev) · **Quickstart:** [stratamesh.dev/start-here/quickstart](https://stratamesh.dev/start-here/quickstart/)
+**Documentation:** [strata.datalium.dev](https://strata.datalium.dev) · **Quickstart:** [strata.datalium.dev/start-here/quickstart](https://strata.datalium.dev/start-here/quickstart/)
 
 ## What it does
 
@@ -41,7 +41,7 @@ cargo add datalium-strata@0.9.0 datalium-strata-memory@0.9.0
 
 **The `strata` CLI:** download the binary for your platform from the [latest release](https://github.com/datalium/strata/releases) (`strata-linux-x64`, `strata-macos-x64` or `strata-windows-x64.exe`) and check it against `SHA256SUMS.txt`. There is no ARM64 build yet.
 
-The [Installation](https://stratamesh.dev/start-here/installation/) page lists every package and crate.
+The [Installation](https://strata.datalium.dev/start-here/installation/) page lists every package and crate.
 
 ## A first graph
 
@@ -111,7 +111,7 @@ Delete the `AddEdge` / `add_edge` line and compiling fails in both languages wit
 [STRATA_ERR_ORPHAN] Node 'Punctuate' is isolated and unreachable from the entry point 'Compose'.
 ```
 
-The [Quickstart](https://stratamesh.dev/start-here/quickstart/) explains each line. The [support ticket agent tutorial](https://stratamesh.dev/tutorials/support-ticket-agent/) adds a tool call and a pause for approval.
+The [Quickstart](https://strata.datalium.dev/start-here/quickstart/) explains each line. The [support ticket agent tutorial](https://strata.datalium.dev/tutorials/support-ticket-agent/) adds a tool call and a pause for approval.
 
 ## Demos
 
@@ -136,7 +136,7 @@ Most run without an API key. The ones that need a model say so at the top of the
 
 `1.0.0-rc.1`, planned for 2026-12-14, adds a review of the public API in both engines, with checks in CI that catch a breaking change, a written stability promise and a support statement. It also brings the MCP client and read-only store opening. 1.0 follows once a team outside Datalium runs Strata in production, someone outside Datalium has reproduced the [benchmarks](benchmarks/RESULTS.md), and the checkpoint schema has stayed stable through a release. It doesn't wait for Strata Cloud.
 
-The [Known limitations](https://stratamesh.dev/reference/known-limitations/) page lists what isn't built yet, and what to do in the meantime.
+The [Known limitations](https://strata.datalium.dev/reference/known-limitations/) page lists what isn't built yet, and what to do in the meantime.
 
 ## Repository layout
 
@@ -162,4 +162,4 @@ The [Known limitations](https://stratamesh.dev/reference/known-limitations/) pag
 
 Apache License 2.0. See [LICENSE](LICENSE). Strata is open source under Apache 2.0, and it stays that way.
 
-Datalium Strata · [stratamesh.ai](https://stratamesh.ai)
+Datalium Strata · [strata.datalium.ai](https://strata.datalium.ai)

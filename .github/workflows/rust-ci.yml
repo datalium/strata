@@ -106,7 +106,7 @@ jobs:
               working-directory: examples/rust-agent
               run: cargo test
 
-            # strata-management ADR-0001 rule 2: every Rust sample on stratamesh.dev is a region in one of these tests.
+            # strata-management ADR-0001 rule 2: every Rust sample on strata.datalium.dev is a region in one of these tests.
             - name: Run Docs Samples (examples/docs-snippets)
               working-directory: examples/docs-snippets/rust
               run: cargo test

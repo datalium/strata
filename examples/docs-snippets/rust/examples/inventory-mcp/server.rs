@@ -1,5 +1,5 @@
 //! The inventory MCP server of the samples for
-//! <https://stratamesh.dev/guides/tools/mcp-servers/>. It speaks the stateless
+//! <https://strata.datalium.dev/guides/tools/mcp-servers/>. It speaks the stateless
 //! 2026-07-28 revision only, and has three tools: `lookup_stock` (text, or the
 //! tool's own error for an unknown SKU, or a JSON-RPC error without a SKU),
 //! `list_warehouses` (structured content) and `reserve_stock`. The C# twin,

@@ -1,4 +1,4 @@
-//! The tutorial's `src/tools.rs`, for <https://stratamesh.dev/tutorials/llm-agent/>.
+//! The tutorial's `src/tools.rs`, for <https://strata.datalium.dev/tutorials/llm-agent/>.
 
 // docs:begin tutorials/llm-agent/tools
 use datalium_strata::prelude::*;
