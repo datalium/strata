@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/tools/tool-middleware/>.
+//! Samples for <https://strata.datalium.dev/guides/tools/tool-middleware/>.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

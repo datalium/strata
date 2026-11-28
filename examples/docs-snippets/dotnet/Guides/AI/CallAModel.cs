@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/ai/call-a-model/. A stand-in model, AnsweringChatClient, answers every
+// Samples for https://strata.datalium.dev/guides/ai/call-a-model/. A stand-in model, AnsweringChatClient, answers every
 // call, so the tests need no provider.
 
 // docs:begin guides/ai/call-a-model/create-client

@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/ai/build-an-agent/>.
+//! Samples for <https://strata.datalium.dev/guides/ai/build-an-agent/>.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

@@ -1,4 +1,4 @@
-# The Rust code samples on stratamesh.dev (strata-management ADR-0001, rule 2). Each sample is a region in a
+# The Rust code samples on strata.datalium.dev (strata-management ADR-0001, rule 2). Each sample is a region in a
 # test, so CI compiles it and runs it. examples/docs-snippets/README.md describes the region markers.
 [package]
 name = "strata-docs-snippets"

@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/human-in-the-loop/pause-for-approval/
+// Samples for https://strata.datalium.dev/guides/human-in-the-loop/pause-for-approval/
 //
 // The page shows the using lines of three samples, so the file has a namespace block for each: a using
 // directive must come before the members of its block.

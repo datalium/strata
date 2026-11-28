@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/start-here/quickstart/
+// Samples for https://strata.datalium.dev/start-here/quickstart/
 
 // docs:begin start-here/quickstart/program
 using Datalium.Strata.Graph;

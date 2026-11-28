@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/persistence/retention-and-storage-size/
+// Samples for https://strata.datalium.dev/guides/persistence/retention-and-storage-size/
 //
 // Each sample has its own using lines, so each one is in a namespace block of its own. The samples name SQLite files
 // and a blob folder relative to the working folder, the test's output folder: each test deletes them before and after.

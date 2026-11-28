@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/production/multiple-workers/>.
+//! Samples for <https://strata.datalium.dev/guides/production/multiple-workers/>.
 
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};

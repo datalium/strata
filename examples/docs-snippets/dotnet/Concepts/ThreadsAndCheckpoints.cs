@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/concepts/threads-and-checkpoints/
+// Samples for https://strata.datalium.dev/concepts/threads-and-checkpoints/
 
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;

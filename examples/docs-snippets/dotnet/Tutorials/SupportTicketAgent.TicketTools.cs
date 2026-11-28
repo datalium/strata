@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/tutorials/support-ticket-agent/: the tutorial's TicketTools.cs, a file of
+// Samples for https://strata.datalium.dev/tutorials/support-ticket-agent/: the tutorial's TicketTools.cs, a file of
 // its own on the page too. SupportTicketAgent.cs runs it.
 
 // docs:begin tutorials/support-ticket-agent/ticket-tools

@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/ai/model-routes/
+// Samples for https://strata.datalium.dev/guides/ai/model-routes/
 
 // docs:begin guides/ai/model-routes/build-route
 using Datalium.Strata.AI;

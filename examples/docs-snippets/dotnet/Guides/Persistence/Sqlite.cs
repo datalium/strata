@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/persistence/sqlite/
+// Samples for https://strata.datalium.dev/guides/persistence/sqlite/
 //
 // The first sample is in a namespace block of its own, so it can show its own `using` lines. Every test uses a
 // SQLite file of its own in the temp directory.

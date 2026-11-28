@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/production/hosting/>.
+//! Samples for <https://strata.datalium.dev/guides/production/hosting/>.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

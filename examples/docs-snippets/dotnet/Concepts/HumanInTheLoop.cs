@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/concepts/human-in-the-loop/
+// Samples for https://strata.datalium.dev/concepts/human-in-the-loop/
 
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;

@@ -29,7 +29,7 @@ Each entry ends with the wire formats that version writes and reads. The rules b
     - Where the database can, it enforces this too. SQLite opens read-only with `PRAGMA query_only`, and Postgres sessions run with `default_transaction_read_only`, so a role that can only `SELECT`, or a standby, works. On Redis 7 and later the read scripts run with `EVAL_RO`, so a user denied writes and `EVAL` works.
     - `IsReadOnly` / `is_read_only()` says which kind a store is.
   - Writable stores are unchanged.
-  - **Docs samples** for the stratamesh.dev pages that show it (`/guides/persistence/choose-a-store/`, and the SQLite, Postgres and Redis guides), in `examples/docs-snippets/` in both languages, tested like the others.
+  - **Docs samples** for the strata.datalium.dev pages that show it (`/guides/persistence/choose-a-store/`, and the SQLite, Postgres and Redis guides), in `examples/docs-snippets/` in both languages, tested like the others.
 - **The `strata` CLI opens every store read-only**, so an inspector no longer changes what it inspects. For users this means:
   - A missing SQLite path is an error. It used to create an empty database and list nothing.
   - A database at `checkpoints` version 0, from before the version table, is refused, not migrated. Open it once with a runtime first.
@@ -50,7 +50,7 @@ Each entry ends with the wire formats that version writes and reads. The rules b
   - **No engine API changes.** Rust's `StrataTool::name()` stays `&'static str`. The crate interns each tool name it learns, once per distinct name, so reconnecting doesn't leak more. In Rust, `StrataError::ToolCallFailed`'s doc now also covers a tool that knows why it failed.
   - **Not built:** Strata as an MCP server, resources, prompts, sampling, roots, elicitation, subscriptions, progress, the tasks extension, full OAuth 2.1, and the old HTTP+SSE transport.
   - **New shared test fixtures** in `schema/fixtures/mcp/`. These are tests both engines pass, not formats Strata writes.
-  - **Docs samples** for the stratamesh.dev page `/guides/tools/mcp-servers/`, in `examples/docs-snippets/` in both languages, tested like the others. They connect to `inventory-mcp`, a small MCP server of their own (`examples/docs-snippets/inventory-mcp`, and the Rust crate's `inventory-mcp` example), over stdio and HTTP.
+  - **Docs samples** for the strata.datalium.dev page `/guides/tools/mcp-servers/`, in `examples/docs-snippets/` in both languages, tested like the others. They connect to `inventory-mcp`, a small MCP server of their own (`examples/docs-snippets/inventory-mcp`, and the Rust crate's `inventory-mcp` example), over stdio and HTTP.
 - **The crash contract and the idempotency key's format are now part of STRATA-SPEC-005** (section 10). Both used to be written down only in `design/33`. The section says which checkpoint is saved before a node runs, what a recovery runs again, and why that is at least once. It also gives the exact format of `NodeContext.IdempotencyKey` (Rust `idempotency_key()`), with the steps for deriving a recovered node's key from a checkpoint, and what the key doesn't promise.
   - **What a caller must do:** treat the key as an opaque string and compare it for equality. Don't reuse a thread id for a new run, or a run id you supply.
   - **Two executions no longer share a key.** A `/` in a thread id, a node name or a branch name could make them collide: thread `t/G` with node `b`, branch `b` of group `G` in thread `t`, and a node named `G/b` all got `t/G/b#1`. Both engines now:

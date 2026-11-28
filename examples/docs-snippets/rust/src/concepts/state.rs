@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/concepts/state/>.
+//! Samples for <https://strata.datalium.dev/concepts/state/>.
 
 // docs:begin concepts/state/cross-language
 use serde::{Deserialize, Serialize};

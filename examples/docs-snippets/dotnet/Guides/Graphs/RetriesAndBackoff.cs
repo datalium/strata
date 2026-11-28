@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/graphs/retries-and-backoff/
+// Samples for https://strata.datalium.dev/guides/graphs/retries-and-backoff/
 
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;

@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/graphs/retries-and-backoff/>.
+//! Samples for <https://strata.datalium.dev/guides/graphs/retries-and-backoff/>.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};

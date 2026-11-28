@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/persistence/retention-and-storage-size/>.
+//! Samples for <https://strata.datalium.dev/guides/persistence/retention-and-storage-size/>.
 //!
 //! Some samples name a SQLite file or a blob folder relative to the working
 //! folder, which `cargo test` sets to this crate's folder: those tests delete

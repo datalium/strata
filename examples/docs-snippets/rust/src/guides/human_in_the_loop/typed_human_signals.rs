@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/human-in-the-loop/typed-human-signals/>.
+//! Samples for <https://strata.datalium.dev/guides/human-in-the-loop/typed-human-signals/>.
 
 use std::error::Error;
 use std::sync::{Arc, Mutex};

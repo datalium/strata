@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/tutorials/llm-agent/>. The tutorial builds one program: its
+//! Samples for <https://strata.datalium.dev/tutorials/llm-agent/>. The tutorial builds one program: its
 //! `src/main.rs` is this file's `program` region, and its `src/tools.rs` and `src/scripted_model.rs` are
 //! `llm_agent/tools.rs` and `llm_agent/scripted_model.rs`. The steps that show code in another order than
 //! `main.rs` are in the tests below it, with their own copies of the types.

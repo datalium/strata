@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/guides/graphs/subgraphs/>.
+//! Samples for <https://strata.datalium.dev/guides/graphs/subgraphs/>.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};

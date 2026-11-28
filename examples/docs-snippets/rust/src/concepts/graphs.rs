@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/concepts/graphs/>.
+//! Samples for <https://strata.datalium.dev/concepts/graphs/>.
 
 use std::sync::Arc;
 

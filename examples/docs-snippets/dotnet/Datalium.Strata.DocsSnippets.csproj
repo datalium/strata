@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The C# code samples on stratamesh.dev (strata-management ADR-0001, rule 2). Each sample is a region in a
+  <!-- The C# code samples on strata.datalium.dev (strata-management ADR-0001, rule 2). Each sample is a region in a
        test, so CI compiles it and runs it. examples/docs-snippets/README.md describes the region markers. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

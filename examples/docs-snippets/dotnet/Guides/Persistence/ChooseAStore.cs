@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/persistence/choose-a-store/
+// Samples for https://strata.datalium.dev/guides/persistence/choose-a-store/
 //
 // Each sample is in a namespace block of its own, so it can show its own `using` lines. The Postgres tests need
 // STRATA_TEST_POSTGRES_URL and the Redis test STRATA_TEST_REDIS_URL: they skip without them, and fail without

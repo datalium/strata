@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/tools/mcp-servers/
+// Samples for https://strata.datalium.dev/guides/tools/mcp-servers/
 //
 // The samples connect to inventory-mcp, the small MCP server in examples/docs-snippets/inventory-mcp: as a stdio child
 // process found on the PATH by its name, as a reader's own server would be, and behind Kestrel on loopback for HTTP.

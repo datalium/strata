@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/production/multiple-workers/
+// Samples for https://strata.datalium.dev/guides/production/multiple-workers/
 
 using System.Collections.Concurrent;
 using System.Text.Json.Serialization;

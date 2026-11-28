@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/start-here/quickstart/>. The sample is the whole of `src/main.rs`, so
+//! Samples for <https://strata.datalium.dev/start-here/quickstart/>. The sample is the whole of `src/main.rs`, so
 //! [`main_runs`] runs it in a child process and checks what it prints.
 
 // docs:begin start-here/quickstart/program

@@ -1,4 +1,4 @@
-//! Samples for the pages under <https://stratamesh.dev/concepts/>.
+//! Samples for the pages under <https://strata.datalium.dev/concepts/>.
 
 mod graphs;
 mod human_in_the_loop;

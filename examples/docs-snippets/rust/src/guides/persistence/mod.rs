@@ -1,4 +1,4 @@
-//! Samples for the pages under <https://stratamesh.dev/guides/persistence/>.
+//! Samples for the pages under <https://strata.datalium.dev/guides/persistence/>.
 
 mod choose_a_store;
 mod postgres;

@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/human-in-the-loop/typed-human-signals/
+// Samples for https://strata.datalium.dev/guides/human-in-the-loop/typed-human-signals/
 
 // docs:begin guides/human-in-the-loop/typed-human-signals/graph
 using System.Text.Json;

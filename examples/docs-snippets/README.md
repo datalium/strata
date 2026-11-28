@@ -1,6 +1,6 @@
 # Docs snippets
 
-The code samples on [stratamesh.dev](https://stratamesh.dev). Each one is a region inside a test, so CI compiles every sample and runs it (strata-management ADR-0001, rule 2). The docs site copies the regions from a release tag.
+The code samples on [strata.datalium.dev](https://strata.datalium.dev). Each one is a region inside a test, so CI compiles every sample and runs it (strata-management ADR-0001, rule 2). The docs site copies the regions from a release tag.
 
 | Folder | What it is | Run it |
 |---|---|---|

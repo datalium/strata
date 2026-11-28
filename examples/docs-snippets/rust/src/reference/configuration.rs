@@ -1,4 +1,4 @@
-//! Samples for <https://stratamesh.dev/reference/configuration/>: the full `strata.json`, a whole-file sample
+//! Samples for <https://strata.datalium.dev/reference/configuration/>: the full `strata.json`, a whole-file sample
 //! in `files/reference/configuration/`. The test parses it into `StrataSettings`, checks the values, and
 //! opens what it describes: the SQLite stores, the scheduler, a memory store, and a host with every driver.
 //! The Postgres and Redis stores open when `STRATA_TEST_POSTGRES_URL` / `STRATA_TEST_REDIS_URL` are set.

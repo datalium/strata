@@ -7,5 +7,5 @@ contact_links:
       url: https://github.com/datalium/strata/security/advisories/new
       about: Report a vulnerability privately. Please don't open a public issue.
     - name: Documentation
-      url: https://stratamesh.dev
+      url: https://strata.datalium.dev
       about: Guides, concepts and reference for Datalium Strata.

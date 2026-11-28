@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/graphs/ending-a-thread/
+// Samples for https://strata.datalium.dev/guides/graphs/ending-a-thread/
 
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;

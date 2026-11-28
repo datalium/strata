@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/ai/long-term-memory/
+// Samples for https://strata.datalium.dev/guides/ai/long-term-memory/
 //
 // A sample that starts with using lines has a namespace block of its own: using directives can only open a
 // namespace, so each block's are the ones its sample shows, after the ones the test around it needs.

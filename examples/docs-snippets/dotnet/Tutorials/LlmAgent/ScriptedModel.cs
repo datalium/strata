@@ -1,4 +1,4 @@
-// The tutorial's ScriptedModel.cs, for https://stratamesh.dev/tutorials/llm-agent/.
+// The tutorial's ScriptedModel.cs, for https://strata.datalium.dev/tutorials/llm-agent/.
 
 // docs:begin tutorials/llm-agent/scripted-model
 using System.Runtime.CompilerServices;

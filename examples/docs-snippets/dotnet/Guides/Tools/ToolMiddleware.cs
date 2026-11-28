@@ -1,4 +1,4 @@
-// Samples for https://stratamesh.dev/guides/tools/tool-middleware/
+// Samples for https://strata.datalium.dev/guides/tools/tool-middleware/
 //
 // A sample that starts with using lines has a namespace block of its own: using directives can only open a
 // namespace, so each block's are the ones its sample shows.

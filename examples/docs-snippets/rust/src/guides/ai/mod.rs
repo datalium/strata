@@ -1,4 +1,4 @@
-//! Samples for the pages under <https://stratamesh.dev/guides/ai/>.
+//! Samples for the pages under <https://strata.datalium.dev/guides/ai/>.
 
 mod build_an_agent;
 mod call_a_model;
