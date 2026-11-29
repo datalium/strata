@@ -14,7 +14,7 @@ Each entry ends with the wire formats that version writes and reads. The rules b
 
 - **Why we broke it:** without the new error, two executions could share an idempotency key, and a system that deduplicates on the key would skip real work. The check needs a new kind, and a Rust enum that isn't `#[non_exhaustive]` can't gain one without breaking exhaustive matches. Nothing could be marked deprecated first. Leaving the bug in place to keep the promise would have been worse.
 - **Why it won't happen again:** with `#[non_exhaustive]`, a new kind no longer breaks anyone. We made both changes in one release, so the code that has to change changes once.
-- **.NET is unaffected.** A C# enum can gain a member without breaking code that uses it.
+- **.NET is unaffected.** A C# enum can gain a member without breaking code that uses it, as long as the member goes last, as `InvalidName` does. Code compiled against `0.9.0` keeps the numbers of the kinds it uses.
 
 ### Changes
 
@@ -62,6 +62,10 @@ Each entry ends with the wire formats that version writes and reads. The rules b
     - Rust code that matches `ValidationErrorKind` needs a `_` arm (see "Upgrading" above).
   - **New shared test fixtures** in `schema/fixtures/idempotency-key/`. Both engines recover each case's checkpoint, or run it fresh, and must give every node the key and `IsRecovery` the case lists. These are tests, not a format Strata writes. `schema/fixtures/graph-validation/invalid-name.json` pins the new validation error, for both engines and the CLI.
   - **A correction to `design/33`:** a key ends with `@` and the run id whenever the run isn't durable. That includes a `Boundaries` level with a hop limit, which stores its hop count. The doc used to say "when hops aren't stored".
+- **CI checks the public API against the last release** (STR-128, `design/36`, "Checking API compatibility"), so a break can't land unnoticed:
+  - **.NET:** packing compares each package with its `0.9.0` on nuget.org and fails on a break. A break made on purpose is listed in that project's `CompatibilitySuppressions.xml`, so its pull request shows it.
+  - **Rust:** `cargo-semver-checks` compares each crate with its `0.9.0` on crates.io and reports every break in the job summary. Until `1.0.0-rc.1` it reports without failing, because the 1.0 API review breaks the API on purpose and lists each break in "Upgrading" above. From `1.0.0-rc.1` it fails.
+  - `Datalium.Strata.Mcp` and `datalium-strata-mcp` aren't on the registries yet. They are compared from `1.0.0-rc.1`.
 
 ### Wire formats
 

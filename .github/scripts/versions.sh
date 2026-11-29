@@ -8,6 +8,8 @@
 #   versions.sh                 # 0.9.0-preview.1
 #   versions.sh --tag v0.9.0    # fails: the manifests say 0.9.0-preview.1
 #   versions.sh --prerelease    # exits 0 if the version has a pre-release label, 1 if not
+#   versions.sh --baseline      # 0.9.0: the last published version, which the API-compatibility checks
+#                               # compare against (StrataApiBaseline in dotnet/Directory.Build.props)
 set -euo pipefail
 
 root=${STRATA_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
@@ -52,6 +54,13 @@ case "${1:-}" in
         [ "${2:-}" = "v$dotnet_version" ] \
             || fail "the tag is '${2:-}' and the manifests say $dotnet_version: a release of it is tagged v$dotnet_version"
         echo "$dotnet_version"
+        ;;
+    --baseline)
+        # design/36, "Checking API compatibility": one baseline for the packages and the crates, as there is
+        # one version. Packing reads it through MSBuild; the crates' check reads it from here.
+        baseline=$(sed -n 's|.*<StrataApiBaseline>\(.*\)</StrataApiBaseline>.*|\1|p' "$root/dotnet/Directory.Build.props" | head -n 1)
+        [ -n "$baseline" ] || fail "dotnet/Directory.Build.props has no <StrataApiBaseline>"
+        echo "$baseline"
         ;;
     --prerelease)
         case "$dotnet_version" in

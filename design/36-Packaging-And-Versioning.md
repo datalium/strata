@@ -17,6 +17,8 @@ It is written as a blueprint before implementation. "Review decisions" lists the
 
 > **Amended 2026-11-25, for `0.9.0`:** the gates that "Semantics" says `0.9.0` waits for are met. The benchmarks are in `benchmarks/RESULTS.md` (`design/37`), and every preview since `0.9.0-preview.1` was published on both registries. So are the launch plan's other three: the wire-format spec STRATA-SPEC-005 with a cross-engine migration test, StrataOps' load report, and StrataOps building from the packages. The version is `0.9.0`. Nothing in the release path changed: `versions.sh` accepts the tag `v0.9.0` once the manifests say `0.9.0`, and the GitHub release is a pre-release only for a tag with a `-`. `0.9.0` is a stable release, and it changes "Semantics": from `0.9.0`, no release removes or breaks a public API. An API we replace is marked deprecated first, with what to use instead, and is removed only in a later major version. That replaces the rule that a `0.x` minor version may break the API.
 
+> **Amended 2026-11-29, for the 1.0 API review (STR-128):** CI checks the public API against the last published version, in both languages. "Checking API compatibility", under "Semantics", says how; "Implementation Status" ends with what was built and what the checks found on their first run. It was in "Not built".
+
 ---
 
 ## Decisions at a glance
@@ -140,6 +142,23 @@ From which the upgrade order follows: **upgrade every reader before any writer s
 
 The changelog's entry for a version lists the highest schema versions that version writes and reads, and the database versions it expects.
 
+### Checking API compatibility
+
+From `0.9.0`, no release breaks a public API. CI checks that, so the promise doesn't rest on review alone. Both checks compare the code with the last published version, the **baseline**: `StrataApiBaseline` in `dotnet/Directory.Build.props`, which `versions.sh --baseline` prints for the Rust job. There is one baseline, as there is one version.
+
+| | .NET | Rust |
+|:--|:--|:--|
+| **Tool** | Package validation (`EnablePackageValidation` in `dotnet/src/Package.props`), part of `dotnet pack`, so `pack-smoke.sh` runs it | `cargo-semver-checks`, a pinned release, in its own job of `rust-ci.yml` |
+| **Compared with** | Each package at the baseline on nuget.org | Each crate at the baseline on crates.io, with all features |
+| **What it counts as a break** | ApiCompat's rules: a removed or changed member, a type made sealed or abstract, an enum member whose number changed | `--release-type minor`: anything a minor release may not change |
+| **A break made on purpose** | Listed in the project's `CompatibilitySuppressions.xml` (written by packing with `-p:ApiCompatGenerateSuppressionFile=true`), so its pull request shows it | The tool can't suppress one item. The break is listed in the CHANGELOG's "Upgrading" |
+| **Fails the build** | Always | From `1.0.0-rc.1` (`STRATA_API_BREAKS: fail`). Until then it reports in the job summary |
+
+- **Why Rust only reports until `1.0.0-rc.1`:** the 1.0 API review (STR-128) breaks the API on purpose until then, and the tool can't accept one break and refuse the next. `--release-type minor` stays on for good: without it, a version of `1.0.0-rc.1` would count as a major release and allow anything.
+- **A package or crate not on the registry at the baseline** is not compared. `Datalium.Strata.Mcp` is validated on its own, and `datalium-strata-mcp` is left out, until both are published in `1.0.0-rc.1`.
+- **After a release is published,** the next pull request moves the baseline to it and deletes the suppression files, which only describe breaks against the old baseline.
+- **What neither tool sees:** a changed behaviour or default, and the wire formats. Review and the CHANGELOG cover the first two, and the shared fixtures in `schema/` the formats.
+
 ---
 
 ## Wire format
@@ -223,12 +242,28 @@ Built 2026-10-11, as specified above. Nothing was published: no tag was pushed a
   - A CLI at another version: `versions` names the two manifests that differ.
   - A crate pinned to another version of its sibling: `versions` quotes the line.
 
+**API compatibility (2026-11-29, STR-128).** Built as "Checking API compatibility" says, against the baseline `0.9.0`.
+
+- **How it was built:**
+  - `StrataApiBaseline` in `dotnet/Directory.Build.props`, and `versions.sh --baseline` to print it.
+  - `EnablePackageValidation` and `PackageValidationBaselineVersion` in `dotnet/src/Package.props`, with no baseline for `Datalium.Strata.Mcp`.
+  - The `api-compatibility` job in `rust-ci.yml`. It installs the `cargo-semver-checks` 0.51.0 release binary, checked against its SHA-256, rather than building the tool on every run. The CLI's release build waits for it, so once it fails on a break, a break can't be released.
+- **What the first run found:** one mistake in `ValidationErrorKind`'s new `InvalidName` (#72), the same in both engines. It had been inserted in the middle, so every kind after it changed number. In .NET that is a binary break (CP0011): code compiled against `0.9.0` would have read `WaitInMap` as `BoundaryInMap`. In Rust it changes what `as` gives. `InvalidName` now goes last in both, with a comment saying a new kind goes last. Nothing is suppressed in .NET. In Rust the one break left is the planned one, `ValidationErrorKind` made `#[non_exhaustive]`, which the CHANGELOG's "Upgrading" explains.
+- **Where it diverged:**
+  - **`datalium-strata-macros` isn't checked.** `cargo-semver-checks` skips proc-macro crates without saying so. Its API is the attribute syntax and the `datalium-strata` items the generated code calls. Its tests and the 1.0 API review cover them.
+  - **The local runs used Rust 1.99.** `cargo-semver-checks` 0.51 needs Rust 1.93 or later. CI's stable toolchain is newer than that.
+- **Tests (each run locally):**
+  - Packing with validation fails on the inserted enum member and passes once it goes last. The detailed build log shows validation running for each of the six packages.
+  - `cargo-semver-checks` on the five crates reports the two `ValidationErrorKind` breaks before the fix, and only the `#[non_exhaustive]` one after.
+  - The job's script, run in both modes, warns and passes in `report` mode and fails in `fail` mode.
+  - `versions.sh --baseline` prints `0.9.0`, and fails with a message when `StrataApiBaseline` is missing.
+
 ## Not built (deliberately out of scope)
 
 - **Publishing.** No tag is pushed and no package is uploaded by this change.
 - **Signing** the packages, and a `SECURITY.md` and support statement (the evaluation's 1.0 gate).
 - **A package per merge** (a CI feed).
 - **A NuGet package or a crate for the CLI** (`dotnet tool`, `cargo install`): it stays a binary on the release.
-- **API-compatibility checking** between versions (`Microsoft.DotNet.ApiCompat`, `cargo-semver-checks`): worth adding before 0.9.0 itself, once there is a published preview to compare against.
+- **Checked-in API listings** (`PublicAPI.Shipped.txt`, `cargo public-api` snapshots), which would show every API change in a pull request's diff, not only the breaks. The 1.0 API review (STR-128) decides them. API-compatibility checking itself was built on 2026-11-29 (above).
 - **Trimming and AOT annotations** on the packages.
 - **Changelog generation** from commits: it is written by hand, for a reader.

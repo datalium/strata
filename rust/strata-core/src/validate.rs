@@ -34,11 +34,6 @@ pub enum ValidationErrorKind {
     EmptyGroup,
     /// Two branches of one parallel group share a name.
     DuplicateBranch,
-    /// A node's or a branch's name contains `/`, which separates the names in
-    /// a node's path and its idempotency key
-    /// (`design/22-Graph-Structure-In-Definitions.md`,
-    /// `design/Arch-Specs/STRATA-SPEC-005.md`, section 10.2).
-    InvalidName,
     /// A parallel group's quorum join is missing its count, or it is below 1
     /// or above the branch count (`design/26-Parallel-Group-Controls-And-Joins.md`);
     /// or a map's is missing or below 1 (`design/27-Map-Fan-Out.md`).
@@ -53,6 +48,14 @@ pub enum ValidationErrorKind {
     /// ends the run (`design/Arch-Specs/STRATA-SPEC-004.md`): every path from it
     /// loops back.
     NoTerminal,
+    // A new kind goes last, in the same order as .NET's: inserting one changes
+    // the number `as` gives the kinds after it, which cargo-semver-checks reports
+    // (enum_no_repr_variant_discriminant_changed).
+    /// A node's or a branch's name contains `/`, which separates the names in
+    /// a node's path and its idempotency key
+    /// (`design/22-Graph-Structure-In-Definitions.md`,
+    /// `design/Arch-Specs/STRATA-SPEC-005.md`, section 10.2).
+    InvalidName,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

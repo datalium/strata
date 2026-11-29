@@ -126,9 +126,70 @@ jobs:
               working-directory: rust
               run: cargo package --workspace --exclude strata-bench
 
+    # design/36-Packaging-And-Versioning.md, "Checking API compatibility": compares each published crate's
+    # public API with its version on crates.io at the baseline (versions.sh --baseline), as packing does for
+    # the NuGet packages. --release-type minor holds every change to what a minor release may do, whatever
+    # the manifests' version says: 1.0.0-rc.1 would otherwise count as a major release and allow anything.
+    # A crate not yet on crates.io at the baseline is left out (datalium-strata-mcp, first published in
+    # 1.0.0-rc.1).
+    api-compatibility:
+        name: Rust API Compatibility
+        runs-on: ubuntu-latest
+        env:
+            # "report" until 1.0.0-rc.1 is on crates.io: the 1.0 API review (STR-128) breaks the API on
+            # purpose until then, and each break is listed in CHANGELOG.md's "Upgrading". Then the baseline
+            # moves to 1.0.0-rc.1 and this becomes "fail".
+            STRATA_API_BREAKS: report
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Setup Rust Toolchain
+              uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+            # The release binary, checked against the SHA-256 of the file published for this version.
+            - name: Install cargo-semver-checks
+              run: |
+                  version=0.51.0
+                  sha256=cacadafaa5cd27ae6d05a74a103266917ebab4c5e43c898360e177d4fbf06a65
+                  archive="$RUNNER_TEMP/cargo-semver-checks.tar.gz"
+                  curl --fail --silent --show-error --location --output "$archive" \
+                      "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v$version/cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz"
+                  echo "$sha256  $archive" | sha256sum --check --strict
+                  tar -xzf "$archive" -C "$HOME/.cargo/bin" cargo-semver-checks
+                  cargo semver-checks --version
+
+            - name: Check the Crates' API Against the Baseline
+              shell: bash
+              run: |
+                  baseline=$(.github/scripts/versions.sh --baseline)
+                  set +e
+                  (cd rust && cargo semver-checks --workspace --exclude strata-bench --exclude datalium-strata-mcp \
+                      --baseline-version "$baseline" --release-type minor --all-features) 2>&1 | tee "$RUNNER_TEMP/semver.txt"
+                  status=${PIPESTATUS[0]}
+                  set -e
+                  {
+                      echo "### Rust API compared with $baseline"
+                      echo
+                      if [ "$status" -eq 0 ]; then echo "No breaking change."; else echo "Breaking changes (mode: $STRATA_API_BREAKS):"; fi
+                      echo
+                      echo '```'
+                      # The report without cargo's build output, the timings and the baseline's build lines.
+                      grep -vE '^ +(Compiling|Downloaded|Downloading|Updating|Locking|Adding|Fetching|Documenting|Checking|Finished|Blocking|Built|Parsing|Parsed) |^ +Building .*\(baseline\)' \
+                          "$RUNNER_TEMP/semver.txt" || true
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  if [ "$status" -ne 0 ]; then
+                      if [ "$STRATA_API_BREAKS" = fail ]; then
+                          echo "::error::The crates break their public API against $baseline. See the job summary."
+                          exit 1
+                      fi
+                      echo "::warning::The crates break their public API against $baseline. Each break must be in CHANGELOG.md's \"Upgrading\" section. See the job summary."
+                  fi
+
     build-cli-artifacts:
         name: Build Cross-Platform CLI
-        needs: quality-and-test
+        # The API check gates a release once STRATA_API_BREAKS is "fail"; until then it always passes.
+        needs: [quality-and-test, api-compatibility]
         if: startsWith(github.ref, 'refs/tags/v')
         runs-on: ${{ matrix.os }}
         strategy:
