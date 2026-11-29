@@ -592,23 +592,22 @@ impl<S> GraphExecutionResult<S> {
         matches!(self, Self::Completed { .. })
     }
 
-    /// The state the run ended with: the final state of a completed run, the
-    /// frozen state of an interrupted one, the last committed state of a
-    /// cancelled one. `None` for a failed run.
+    /// The final state of a completed run. `None` for any other outcome, so
+    /// `state().is_some()` means the run completed, as .NET's `Completed.State`
+    /// does. An interrupted run's frozen state and a cancelled run's last state
+    /// are in their variants' fields.
     pub fn state(&self) -> Option<&S> {
         match self {
-            Self::Completed { state, .. } | Self::Cancelled { state, .. } => Some(state),
-            Self::Interrupted { frozen_state, .. } => Some(frozen_state),
-            Self::Failed { .. } => None,
+            Self::Completed { state, .. } => Some(state),
+            _ => None,
         }
     }
 
     /// [`Self::state`], by value.
     pub fn into_state(self) -> Option<S> {
         match self {
-            Self::Completed { state, .. } | Self::Cancelled { state, .. } => Some(state),
-            Self::Interrupted { frozen_state, .. } => Some(frozen_state),
-            Self::Failed { .. } => None,
+            Self::Completed { state, .. } => Some(state),
+            _ => None,
         }
     }
 
