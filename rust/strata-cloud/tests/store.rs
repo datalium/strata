@@ -23,7 +23,7 @@ use serde_json::json;
 
 fn completed(result: GraphExecutionResult<Rollout>) -> Rollout {
     match result {
-        GraphExecutionResult::Completed(state) => state,
+        GraphExecutionResult::Completed { state, .. } => state,
         _ => panic!("expected Completed"),
     }
 }
@@ -119,7 +119,7 @@ async fn a_new_execution_past_the_plan_limit_reaches_the_host_as_entitlement_exc
     let (graph, _) = rollout_graph();
 
     match graph.run("roll-3", initial(), store.clone()).await {
-        GraphExecutionResult::Failed(error) => {
+        GraphExecutionResult::Failed { error, .. } => {
             assert!(is_entitlement_exceeded(&error), "{error:?}")
         }
         _ => panic!("expected Failed"),

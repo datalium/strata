@@ -453,22 +453,31 @@ fn leased(owner: &str) -> RunConfig {
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(error) => panic!("expected a completed run, got: {error:?}"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected a completed run, got: {error:?}")
+        }
         GraphExecutionResult::Interrupted { .. } => {
             panic!("expected a completed run, got a freeze")
         }
         GraphExecutionResult::Cancelled { reason, .. } => {
             panic!("expected a completed run, got one cancelled as {reason:?}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(StrataError::NodeNotFound(message)) => message,
-        GraphExecutionResult::Failed(error) => format!("{error:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeNotFound(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
         _ => panic!("expected a refusal"),
     }
 }
@@ -481,6 +490,7 @@ fn status(status: CheckpointStatus) -> &'static str {
         CheckpointStatus::Cancelled => "cancelled",
         CheckpointStatus::Ended => "ended",
         CheckpointStatus::Running => "running",
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -563,7 +573,7 @@ fn name(event: &RunEvent) -> &'static str {
         RunEventKind::RunStarted { .. } => "RunStarted",
         RunEventKind::Recovered { .. } => "Recovered",
         RunEventKind::Resumed { .. } => "Resumed",
-        RunEventKind::NodeStarted => "NodeStarted",
+        RunEventKind::NodeStarted { .. } => "NodeStarted",
         RunEventKind::NodeCompleted { .. } => "NodeCompleted",
         RunEventKind::CheckpointSaved { .. } => "CheckpointSaved",
         RunEventKind::RunCompleted { .. } => "RunCompleted",
@@ -799,7 +809,10 @@ async fn a_failed_node_a_cancellation_and_a_hop_limit_leave_their_own_checkpoint
         .unwrap();
     assert!(matches!(
         failing.run("failed", job(), store.clone()).await,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
     assert_eq!(
         shapes(&store, "failed"),
@@ -840,7 +853,10 @@ async fn a_failed_node_a_cancellation_and_a_hop_limit_leave_their_own_checkpoint
         .unwrap();
     assert!(matches!(
         limited.run("limited", job(), store.clone()).await,
-        GraphExecutionResult::Failed(StrataError::HopLimitExceeded { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::HopLimitExceeded { .. },
+            ..
+        }
     ));
     assert_eq!(
         shapes(&store, "limited"),
@@ -863,7 +879,7 @@ async fn a_routing_gap_leaves_a_failed_checkpoint_that_can_be_resumed() {
     // the node it was running.
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NoMatchingEdge(node)) if node == "A"
+        GraphExecutionResult::Failed { error: StrataError::NoMatchingEdge(node), .. } if node == "A"
     ));
     let log = store.log("t");
     assert_eq!(shapes(&store, "t"), ["running:->A", "failed:A>A"]);
@@ -1482,11 +1498,11 @@ async fn the_driver_skips_a_live_lease_and_recovers_a_thread_whose_lease_expired
     assert_eq!(recovered.at, ["B"]);
     assert_eq!(completed(recovered.result).trail, "ABC");
     assert_eq!(
-        report.skipped,
-        [SkippedThread {
-            thread_id: "live".to_string(),
-            reason: format!("it is held by 'worker-9' until {}", text(live_until)),
-        }]
+        skipped(&report.skipped),
+        [(
+            "live".to_string(),
+            format!("it is held by 'worker-9' until {}", text(live_until))
+        )]
     );
     assert_eq!(shapes(&store, "live").last().unwrap(), "running:A>B");
 }
@@ -1654,11 +1670,11 @@ async fn the_driver_stops_recovering_a_thread_that_keeps_dying() {
 
     assert!(report.recovered.is_empty());
     assert_eq!(
-        report.skipped,
-        [SkippedThread {
-            thread_id: "t".to_string(),
-            reason: "it was recovered 2 time(s) without a node completing".to_string(),
-        }]
+        skipped(&report.skipped),
+        [(
+            "t".to_string(),
+            "it was recovered 2 time(s) without a node completing".to_string()
+        )]
     );
     assert_eq!(journal.count("B"), 3);
 
@@ -1930,7 +1946,7 @@ async fn a_recovery_says_so_in_its_events() {
     )));
     assert!(events.iter().any(|e| matches!(
         &e.kind,
-        RunEventKind::Recovered { at, recoveries: 1 } if at == &["B".to_string()]
+        RunEventKind::Recovered { at, recoveries: 1, .. } if at == &["B".to_string()]
     )));
     let saved: Vec<CheckpointStatus> = events
         .iter()
@@ -2182,7 +2198,7 @@ async fn every_idempotency_key_fixture_holds() {
             }
             _ => panic!("{name}: a case has a checkpoint or a run, not both"),
         };
-        if let GraphExecutionResult::Failed(error) = &result {
+        if let GraphExecutionResult::Failed { error, .. } = &result {
             panic!("{name}: expected a completed run, got: {error:?}");
         }
         completed(result);
@@ -2278,4 +2294,12 @@ async fn fifteen_nodes_write_sixteen_rows_and_none_without_the_policy() {
         microseconds_per_node(&plain, &store, "p").await,
         microseconds_per_node(&durable, &store, "d").await
     );
+}
+
+/// A recovery's skipped threads, as (thread id, reason).
+fn skipped(skipped: &[SkippedThread]) -> Vec<(String, String)> {
+    skipped
+        .iter()
+        .map(|thread| (thread.thread_id.clone(), thread.reason.clone()))
+        .collect()
 }

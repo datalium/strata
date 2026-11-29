@@ -48,7 +48,7 @@ async fn cross_language() {
         )
         .await
     {
-        GraphExecutionResult::Completed(state) => state,
+        GraphExecutionResult::Completed { state, .. } => state,
         _ => panic!("expected the run to complete"),
     };
     assert!(state.invoice_generated);

@@ -247,6 +247,7 @@ fn no_stream() -> NodeError {
 /// (`design/26-Parallel-Group-Controls-And-Joins.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PartialResults {
     /// The group fails. The default, and how groups always behaved.
     #[default]
@@ -260,6 +261,7 @@ pub enum PartialResults {
 /// Which join a [`Join`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum JoinKind {
     /// Every branch succeeded.
     All,

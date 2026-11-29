@@ -7,8 +7,6 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use chrono::{TimeZone, Utc};
 use common::{PgSandbox, RedisSandbox, backend_url};
 use datalium_strata::history::{
@@ -20,13 +18,10 @@ use datalium_strata_memory::postgres_store::PostgresHistoryStore;
 use datalium_strata_memory::redis_store::RedisHistoryStore;
 
 fn message(role: MessageRole, content: &str, seconds_offset: i64) -> ChatMessage {
-    ChatMessage {
-        role,
-        content: Arc::from(content),
-        timestamp: Utc
-            .timestamp_opt(1_700_000_000 + seconds_offset, 0)
+    ChatMessage::new(role, content).with_timestamp(
+        Utc.timestamp_opt(1_700_000_000 + seconds_offset, 0)
             .unwrap(),
-    }
+    )
 }
 
 fn contents(messages: &[ChatMessage]) -> Vec<&str> {
@@ -97,11 +92,7 @@ async fn run_round_trip_contract(store: &dyn HistoryStore) {
 
     let mut expected = Vec::new();
     for (i, content) in awkward.iter().enumerate() {
-        let sent = ChatMessage {
-            role: roles[i],
-            content: Arc::from(*content),
-            timestamp,
-        };
+        let sent = ChatMessage::new(roles[i], *content).with_timestamp(timestamp);
         store.append("round-trip", sent.clone()).await.unwrap();
         expected.push(sent);
     }

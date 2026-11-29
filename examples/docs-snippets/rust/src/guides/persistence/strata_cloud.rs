@@ -114,13 +114,13 @@ async fn run() {
 
     match graph.run("refund-42", initial, store.clone()).await {
         GraphExecutionResult::Interrupted { .. } => println!("waiting for a decision"),
-        GraphExecutionResult::Failed(error) if is_entitlement_exceeded(&error) => {
+        GraphExecutionResult::Failed { error, .. } if is_entitlement_exceeded(&error) => {
             // Your plan's limit refused a new thread. Threads already running carry on.
             // docs:hide
             entitled = false;
             // docs:show
         }
-        GraphExecutionResult::Failed(error) => println!("failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => println!("failed: {error:?}"),
         _ => {}
     }
     // docs:end guides/persistence/strata-cloud/run

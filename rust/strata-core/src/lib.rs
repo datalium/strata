@@ -44,6 +44,7 @@ pub mod prelude {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum StrataError {
     NodeNotFound(String),
     CompilationFailed(String),

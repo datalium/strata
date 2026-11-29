@@ -43,42 +43,31 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A running checkpoint at `step`, with a payload that never changes.
 fn running(thread_id: &str, step: u32, nested: Option<Checkpoint>) -> Checkpoint {
-    Checkpoint {
-        schema_version: WHOLE.to_string(),
-        thread_id: thread_id.to_string(),
-        status: CheckpointStatus::Running,
-        suspended_node: Some("A".to_string()),
-        next_node: Some(if nested.is_some() { "Work" } else { "B" }.to_string()),
-        frozen_state: json!({ "step": step, "payload": "e".repeat(2048), "flags": [true, null] }),
-        metadata: Some(HashMap::from([(
-            "strata.hops".to_string(),
-            step.to_string(),
-        )])),
-        created_at: format!("2026-10-15T00:{:02}:{:02}Z", step / 60, step % 60),
-        resumed_at: None,
-        nested: nested.map(Box::new),
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    let mut checkpoint = Checkpoint::new(
+        thread_id,
+        CheckpointStatus::Running,
+        json!({ "step": step, "payload": "e".repeat(2048), "flags": [true, null] }),
+        format!("2026-10-15T00:{:02}:{:02}Z", step / 60, step % 60),
+    )
+    .with_suspended_node("A")
+    .with_next_node(if nested.is_some() { "Work" } else { "B" })
+    .with_metadata(HashMap::from([(
+        "strata.hops".to_string(),
+        step.to_string(),
+    )]));
+    checkpoint.nested = nested.map(Box::new);
+    checkpoint.with_schema_version(WHOLE)
 }
 
 fn child(name: &str, state: Value) -> Checkpoint {
-    Checkpoint {
-        schema_version: WHOLE.to_string(),
-        thread_id: name.to_string(),
-        status: CheckpointStatus::Running,
-        suspended_node: None,
-        next_node: Some("Scan".to_string()),
-        frozen_state: state,
-        metadata: None,
-        created_at: "2026-10-15T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    Checkpoint::new(
+        name.to_string(),
+        CheckpointStatus::Running,
+        state,
+        "2026-10-15T00:00:00Z",
+    )
+    .with_next_node("Scan")
+    .with_schema_version(WHOLE)
 }
 
 /// A store, as one trait object.
@@ -877,12 +866,12 @@ async fn durable_run(backend: Backend) {
     let as_store: Arc<dyn CheckpointStore> = store.clone();
     assert!(matches!(
         graph.run("run", initial.clone(), as_store).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     let memory = Arc::new(InMemoryCheckpointStore::new());
     assert!(matches!(
         graph.run("run", initial, memory.clone()).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 
     let versions = backend.versions("run");

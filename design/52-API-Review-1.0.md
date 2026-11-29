@@ -264,7 +264,17 @@ Each fix PR runs the checks from `design/36`: the .NET suppression file lists ex
 
 ## Implementation Status
 
-Review written 2026-11-29, and its six decisions taken the same day. No fix is made yet: the fixes land in the PRs above, and each records itself here.
+Review written 2026-11-29, and its six decisions taken the same day. The fixes land in the PRs above, and each records itself here.
+
+**Fix PR 1, exhaustiveness and constructors (R1, S3, S5's Rust part), 2026-11-29.** Rust only, as R1 says.
+
+- **Marked `#[non_exhaustive]`:** every enum and struct R1 lists, every `RunEventKind` variant (its two unit variants became empty struct variants), `GraphExecutionResult` and its variants (`Completed { state }`, `Failed { error }`), and MCP's `McpError` variants and `TraceContext`. `datalium-strata-cloud`'s `RetryPolicy` got private fields and a builder instead.
+- **Constructors added where code outside the crate builds a value:** for example `Checkpoint::new` and its `with_*`, `CheckpointWait::{human, event, timer}`, `HumanSignal::new`, `ChatMessage::new`, `StreamChunk::new`, `Backoff::new`, the store result types' `new`, `ChatResponse::new`, `Content`/`ChatUpdate` constructors, `ResponseFormat::json_schema`, `BreakerOptions::new`, `RetryPolicy::new` and `MemoryIndex::hnsw_with`.
+- **Where it diverged:**
+  - `GraphExecutionResult::state()` and `into_state()` return a completed run's state only, so `state().is_some()` means "completed", as .NET's `Completed.State`. An interrupted or cancelled run's state stays in its variant's fields.
+  - Host settings with `kind: hnsw` go through `MemoryIndex::hnsw_with`, so an out-of-range `m` or `ef_construction` now fails at start, not when pgvector creates the index. The CHANGELOG says so.
+  - The design docs' older Rust snippets (design/03 to design/40, SPEC-001 and SPEC-002) still show the 0.9 literals and patterns. They are records of their time; the docs samples and README are updated.
+- **Checks:** fmt, clippy `-D warnings` and the tests pass in all four Cargo projects, with Postgres and Redis (`rust/` 1,265 tests, `cli/` 95, `examples/rust-agent` 1, `examples/docs-snippets/rust` 130). `cargo-semver-checks` against `0.9.0` reports only breaks the CHANGELOG's "Upgrading" lists.
 
 - **The checks from `design/36`** ran on this review's base: .NET has no break against `0.9.0`; Rust has one, the planned `ValidationErrorKind`.
 - **The inventory and parity tools** (the .NET metadata lister and the matching script) were run from a scratch directory, not committed. Whether to commit the listings (`PublicAPI.Shipped.txt`, `cargo public-api` snapshots) so every API change shows in a diff is still open ("Not built", `design/36`).

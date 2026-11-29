@@ -68,6 +68,7 @@ pub type StreamingNodeFn<S> = Box<dyn Fn(S, &StreamContext) -> S + Send + Sync>;
 /// `Retry-After`): a policy with a [`Backoff`] waits that long before the
 /// retry, capped by the backoff's `max` (`design/25-Retry-Backoff.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NodeError {
     Transient(String),
     Fatal(String),
@@ -115,11 +116,12 @@ impl NodeError {
 ///   [`NodeContext::last_failure`] says why the node failed.
 /// - With no `fallback`, the engine persists a `CheckpointStatus::Failed`
 ///   checkpoint (last committed state + the error) and returns
-///   `GraphExecutionResult::Failed(StrataError::NodeFailed { .. })`.
+///   `GraphExecutionResult::Failed { error: StrataError::NodeFailed { .. }, .. }`.
 ///
 /// The default policy is no retries, no backoff and no fallback. A
 /// cancelled run is not a failure and never reaches the policy.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct RecoveryPolicy {
     pub max_retries: u32,
     pub fallback: Option<String>,
@@ -147,17 +149,14 @@ impl RecoveryPolicy {
     /// `max` and jittered, or the failure's retry hint capped at `max` when it
     /// has one. See [`Backoff`]. `.compile()` refuses a `max` below `initial`.
     pub fn with_backoff(mut self, initial: Duration, max: Duration, jitter: Jitter) -> Self {
-        self.backoff = Some(Backoff {
-            initial,
-            max,
-            jitter,
-        });
+        self.backoff = Some(Backoff::new(initial, max, jitter));
         self
     }
 }
 
 /// How a [`Backoff`] delay is jittered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Jitter {
     /// Uniformly from `[0, d]`. The default: it spreads synchronized retries best.
     #[default]
@@ -174,6 +173,7 @@ pub enum Jitter {
 /// ([`NodeError::TransientAfter`]) waits the hint instead, capped at `max` and
 /// not jittered. Constant backoff is `initial == max`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Backoff {
     /// The delay before the first retry, before jitter.
     pub initial: Duration,
@@ -183,6 +183,16 @@ pub struct Backoff {
 }
 
 impl Backoff {
+    /// A backoff from `initial` up to `max`, jittered by `jitter`. Mirrors
+    /// .NET's `RetryBackoff`. `.compile()` refuses a `max` below `initial`.
+    pub fn new(initial: Duration, max: Duration, jitter: Jitter) -> Self {
+        Self {
+            initial,
+            max,
+            jitter,
+        }
+    }
+
     /// The wait before the `retry`-th retry (1-based) after a failure that
     /// carried `hint`, with `sample` (uniform in `[0, 1)`) as the jitter.
     pub(crate) fn delay_before(&self, retry: u32, hint: Option<Duration>, sample: f64) -> Duration {
@@ -1801,6 +1811,7 @@ pub struct CompileOptions {
 /// `design/33-Durable-Execution.md`). Mirrors the .NET engine's
 /// `CheckpointPolicy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CheckpointPolicy {
     /// Only where a run stops: an interrupt boundary or a wait, a failure, a
     /// cancellation, an end. Nothing is saved between nodes, and a run that
@@ -1837,7 +1848,7 @@ impl CompileOptions {
     /// most nodes one thread may start at this graph's level, across every run
     /// and resume of it. A retry is not a new hop; a fallback node, a parallel
     /// group and a subgraph node are one each. Starting the node that would be
-    /// one more ends the run with `Failed(StrataError::HopLimitExceeded)` and
+    /// one more ends the run with `Failed { error: StrataError::HopLimitExceeded { .. }, .. }` and
     /// a `Failed` checkpoint. A subgraph's child counts its own nodes against
     /// its own limit. Must be at least 1.
     pub fn with_max_node_hops(mut self, limit: u32) -> Self {

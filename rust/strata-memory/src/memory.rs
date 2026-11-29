@@ -36,6 +36,7 @@ pub const MEMORY_OPERATION_LABEL: &str = "strata.memory.operation";
 
 /// How a store finds a search's nearest records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum MemoryIndex {
     /// No index: every record of the search's namespace, tenant and model is
     /// compared, so the result is exact. The default.
@@ -47,6 +48,7 @@ pub enum MemoryIndex {
     /// near neighbour. `m` and `ef_construction` are the index's build
     /// parameters (16 and 64 are pgvector's defaults, [`MemoryIndex::hnsw`]).
     /// The SQLite store has no index option: it always searches exactly.
+    #[non_exhaustive]
     Hnsw { m: u32, ef_construction: u32 },
 }
 
@@ -57,6 +59,25 @@ impl MemoryIndex {
             m: 16,
             ef_construction: 64,
         }
+    }
+
+    /// HNSW with `m` links per node (2 to 100) and `ef_construction`
+    /// candidates kept while the index is built (at least twice `m`, at most
+    /// 1000): pgvector's limits, which the .NET engine's `MemoryIndex.Hnsw`
+    /// checks too. Anything else is refused.
+    pub fn hnsw_with(m: u32, ef_construction: u32) -> Result<Self, MemoryStoreError> {
+        if !(2..=100).contains(&m) {
+            return Err(MemoryStoreError(format!(
+                "an HNSW index's m must be from 2 to 100, not {m}"
+            )));
+        }
+        if ef_construction < 2 * m || ef_construction > 1000 {
+            return Err(MemoryStoreError(format!(
+                "an HNSW index's ef_construction must be from 2 × m ({}) to 1000, not {ef_construction}",
+                2 * m
+            )));
+        }
+        Ok(Self::Hnsw { m, ef_construction })
     }
 }
 
@@ -186,6 +207,39 @@ impl StoredRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_hnsw_index_is_refused_outside_pgvectors_limits() {
+        assert_eq!(MemoryIndex::hnsw_with(16, 64), Ok(MemoryIndex::hnsw()));
+        assert_eq!(
+            MemoryIndex::hnsw_with(2, 4),
+            Ok(MemoryIndex::Hnsw {
+                m: 2,
+                ef_construction: 4
+            })
+        );
+        assert_eq!(
+            MemoryIndex::hnsw_with(100, 1000),
+            Ok(MemoryIndex::Hnsw {
+                m: 100,
+                ef_construction: 1000
+            })
+        );
+        for (m, ef_construction) in [(1, 64), (101, 1000), (16, 31), (16, 1001)] {
+            assert!(
+                MemoryIndex::hnsw_with(m, ef_construction).is_err(),
+                "m {m}, ef_construction {ef_construction}"
+            );
+        }
+        assert_eq!(
+            MemoryIndex::hnsw_with(1, 64).unwrap_err().0,
+            "an HNSW index's m must be from 2 to 100, not 1"
+        );
+        assert_eq!(
+            MemoryIndex::hnsw_with(16, 31).unwrap_err().0,
+            "an HNSW index's ef_construction must be from 2 × m (32) to 1000, not 31"
+        );
+    }
 
     #[test]
     fn a_vector_is_stored_as_little_endian_float32_bytes() {

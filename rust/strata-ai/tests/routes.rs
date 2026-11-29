@@ -119,10 +119,7 @@ impl ChatClient for Slow {
             tokio::time::sleep(self.delay).await;
             let mut updates = datalium_strata_ai::ChatUpdates::new();
             updates.push(ChatUpdate::Text(self.chunks.concat()));
-            updates.push(ChatUpdate::Meta {
-                model: request.model,
-                id: None,
-            });
+            updates.push(ChatUpdate::meta(request.model, None));
             updates.finish()
         })
     }
@@ -176,7 +173,7 @@ async fn a_route_in_a_run_is_a_model_call_per_attempt_and_one_model_routed() {
         .run_with("routed", Job::default(), store(), config)
         .await;
 
-    let GraphExecutionResult::Completed(job) = result else {
+    let GraphExecutionResult::Completed { state: job, .. } = result else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "the answer");
@@ -376,7 +373,7 @@ async fn an_agent_over_a_route_fails_over_on_its_second_turn() {
         .run_with("agent", Job::default(), store(), config)
         .await;
 
-    let GraphExecutionResult::Completed(job) = result else {
+    let GraphExecutionResult::Completed { state: job, .. } = result else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "a bad deploy");
@@ -456,7 +453,7 @@ async fn a_model_node_over_a_route_fails_over_and_a_retry_skips_a_cooling_candid
         .run_with("node", Job::default(), store(), config)
         .await;
 
-    let GraphExecutionResult::Completed(job) = result else {
+    let GraphExecutionResult::Completed { state: job, .. } = result else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "second time lucky");
@@ -522,7 +519,7 @@ async fn a_streaming_run_through_a_route_streams_only_the_winner_s_tokens() {
         }
     }
 
-    let GraphExecutionResult::Completed(job) = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: job, .. } = handle.await.unwrap() else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "fast winner");
@@ -642,7 +639,7 @@ async fn a_loser_whose_answer_had_arrived_records_it() {
         .run_with("tie", Job::default(), store(), config)
         .await;
 
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     let events = drain(events).await;
     let mut outcomes: Vec<ModelRouteOutcome> =
         routed(&events)[0].1.iter().map(|(_, o)| *o).collect();
@@ -712,7 +709,7 @@ async fn a_node_stream_that_refuses_a_token_fails_the_winning_attempt() {
 
     assert!(matches!(
         handle.await.unwrap(),
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     let events = drain(events).await;
     assert_eq!(

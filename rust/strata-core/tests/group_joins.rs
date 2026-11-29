@@ -154,7 +154,7 @@ fn story(events: &[RunEvent]) -> Vec<String> {
         .filter_map(|event| {
             let path = event.node_path.as_deref().unwrap_or_default();
             match &event.kind {
-                RunEventKind::BranchStarted => Some(format!("started {path}")),
+                RunEventKind::BranchStarted { .. } => Some(format!("started {path}")),
                 RunEventKind::BranchCompleted { result, reason, .. } => Some(format!(
                     "completed {path} {result:?}{}",
                     reason.map(|r| format!(" {r:?}")).unwrap_or_default()
@@ -163,6 +163,7 @@ fn story(events: &[RunEvent]) -> Vec<String> {
                     policy,
                     met,
                     deciding,
+                    ..
                 } => Some(format!(
                     "decided {path} {policy} {} [{}]",
                     if *met { "met" } else { "unmet" },
@@ -213,15 +214,20 @@ fn race(
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(job) => job,
-        GraphExecutionResult::Failed(error) => panic!("expected Completed, got Failed({error:?})"),
+        GraphExecutionResult::Completed { state: job, .. } => job,
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected Completed, got Failed({error:?})")
+        }
         _ => panic!("expected Completed"),
     }
 }
 
 fn failed_message(result: GraphExecutionResult<Job>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeFailed { message, .. }) => message,
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { message, .. },
+            ..
+        } => message,
         _ => panic!("expected NodeFailed"),
     }
 }

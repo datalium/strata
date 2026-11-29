@@ -82,21 +82,15 @@ impl Time {
 }
 
 fn checkpoint(thread_id: &str, status: CheckpointStatus, marker: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
+    Checkpoint::new(
+        thread_id.to_string(),
         status,
-        suspended_node: Some("PrepareWireTransfer".to_string()),
-        next_node: Some("ExecuteWireTransfer".to_string()),
-        frozen_state: json!({ "marker": marker }),
-        metadata: None,
-        created_at: "2026-09-16T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+        json!({ "marker": marker }),
+        "2026-09-16T00:00:00Z",
+    )
+    .with_suspended_node("PrepareWireTransfer")
+    .with_next_node("ExecuteWireTransfer")
+    .with_schema_version(SCHEMA_VERSION)
 }
 
 async fn acquire(
@@ -331,7 +325,10 @@ async fn run_leased_run(store: Arc<dyn CheckpointStore>) {
         )
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => assert!(
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => assert!(
             message.starts_with("thread 'wire-leased' is held by 'worker-2' until "),
             "{message}"
         ),
@@ -349,7 +346,7 @@ async fn run_leased_run(store: Arc<dyn CheckpointStore>) {
                 leased()
             )
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     assert!(
         store

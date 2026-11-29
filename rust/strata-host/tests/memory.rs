@@ -73,10 +73,9 @@ fn record(namespace: &str, tenant: &str, id: &str) -> MemoryRecord {
 }
 
 fn memory(dimensions: usize) -> MemorySettings {
-    MemorySettings {
-        dimensions: Some(dimensions),
-        ..MemorySettings::default()
-    }
+    let mut memory_settings = MemorySettings::default();
+    memory_settings.dimensions = Some(dimensions);
+    memory_settings
 }
 
 /// A clock the test sets.
@@ -145,31 +144,29 @@ fn the_memory_section_comes_from_any_serde_source() {
     }))
     .unwrap();
 
-    assert_eq!(
-        settings.memory,
-        MemorySettings {
-            dimensions: Some(768),
-            index: MemoryIndexSettings {
-                kind: "hnsw".to_string(),
-                m: 32,
-                ef_construction: 64,
-            },
-            table: Some("ops.memories".to_string()),
-            prefix: Some("ops-memory".to_string()),
-            retention: MemoryRetentionDriver::new()
-                .with_interval(Duration::from_secs(600))
-                .with_batch_size(250)
-                .with_older_than(Duration::from_secs(365 * 86_400))
-                .with_namespace("incidents")
-                .with_tenant("acme"),
-        }
-    );
+    assert_eq!(settings.memory, {
+        let mut memory_settings = MemorySettings::default();
+        memory_settings.dimensions = Some(768);
+        memory_settings.index = {
+            let mut memory_index_settings = MemoryIndexSettings::default();
+            memory_index_settings.kind = "hnsw".to_string();
+            memory_index_settings.m = 32;
+            memory_index_settings.ef_construction = 64;
+            memory_index_settings
+        };
+        memory_settings.table = Some("ops.memories".to_string());
+        memory_settings.prefix = Some("ops-memory".to_string());
+        memory_settings.retention = MemoryRetentionDriver::new()
+            .with_interval(Duration::from_secs(600))
+            .with_batch_size(250)
+            .with_older_than(Duration::from_secs(365 * 86_400))
+            .with_namespace("incidents")
+            .with_tenant("acme");
+        memory_settings
+    });
     assert_eq!(
         settings.memory.index.index().unwrap(),
-        MemoryIndex::Hnsw {
-            m: 32,
-            ef_construction: 64
-        }
+        MemoryIndex::hnsw_with(32, 64).unwrap()
     );
 }
 
@@ -200,24 +197,27 @@ fn without_a_source_memory_has_no_dimensions_an_exact_index_and_an_hourly_driver
 #[test]
 fn the_index_kind_is_read_in_any_case() {
     for kind in ["hnsw", "HNSW", "Hnsw"] {
-        let settings = MemoryIndexSettings {
-            kind: kind.to_string(),
-            ..MemoryIndexSettings::default()
+        let settings = {
+            let mut memory_index_settings = MemoryIndexSettings::default();
+            memory_index_settings.kind = kind.to_string();
+            memory_index_settings
         };
         assert_eq!(settings.index().unwrap(), MemoryIndex::hnsw(), "{kind}");
     }
-    let none = MemoryIndexSettings {
-        kind: "None".to_string(),
-        ..MemoryIndexSettings::default()
+    let none = {
+        let mut memory_index_settings = MemoryIndexSettings::default();
+        memory_index_settings.kind = "None".to_string();
+        memory_index_settings
     };
     assert_eq!(none.index().unwrap(), MemoryIndex::None);
 }
 
 #[test]
 fn a_blank_memory_prefix_is_redis_s_and_the_options_carry_the_settings() {
-    let redis = RedisSettings {
-        prefix: "ops".to_string(),
-        ..RedisSettings::default()
+    let redis = {
+        let mut redis_settings = RedisSettings::default();
+        redis_settings.prefix = "ops".to_string();
+        redis_settings
     };
     for prefix in [None, Some(""), Some("  ")] {
         let mut settings = memory(3);
@@ -340,9 +340,10 @@ async fn open_in_memory_makes_a_store_of_the_dimensions() {
 #[tokio::test]
 async fn the_sqlite_memory_store_shares_the_checkpoint_store_s_file_and_keeps_its_dimensions() {
     let path = std::env::temp_dir().join(format!("{}.sqlite", unique_name("sqlite")));
-    let sqlite = SqliteSettings {
-        path: Some(path.to_string_lossy().into_owned()),
-        ..SqliteSettings::default()
+    let sqlite = {
+        let mut sqlite_settings = SqliteSettings::default();
+        sqlite_settings.path = Some(path.to_string_lossy().into_owned());
+        sqlite_settings
     };
     {
         let checkpoints = sqlite.open().unwrap();
@@ -390,12 +391,13 @@ async fn postgres_settings_open_a_memory_store_that_is_migrated_or_only_checked(
         .await
         .unwrap();
     let separator = if url.contains('?') { '&' } else { '?' };
-    let settings = |auto_migrate: bool| PostgresSettings {
-        url: Some(format!(
+    let settings = |auto_migrate: bool| {
+        let mut postgres_settings = PostgresSettings::default();
+        postgres_settings.url = Some(format!(
             "{url}{separator}options=-c%20search_path%3D{schema}"
-        )),
-        auto_migrate,
-        ..PostgresSettings::default()
+        ));
+        postgres_settings.auto_migrate = auto_migrate;
+        postgres_settings
     };
     let mut memory = memory(3);
     memory.table = Some(format!("{schema}.memories"));
@@ -430,10 +432,11 @@ async fn redis_settings_open_a_memory_store_under_the_memory_prefix_or_redis_s()
         return;
     };
     let (own, shared) = (unique_name("own"), unique_name("shared"));
-    let redis = RedisSettings {
-        url: Some(url.clone()),
-        prefix: shared.clone(),
-        ..RedisSettings::default()
+    let redis = {
+        let mut redis_settings = RedisSettings::default();
+        redis_settings.url = Some(url.clone());
+        redis_settings.prefix = shared.clone();
+        redis_settings
     };
     let mut conn = redis_connection(&url).await;
 

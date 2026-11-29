@@ -152,6 +152,7 @@ fn role_to_str(role: MessageRole) -> &'static str {
         MessageRole::User => "user",
         MessageRole::Assistant => "assistant",
         MessageRole::Tool => "tool",
+        _ => unreachable!("a message role this store has no name for"),
     }
 }
 
@@ -219,11 +220,9 @@ fn history_rows(
         let timestamp: DateTime<Utc> = DateTime::parse_from_rfc3339(&timestamp_str)
             .map_err(|e| HistoryStoreError(e.to_string()))?
             .with_timezone(&Utc);
-        messages.push(ChatMessage {
-            role: role_from_str(&role_str)?,
-            content: Arc::from(content.as_str()),
-            timestamp,
-        });
+        messages.push(
+            ChatMessage::new(role_from_str(&role_str)?, content.as_str()).with_timestamp(timestamp),
+        );
     }
     // Queried DESC (to LIMIT to the most recent rows); callers want
     // chronological order back.
@@ -262,11 +261,7 @@ mod tests {
         store
             .append(
                 "s1",
-                ChatMessage {
-                    role: MessageRole::User,
-                    content: Arc::clone(&content),
-                    timestamp: Utc::now(),
-                },
+                ChatMessage::new(MessageRole::User, Arc::clone(&content)),
             )
             .await
             .unwrap();
@@ -286,11 +281,7 @@ mod tests {
         store
             .append(
                 "s1",
-                ChatMessage {
-                    role: MessageRole::Tool,
-                    content: Arc::from("42"),
-                    timestamp,
-                },
+                ChatMessage::new(MessageRole::Tool, "42").with_timestamp(timestamp),
             )
             .await
             .unwrap();

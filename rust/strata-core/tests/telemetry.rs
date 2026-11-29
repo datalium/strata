@@ -622,16 +622,7 @@ async fn each_instrument_records_what_the_design_says() {
 
     graph.run("metrics", Job { n: 1 }, store.clone()).await;
     graph
-        .resume(
-            "metrics",
-            HumanSignal {
-                is_approved: true,
-                reviewer_token: "x".to_string(),
-                field_overrides: HashMap::new(),
-                ..Default::default()
-            },
-            store.clone(),
-        )
+        .resume("metrics", HumanSignal::approve("x"), store.clone())
         .await;
     let all = measurements();
 
@@ -762,7 +753,7 @@ async fn observer_errors_are_counted() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     assert_eq!(observer.calls.load(Ordering::SeqCst), 4);
     assert!(counted >= 4);
 }
@@ -1059,7 +1050,7 @@ async fn the_run_span_carries_the_lease_and_the_counters_count_it() {
         graph
             .run_with("lease-span-held", Job { n: 1 }, store.clone(), leased())
             .await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     assert!(matches!(
         fenced
@@ -1140,7 +1131,7 @@ async fn a_recovery_is_a_run_of_its_own_mode_and_the_counter_counts_it() {
 
     assert!(matches!(
         graph.recover("recover-span", store.clone()).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 
     let trace = Trace::of_run("recover-span");
@@ -1195,7 +1186,10 @@ async fn a_scheduled_run_records_its_wait_on_its_span() {
             .await;
         assert!(matches!(
             refused,
-            GraphExecutionResult::Failed(StrataError::NotAdmitted { .. })
+            GraphExecutionResult::Failed {
+                error: StrataError::NotAdmitted { .. },
+                ..
+            }
         ));
     }
 

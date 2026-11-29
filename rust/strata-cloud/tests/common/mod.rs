@@ -281,9 +281,10 @@ impl RecordingSleep {
 /// The default retry policy without jitter, so every wait is exactly the
 /// larger of the backoff and `Retry-After`.
 pub fn unjittered() -> RetryPolicy {
-    let mut policy = RetryPolicy::default();
-    policy.backoff.jitter = datalium_strata::graph::Jitter::None;
-    policy
+    let policy = RetryPolicy::new();
+    let mut backoff = policy.backoff();
+    backoff.jitter = datalium_strata::graph::Jitter::None;
+    policy.with_backoff(backoff)
 }
 
 /// A state Cloud normalises: `amount` is written `1.0` and comes back `1`,

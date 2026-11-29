@@ -23,6 +23,7 @@ use crate::observability::metric_names;
 
 /// Why a run got no slot (`design/40-Run-Scheduler.md`, "Not admitted").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum NotAdmittedReason {
     /// The queue (or the tenant's share of it) was full, and the run outranked
     /// nobody waiting.
@@ -69,6 +70,7 @@ impl NotAdmittedReason {
 
 /// A run the scheduler gave no slot: why, after how long.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct NotAdmitted {
     pub reason: NotAdmittedReason,
     pub waited: Duration,
@@ -293,6 +295,7 @@ impl AdmissionRequest {
 
 /// A scheduler at one moment ([`RunScheduler::snapshot`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SchedulerSnapshot {
     pub name: String,
     /// Runs holding a slot.
@@ -308,6 +311,7 @@ pub struct SchedulerSnapshot {
 
 /// One tenant's runs. `limit` None: no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TenantUsage {
     pub active: u32,
     pub queued: u32,
@@ -810,5 +814,45 @@ fn forget(state: &mut State, tenant: &str) {
         .is_some_and(|count| count.active == 0 && count.queued == 0)
     {
         state.tenants.remove(tenant);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_reads_like_the_dotnet_engines() {
+        let refused = |reason| {
+            NotAdmitted {
+                reason,
+                waited: Duration::ZERO,
+            }
+            .to_string()
+        };
+        assert_eq!(
+            refused(NotAdmittedReason::QueueFull),
+            "run not admitted: the scheduler's queue is full"
+        );
+        assert_eq!(
+            refused(NotAdmittedReason::Shed),
+            "run not admitted: shed from the scheduler's queue for a higher-priority run"
+        );
+        assert_eq!(
+            refused(NotAdmittedReason::QueueTimeout),
+            "run not admitted: no slot within the scheduler's longest wait"
+        );
+        assert_eq!(
+            refused(NotAdmittedReason::Cancelled),
+            "run not admitted: cancelled while waiting for a slot"
+        );
+        assert_eq!(
+            refused(NotAdmittedReason::Deadline),
+            "run not admitted: its deadline passed while it waited for a slot"
+        );
+        assert_eq!(
+            refused(NotAdmittedReason::Closed),
+            "run not admitted: the scheduler is closed"
+        );
     }
 }

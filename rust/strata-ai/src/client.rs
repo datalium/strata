@@ -53,6 +53,7 @@ pub trait ChatClient: Send + Sync {
 
 /// Whether a model call's failure is worth retrying.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ChatErrorKind {
     /// A retry may succeed: 408, 409, 429, 5xx, a timeout, a lost connection,
     /// a broken stream.
@@ -64,6 +65,7 @@ pub enum ChatErrorKind {
 
 /// A model call's failure (`design/44-LLM-Integration.md`, "Faults").
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChatError {
     pub kind: ChatErrorKind,
     /// The HTTP status the provider answered, when it answered.

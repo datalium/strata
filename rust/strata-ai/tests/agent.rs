@@ -123,7 +123,7 @@ async fn middleware_sees_the_strata_name_the_agent_as_caller_and_the_model_s_cal
         .run("witnessed", Job::default(), store())
         .await;
 
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     assert_eq!(
         *witness.0.lock().unwrap(),
         vec!["k8s.pods caller=kubernetes-investigator call=toolu_01 node=Investigate attempt=1"]
@@ -355,6 +355,7 @@ async fn every_turn_sends_the_declarations_and_a_typed_agent_asks_for_its_schema
             name,
             schema,
             strict,
+            ..
         }) = &request.response_format
         else {
             panic!("a typed agent asks for its schema");
@@ -413,7 +414,7 @@ async fn under_run_streaming_every_turn_streams_its_text() {
         }
     }
 
-    let GraphExecutionResult::Completed(job) = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: job, .. } = handle.await.unwrap() else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "\"Roll back.\"");
@@ -502,7 +503,8 @@ async fn the_agent_node_is_an_ordinary_node_and_folds_the_result_into_the_state(
     let definition = serde_json::to_value(graph.to_definition()).unwrap();
     assert_eq!(definition["nodes"][0]["name"], "Investigate");
     assert!(definition["nodes"][0].get("kind").is_none());
-    let GraphExecutionResult::Completed(job) = graph.run("node", Job::default(), store()).await
+    let GraphExecutionResult::Completed { state: job, .. } =
+        graph.run("node", Job::default(), store()).await
     else {
         panic!("expected completion")
     };

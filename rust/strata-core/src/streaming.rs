@@ -23,6 +23,7 @@ use crate::StrataError;
 pub const DEFAULT_CHANNEL_CAPACITY: usize = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StreamChunkType {
     Token,
     NodeStart,
@@ -37,10 +38,27 @@ pub enum StreamChunkType {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct StreamChunk {
     pub chunk_type: StreamChunkType,
     pub node_name: Arc<str>,
     pub content: Arc<str>,
+}
+
+impl StreamChunk {
+    /// A chunk of `chunk_type` from `node`, for code that builds chunks (a
+    /// test, a consumer replaying a stream).
+    pub fn new(
+        chunk_type: StreamChunkType,
+        node: impl Into<Arc<str>>,
+        content: impl Into<Arc<str>>,
+    ) -> Self {
+        Self {
+            chunk_type,
+            node_name: node.into(),
+            content: content.into(),
+        }
+    }
 }
 
 /// Handed to a running node so it can push output chunks without stalling

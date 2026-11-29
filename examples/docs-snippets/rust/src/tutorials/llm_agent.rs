@@ -184,13 +184,13 @@ async fn main() {
     }
 
     match handle.await.expect("the run's task doesn't panic") {
-        GraphExecutionResult::Completed(done) => {
+        GraphExecutionResult::Completed { state: done, .. } => {
             println!();
             println!("tools used: {}", done.tools_used.join(", "));
             println!("model turns: {}", done.turns);
             println!("{}", done.message.unwrap_or_default());
         }
-        GraphExecutionResult::Failed(error) => println!("\nThe run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => println!("\nThe run failed: {error:?}"),
         _ => println!("\nThe run did not complete."),
     }
     // docs:end tutorials/llm-agent/stream
@@ -399,12 +399,12 @@ async fn graph_and_run() {
     };
 
     match graph.run("picnic-1", request, store).await {
-        GraphExecutionResult::Completed(done) => {
+        GraphExecutionResult::Completed { state: done, .. } => {
             println!("tools used: {}", done.tools_used.join(", "));
             println!("model turns: {}", done.turns);
             println!("{}", done.message.unwrap_or_default());
         }
-        GraphExecutionResult::Failed(error) => println!("The run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => println!("The run failed: {error:?}"),
         _ => println!("The run did not complete."),
     }
     // docs:end tutorials/llm-agent/run

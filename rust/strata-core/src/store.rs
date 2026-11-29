@@ -174,12 +174,31 @@ pub trait CheckpointStore: Send + Sync {
 /// longer the thread's latest. `owner` is a label for people; it decides
 /// nothing. Mirrors the .NET engine's `ThreadLease`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ThreadLease {
     pub thread_id: String,
     pub owner: String,
     pub token: i64,
     /// On the store's clock.
     pub expires_at: DateTime<Utc>,
+}
+
+impl ThreadLease {
+    /// The lease `token` on `thread_id`, held by `owner` until `expires_at`:
+    /// what a store returns from [`CheckpointStore::try_acquire_lease`].
+    pub fn new(
+        thread_id: impl Into<String>,
+        owner: impl Into<String>,
+        token: i64,
+        expires_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            thread_id: thread_id.into(),
+            owner: owner.into(),
+            token,
+            expires_at,
+        }
+    }
 }
 
 /// What [`CheckpointStore::try_acquire_lease`] found.
@@ -274,11 +293,23 @@ pub fn lease_millis(ttl: Duration) -> i64 {
 /// A thread's latest checkpoint, with its sequence in the thread's log: what
 /// [`CheckpointStore::save_if_latest`] compares against.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LatestCheckpoint {
     pub checkpoint: Checkpoint,
     /// `None` when the store can't tell (it doesn't override
     /// [`CheckpointStore::load_latest`]).
     pub sequence: Option<i64>,
+}
+
+impl LatestCheckpoint {
+    /// `checkpoint`, at `sequence` in its thread's log (`None` when the store
+    /// can't tell).
+    pub fn new(checkpoint: Checkpoint, sequence: Option<i64>) -> Self {
+        Self {
+            checkpoint,
+            sequence,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1000,21 +1031,44 @@ impl ThreadSummary {
 
 /// One page of [`CheckpointQuery::list_threads`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ThreadPage {
     pub threads: Vec<ThreadSummary>,
     /// Pass this as [`ThreadQuery::cursor`] for the next page; `None` at the end.
     pub next_cursor: Option<String>,
 }
 
+impl ThreadPage {
+    /// A page of `threads`, continued by `next_cursor` (`None` at the end).
+    pub fn new(threads: Vec<ThreadSummary>, next_cursor: Option<String>) -> Self {
+        Self {
+            threads,
+            next_cursor,
+        }
+    }
+}
+
 /// One checkpoint of a thread's log, with its sequence.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CheckpointLogEntry {
     pub sequence: i64,
     pub checkpoint: Checkpoint,
 }
 
+impl CheckpointLogEntry {
+    /// `checkpoint`, at `sequence` in its thread's log.
+    pub fn new(sequence: i64, checkpoint: Checkpoint) -> Self {
+        Self {
+            sequence,
+            checkpoint,
+        }
+    }
+}
+
 /// One page of [`CheckpointQuery::get_log`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CheckpointLogPage {
     pub entries: Vec<CheckpointLogEntry>,
     /// The last entry's sequence when the page was full (more may follow);

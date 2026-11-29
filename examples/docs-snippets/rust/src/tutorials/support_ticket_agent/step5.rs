@@ -121,7 +121,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn describe(result: &GraphExecutionResult<Ticket>) -> String {
     match result {
-        GraphExecutionResult::Completed(state) => format!(
+        GraphExecutionResult::Completed { state, .. } => format!(
             "Completed: category {}, status {}",
             state.category.as_deref().unwrap_or("-"),
             state.status
@@ -133,10 +133,13 @@ fn describe(result: &GraphExecutionResult<Ticket>) -> String {
         } => {
             format!("Paused after {suspended_node}, before {next_node}.")
         }
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             format!("Failed: {message}")
         }
-        GraphExecutionResult::Failed(error) => format!("Failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => format!("Failed: {error:?}"),
         _ => "The run ended early.".to_string(),
     }
 }

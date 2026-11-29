@@ -41,13 +41,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 fn checkpoint(thread_id: &str, status: CheckpointStatus, marker: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
+    Checkpoint::new(
+        thread_id.to_string(),
         status,
-        suspended_node: Some("PrepareWireTransfer".to_string()),
-        next_node: Some("ExecuteWireTransfer".to_string()),
-        frozen_state: json!({
+        json!({
             "marker": marker,
             "amount": 4200.5,
             "count": 9_007_199_254_740_993_u64,
@@ -55,14 +52,11 @@ fn checkpoint(thread_id: &str, status: CheckpointStatus, marker: &str) -> Checkp
             "nested": { "text": "say \"hi\" \\ é 日本語 🚀\nnewline", "empty": "" },
             "approved_by": null,
         }),
-        metadata: None,
-        created_at: "2026-09-16T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+        "2026-09-16T00:00:00Z",
+    )
+    .with_suspended_node("PrepareWireTransfer")
+    .with_next_node("ExecuteWireTransfer")
+    .with_schema_version(SCHEMA_VERSION)
 }
 
 async fn run_contract(store: &dyn CheckpointStore) {
@@ -263,17 +257,12 @@ async fn run_freeze_resume(store: Arc<dyn CheckpointStore>) {
     assert_eq!(frozen.status, CheckpointStatus::Interrupted);
     assert_eq!(frozen.next_node.as_deref(), Some("ExecuteWireTransfer"));
 
-    let signal = HumanSignal {
-        is_approved: true,
-        reviewer_token: "token-abc".to_string(),
-        field_overrides: HashMap::from([("approved_by".to_string(), "admin_01".to_string())]),
-        ..Default::default()
-    };
+    let signal = HumanSignal::approve("token-abc").with_field_override("approved_by", "admin_01");
     match wire_transfer_graph()
         .resume("wire-1", signal.clone(), store.clone())
         .await
     {
-        GraphExecutionResult::Completed(state) => assert_eq!(
+        GraphExecutionResult::Completed { state, .. } => assert_eq!(
             state,
             WireTransferState {
                 invoice_generated: true,
@@ -294,7 +283,7 @@ async fn run_freeze_resume(store: Arc<dyn CheckpointStore>) {
         wire_transfer_graph()
             .resume("wire-1", signal, store.clone())
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 }
 
@@ -308,10 +297,7 @@ async fn run_conditional_save_contract(store: &dyn CheckpointStore) {
     store.save(first.clone()).await.unwrap();
     assert_eq!(
         store.load_latest("cas").await.unwrap(),
-        Some(LatestCheckpoint {
-            checkpoint: first.clone(),
-            sequence: Some(0),
-        })
+        Some(LatestCheckpoint::new(first.clone(), Some(0)))
     );
 
     let mut stamp = first.clone();
@@ -319,10 +305,7 @@ async fn run_conditional_save_contract(store: &dyn CheckpointStore) {
     assert!(store.save_if_latest(stamp.clone(), Some(0)).await.unwrap());
     assert_eq!(
         store.load_latest("cas").await.unwrap(),
-        Some(LatestCheckpoint {
-            checkpoint: stamp.clone(),
-            sequence: Some(1),
-        })
+        Some(LatestCheckpoint::new(stamp.clone(), Some(1)))
     );
 
     // A stale sequence loses, and leaves the log as it was.
@@ -334,10 +317,7 @@ async fn run_conditional_save_contract(store: &dyn CheckpointStore) {
     assert!(store.save_if_latest(late.clone(), None).await.unwrap());
     assert_eq!(
         store.load_latest("cas").await.unwrap(),
-        Some(LatestCheckpoint {
-            checkpoint: late,
-            sequence: Some(2),
-        })
+        Some(LatestCheckpoint::new(late, Some(2)))
     );
 }
 
@@ -394,7 +374,7 @@ async fn run_freeze_end(store: Arc<dyn CheckpointStore>) {
         graph
             .resume("wire-end", HumanSignal::approve("alice"), store.clone())
             .await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     assert_eq!(store.load("wire-end").await.unwrap(), Some(ended));
 }
@@ -469,7 +449,7 @@ async fn run_freeze_wake<T: CheckpointStore + CheckpointQuery + 'static>(store: 
         )
         .await
     {
-        GraphExecutionResult::Completed(state) => assert_eq!(state, 2),
+        GraphExecutionResult::Completed { state, .. } => assert_eq!(state, 2),
         _ => panic!("expected the signal to complete the thread"),
     }
 }

@@ -112,7 +112,7 @@ async fn a_leased_run_saves_every_checkpoint_under_its_lease_and_releases_it() {
         .run_with("wire-1", transfer(), store.clone(), leased("worker-1"))
         .await;
 
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     assert_eq!(
         statuses(&store, "wire-1").await,
         [Running, Running, Completed]
@@ -149,7 +149,7 @@ async fn a_thread_another_owner_holds_is_refused_with_nothing_written() {
         .await;
 
     match result {
-        GraphExecutionResult::Failed(error) => {
+        GraphExecutionResult::Failed { error, .. } => {
             let message = format!("{error:?}");
             assert!(
                 message.contains("is held by 'worker-2' until "),
@@ -213,7 +213,10 @@ async fn wake_due_follows_short_pages_and_wakes_every_due_timer() {
 
     assert_eq!(3, report.woken.len(), "skipped: {:?}", report.skipped);
     for woken in &report.woken {
-        assert!(matches!(woken.result, GraphExecutionResult::Completed(_)));
+        assert!(matches!(
+            woken.result,
+            GraphExecutionResult::Completed { .. }
+        ));
     }
     let listings: Vec<_> = cloud
         .server
@@ -244,7 +247,7 @@ async fn a_due_timer_wakes_through_a_resume_on_cloud() {
             RunConfig::new(),
         )
         .await;
-    assert!(matches!(early, GraphExecutionResult::Failed(_)));
+    assert!(matches!(early, GraphExecutionResult::Failed { .. }));
 
     let woken = graph
         .resume_with(
@@ -256,7 +259,7 @@ async fn a_due_timer_wakes_through_a_resume_on_cloud() {
         .await;
 
     match woken {
-        GraphExecutionResult::Completed(state) => assert!(state.sent),
+        GraphExecutionResult::Completed { state, .. } => assert!(state.sent),
         _ => panic!("expected the due timer to wake"),
     }
 }
@@ -315,7 +318,7 @@ async fn recover_stale_leaves_a_held_running_thread_and_recovers_it_once_let_go(
     assert_eq!("wire-dead", report.recovered[0].thread_id);
     assert!(matches!(
         report.recovered[0].result,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     assert_eq!(
         statuses(&store, "wire-dead").await,
@@ -455,12 +458,12 @@ async fn what_a_store_would_refuse_is_refused_before_anything_is_sent() {
         &fixtures_dir().join("../checkpoint-lifecycle/running.json"),
     ))
     .unwrap();
-    let other = ThreadLease {
-        thread_id: "another-thread".to_string(),
-        owner: "worker-1".to_string(),
-        token: 1,
-        expires_at: Utc::now(),
-    };
+    let other = ThreadLease::new(
+        "another-thread".to_string(),
+        "worker-1".to_string(),
+        1,
+        Utc::now(),
+    );
 
     let mut version_without_id = ThreadQuery::default();
     version_without_id.graph_version = Some("2".to_string());

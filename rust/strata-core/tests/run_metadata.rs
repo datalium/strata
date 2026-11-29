@@ -108,21 +108,11 @@ fn map(entries: &[(&str, &str)]) -> HashMap<String, String> {
 }
 
 fn no_signal() -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "x".to_string(),
-        field_overrides: HashMap::new(),
-        ..Default::default()
-    }
+    HumanSignal::approve("x")
 }
 
 fn approve_as(who: &str) -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "token".to_string(),
-        field_overrides: map(&[("approved_by", who)]),
-        ..Default::default()
-    }
+    HumanSignal::approve("token").with_field_override("approved_by", who)
 }
 
 type Metadata = HashMap<String, String>;
@@ -219,16 +209,23 @@ fn assert_matches_fixture(name: &str, persisted: Checkpoint) {
 
 fn failed_message(result: GraphExecutionResult<Order>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(other) => panic!("expected ExecutionAborted, got {other:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error: other, .. } => {
+            panic!("expected ExecutionAborted, got {other:?}")
+        }
         _ => panic!("expected Failed"),
     }
 }
 
 fn completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         _ => panic!("expected Completed"),
     }
 }

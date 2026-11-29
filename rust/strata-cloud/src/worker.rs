@@ -28,6 +28,7 @@ const REMEMBERED: usize = 10_000;
 
 /// What a [`DecisionWorker`] did with a decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum DecisionOutcome {
     /// The worker resumed the thread, and the resume ran (completed,
     /// interrupted again, cancelled).
@@ -49,6 +50,7 @@ pub enum DecisionOutcome {
 }
 
 /// A decision a [`DecisionWorker`] handled, and what came of it.
+#[non_exhaustive]
 pub struct HandledDecision<S> {
     pub decision: CloudDecision,
     pub outcome: DecisionOutcome,
@@ -127,11 +129,11 @@ where
             wait: Duration::from_secs(25),
             limit: None,
             idle_delay: Duration::from_secs(2),
-            error_backoff: Backoff {
-                initial: Duration::from_secs(1),
-                max: Duration::from_secs(30),
-                jitter: Jitter::Full,
-            },
+            error_backoff: Backoff::new(
+                Duration::from_secs(1),
+                Duration::from_secs(30),
+                Jitter::Full,
+            ),
             seen: HashSet::new(),
             seen_order: VecDeque::new(),
             last_round_stale: false,
@@ -377,10 +379,10 @@ where
                     )
                     .await
             }
-            Err(err) => GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         };
         let outcome = match &result {
-            GraphExecutionResult::Failed(err) => {
+            GraphExecutionResult::Failed { error: err, .. } => {
                 // The store's problem, not the decision's: the round fails and
                 // the decision is tried again.
                 if error::is_unavailable(err) {
@@ -503,9 +505,9 @@ impl CheckpointStore for PinnedStore {
         &'a self,
         _thread_id: &'a str,
     ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
-        let latest = self.loaded.clone().map(|latest| LatestCheckpoint {
-            sequence: Some(self.sequence),
-            ..latest
+        let latest = self.loaded.clone().map(|mut latest| {
+            latest.sequence = Some(self.sequence);
+            latest
         });
         Box::pin(std::future::ready(Ok(latest)))
     }

@@ -117,7 +117,7 @@ async fn streams_through_a_graph_run(client: Arc<dyn ChatClient>) {
         }
     }
 
-    let GraphExecutionResult::Completed(answer) = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: answer, .. } = handle.await.unwrap() else {
         panic!("expected completion")
     };
     assert_eq!(answer, tokens);

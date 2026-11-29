@@ -19,9 +19,7 @@ use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{
     RunEvent, RunEventChannel, RunEventKind, RunMode, RunOutcome,
 };
-use datalium_strata::schema::{
-    Checkpoint, CheckpointStatus, ENDED_CHECKPOINT_SCHEMA_VERSION, SCHEMA_VERSION,
-};
+use datalium_strata::schema::{Checkpoint, CheckpointStatus, ENDED_CHECKPOINT_SCHEMA_VERSION};
 use serde::{Deserialize, Serialize};
 
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -75,9 +73,8 @@ impl CheckpointStore for LogStore {
         thread_id: &'a str,
     ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
         let log = self.log(thread_id);
-        let latest = log.last().map(|checkpoint| LatestCheckpoint {
-            checkpoint: checkpoint.clone(),
-            sequence: Some(log.len() as i64 - 1),
+        let latest = log.last().map(|checkpoint| {
+            LatestCheckpoint::new(checkpoint.clone(), Some(log.len() as i64 - 1))
         });
         Box::pin(std::future::ready(Ok(latest)))
     }
@@ -338,14 +335,16 @@ fn ended<S>(result: GraphExecutionResult<S>) -> (String, S, Vec<String>) {
             stopped_at,
             ..
         } => (node, state, stopped_at),
-        GraphExecutionResult::Failed(error) => panic!("expected an ended thread, got: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected an ended thread, got: {error:?}")
+        }
         _ => panic!("expected an ended thread"),
     }
 }
 
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(error) => format!("{error:?}"),
+        GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
         _ => panic!("expected a refusal"),
     }
 }
@@ -488,7 +487,7 @@ async fn ending_a_failed_thread_keeps_the_decision_and_drops_the_failure_keys() 
         graph
             .resume("t", HumanSignal::approve("alice"), store.clone())
             .await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     let failed = store.latest("t");
     assert_eq!(failed.status, CheckpointStatus::Failed);
@@ -586,7 +585,7 @@ async fn a_resume_of_an_ended_thread_is_refused_and_writes_nothing() {
         Arc::new(graph).resume_streaming("t", HumanSignal::approve("alice"), store.clone());
     assert!(matches!(
         handle.await.unwrap(),
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     assert!(chunks.recv().await.is_none());
     assert_eq!(store.log("t"), log);
@@ -636,21 +635,12 @@ async fn a_resumed_thread_is_refused_and_nothing_is_written() {
 async fn a_completed_thread_is_refused_and_nothing_is_written() {
     let store = Arc::new(LogStore::default());
     let graph = wire_transfer_graph(Arc::new(AtomicU32::new(0)));
-    store.push(Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: "t".to_string(),
-        status: CheckpointStatus::Completed,
-        suspended_node: None,
-        next_node: None,
-        frozen_state: serde_json::to_value(wire_transfer()).unwrap(),
-        metadata: None,
-        created_at: "2026-10-06T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    });
+    store.push(Checkpoint::new(
+        "t",
+        CheckpointStatus::Completed,
+        serde_json::to_value(wire_transfer()).unwrap(),
+        "2026-10-06T00:00:00Z",
+    ));
 
     let message = refused(graph.end("t", store.clone()).await);
 

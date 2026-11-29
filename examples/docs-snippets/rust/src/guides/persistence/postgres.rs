@@ -30,7 +30,6 @@ async fn open() -> TestResult {
     // docs:begin guides/persistence/postgres/open
     use std::sync::Arc;
 
-    use chrono::Utc;
     use datalium_strata::checkpoint::GraphExecutionResult;
     use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
     use datalium_strata_memory::postgres_store::{PostgresCheckpointStore, PostgresHistoryStore};
@@ -55,11 +54,7 @@ async fn open() -> TestResult {
     history
         .append(
             "refund-1042",
-            ChatMessage {
-                role: MessageRole::User,
-                content: Arc::from("Refund order 1042"),
-                timestamp: Utc::now(),
-            },
+            ChatMessage::new(MessageRole::User, "Refund order 1042"),
         )
         .await
         .map_err(|e| e.0)?;
@@ -266,11 +261,7 @@ async fn resume() -> TestResult {
     history
         .append(
             "refund-1042",
-            ChatMessage {
-                role: MessageRole::User,
-                content: Arc::from("Refund order 1042"),
-                timestamp: chrono::Utc::now(),
-            },
+            ChatMessage::new(MessageRole::User, "Refund order 1042"),
         )
         .await?;
     let reader = checkpoints.clone();
@@ -280,7 +271,9 @@ async fn resume() -> TestResult {
         .resume("refund-1042", HumanSignal::approve("jdoe"), checkpoints)
         .await
     {
-        GraphExecutionResult::Completed(refund) => println!("refund-1042 is {}", refund.status),
+        GraphExecutionResult::Completed { state: refund, .. } => {
+            println!("refund-1042 is {}", refund.status)
+        }
         _ => println!("unexpected result"),
     }
     for message in history

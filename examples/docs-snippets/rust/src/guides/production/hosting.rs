@@ -9,9 +9,7 @@ use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::context::RunConfig;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
-use datalium_strata_host::{
-    DriverStatus, Host, StoreHealth, StrataSettings, WakeDriver, check_store,
-};
+use datalium_strata_host::{DriverStatus, Host, StrataSettings, WakeDriver, check_store};
 use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
 use serde::{Deserialize, Serialize};
 
@@ -271,7 +269,7 @@ async fn handler() {
         panic!("expected the refund to wait for approval");
     };
     assert_eq!(suspended_node, "Prepare");
-    let GraphExecutionResult::Completed(refund) = approved else {
+    let GraphExecutionResult::Completed { state: refund, .. } = approved else {
         panic!("expected the approval to complete the refund");
     };
     assert_eq!(refund.status, "paid");
@@ -280,7 +278,7 @@ async fn handler() {
 
     // A completed thread can't be resumed.
     let again = refunds.approve("refund-1042", "jdoe").await;
-    assert!(matches!(again, GraphExecutionResult::Failed(_)));
+    assert!(matches!(again, GraphExecutionResult::Failed { .. }));
 }
 
 #[tokio::test]
@@ -300,10 +298,8 @@ async fn health() {
     }
 
     // docs:begin guides/production/hosting/health
-    let ready = match check_store(&*store, Duration::from_secs(5)).await {
-        StoreHealth::Healthy { .. } => status.failing().is_empty(),
-        StoreHealth::Unhealthy { .. } => false,
-    };
+    let health = check_store(&*store, Duration::from_secs(5)).await;
+    let ready = health.is_healthy() && status.failing().is_empty();
     // docs:end guides/production/hosting/health
 
     assert!(ready);

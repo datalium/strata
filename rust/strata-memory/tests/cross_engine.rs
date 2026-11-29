@@ -421,8 +421,8 @@ fn current_nodes() -> Vec<String> {
 
 fn completed<S>(label: &str, result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(error) => {
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => {
             panic!("{label}: expected a completed run, got {error:?}")
         }
         GraphExecutionResult::Interrupted { .. } => {
@@ -431,6 +431,7 @@ fn completed<S>(label: &str, result: GraphExecutionResult<S>) -> S {
         GraphExecutionResult::Cancelled { reason, .. } => {
             panic!("{label}: expected a completed run, got one cancelled as {reason:?}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -538,7 +539,7 @@ async fn write_current(database: &Database) {
         )
         .await;
     assert!(
-        matches!(result, GraphExecutionResult::Failed(_)),
+        matches!(result, GraphExecutionResult::Failed { .. }),
         "the writer's process died"
     );
     drop(process);

@@ -122,7 +122,7 @@ async fn purge() {
         let result = graph
             .resume(id, HumanSignal::approve("lead"), store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Completed(_)));
+        assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     }
 
     // docs:begin guides/persistence/retention-and-storage-size/purge
@@ -396,7 +396,7 @@ async fn filesystem_blobs() {
     let result = report_graph()
         .run("report-1", empty_report(), store.clone())
         .await;
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
 
     // The one file the page says the run writes.
     let thread = Path::new("blobs").join("7265706f72742d31");
@@ -437,7 +437,7 @@ async fn host_settings() {
     let result = report_graph()
         .run("report-1", empty_report(), store.clone())
         .await;
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     assert!(blobs.join("7265706f72742d31").join(EVIDENCE_HASH).is_file());
 
     drop(store);

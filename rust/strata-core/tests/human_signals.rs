@@ -167,12 +167,15 @@ fn reject(reviewer: &str) -> HumanSignal {
 
 fn completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -186,8 +189,13 @@ fn interrupted<S>(result: GraphExecutionResult<S>) {
 /// The message of a resume refused before it ran anything.
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(err) => panic!("expected ExecutionAborted, got {err:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected ExecutionAborted, got {err:?}")
+        }
         _ => panic!("expected Failed"),
     }
 }
@@ -196,7 +204,10 @@ fn node_failed<S>(result: GraphExecutionResult<S>) {
     assert!(
         matches!(
             result,
-            GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+            GraphExecutionResult::Failed {
+                error: StrataError::NodeFailed { .. },
+                ..
+            }
         ),
         "expected a node failure"
     );

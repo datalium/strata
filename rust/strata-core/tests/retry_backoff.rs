@@ -172,19 +172,20 @@ async fn run_observed(
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(job) => job,
+        GraphExecutionResult::Completed { state: job, .. } => job,
         other => panic!("expected Completed, got {}", describe(&other)),
     }
 }
 
 fn describe(result: &GraphExecutionResult<Job>) -> String {
     match result {
-        GraphExecutionResult::Completed(_) => "Completed".to_string(),
+        GraphExecutionResult::Completed { .. } => "Completed".to_string(),
         GraphExecutionResult::Interrupted { .. } => "Interrupted".to_string(),
-        GraphExecutionResult::Failed(error) => format!("Failed({error:?})"),
+        GraphExecutionResult::Failed { error, .. } => format!("Failed({error:?})"),
         GraphExecutionResult::Cancelled { node, reason, .. } => {
             format!("Cancelled({node}, {reason:?})")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -694,7 +695,10 @@ async fn a_failed_checkpoint_records_the_hint_at_every_level() {
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
     let checkpoint = store.latest("t");
     assert_eq!(
@@ -717,7 +721,10 @@ async fn a_failed_checkpoint_without_a_hint_has_no_key() {
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
     assert!(
         !store

@@ -76,9 +76,8 @@ impl CheckpointStore for LogStore {
         thread_id: &'a str,
     ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
         let log = self.log(thread_id);
-        let latest = log.last().map(|checkpoint| LatestCheckpoint {
-            checkpoint: checkpoint.clone(),
-            sequence: Some(log.len() as i64 - 1),
+        let latest = log.last().map(|checkpoint| {
+            LatestCheckpoint::new(checkpoint.clone(), Some(log.len() as i64 - 1))
         });
         Box::pin(std::future::ready(Ok(latest)))
     }
@@ -125,13 +124,13 @@ impl CheckpointQuery for LogStore {
                 .then(|| latest.last())
                 .flatten()
                 .map(|(_, c)| ThreadCursor::new(updated_at_text(c), &c.thread_id).encode());
-            Ok(ThreadPage {
-                threads: latest
+            Ok(ThreadPage::new(
+                latest
                     .iter()
                     .map(|(sequence, checkpoint)| ThreadSummary::of(*sequence, checkpoint))
                     .collect::<Result<_, _>>()?,
                 next_cursor,
-            })
+            ))
         })();
         Box::pin(std::future::ready(page))
     }
@@ -473,14 +472,14 @@ fn in_minutes(minutes: i64) -> DateTime<Utc> {
 
 fn failed_message<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(error) => format!("{error:?}"),
+        GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
         _ => panic!("expected Failed"),
     }
 }
 
 fn completed<S: std::fmt::Debug>(result: &GraphExecutionResult<S>) -> &S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
+        GraphExecutionResult::Completed { state, .. } => state,
         _ => panic!("expected Completed"),
     }
 }
@@ -867,7 +866,7 @@ async fn the_wrong_answer_to_a_wait_is_refused_and_writes_nothing() {
         .unwrap();
     assert!(matches!(
         failing.run("failed", deploy(), store.clone()).await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     let not_waiting = failed_message(
         failing

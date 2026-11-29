@@ -132,16 +132,24 @@ impl fmt::Debug for StrataCloudOptions {
 /// How a save or a load is retried (`design/30-Strata-Cloud-Store.md`,
 /// "Retries"): on a network error, a timeout, `408`, `429`, `500`, `502`,
 /// `503` and `504`, and for a save `409`. Never on any other `4xx`.
+///
+/// Built from [`RetryPolicy::new`] (the contract's defaults) and the `with_*`
+/// methods, so a later version can add a setting:
+///
+/// ```
+/// use std::time::Duration;
+/// use datalium_strata_cloud::RetryPolicy;
+///
+/// let retry = RetryPolicy::new()
+///     .with_max_attempts(6)
+///     .with_max_retry_after(Duration::from_secs(10));
+/// assert_eq!(6, retry.max_attempts());
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetryPolicy {
-    /// How many attempts a call makes at most, the first included. At least 1.
-    pub max_attempts: u32,
-    /// The wait before each retry, before `Retry-After` is applied.
-    pub backoff: Backoff,
-    /// The longest `Retry-After` a call waits for. A longer one fails the
-    /// call at once with [`CloudError::Unavailable`](crate::CloudError),
-    /// carrying it, rather than holding a save that long.
-    pub max_retry_after: Duration,
+    max_attempts: u32,
+    backoff: Backoff,
+    max_retry_after: Duration,
 }
 
 impl Default for RetryPolicy {
@@ -150,17 +158,62 @@ impl Default for RetryPolicy {
     fn default() -> Self {
         Self {
             max_attempts: 4,
-            backoff: Backoff {
-                initial: Duration::from_millis(200),
-                max: Duration::from_secs(5),
-                jitter: Jitter::Full,
-            },
+            backoff: Backoff::new(
+                Duration::from_millis(200),
+                Duration::from_secs(5),
+                Jitter::Full,
+            ),
             max_retry_after: Duration::from_secs(30),
         }
     }
 }
 
 impl RetryPolicy {
+    /// The contract's defaults (§8): 4 attempts, backoff from 200 ms doubling
+    /// to 5 s with full jitter, and a `Retry-After` of at most 30 s. The same
+    /// as [`RetryPolicy::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// This policy making at most `max_attempts` attempts a call, the first
+    /// included. At least 1.
+    pub fn with_max_attempts(mut self, max_attempts: u32) -> Self {
+        self.max_attempts = max_attempts;
+        self
+    }
+
+    /// This policy waiting `backoff` before each retry, before `Retry-After`
+    /// is applied.
+    pub fn with_backoff(mut self, backoff: Backoff) -> Self {
+        self.backoff = backoff;
+        self
+    }
+
+    /// This policy waiting for a `Retry-After` of at most `max_retry_after`.
+    /// A longer one fails the call at once with
+    /// [`CloudError::Unavailable`](crate::CloudError), carrying it, rather
+    /// than holding a save that long.
+    pub fn with_max_retry_after(mut self, max_retry_after: Duration) -> Self {
+        self.max_retry_after = max_retry_after;
+        self
+    }
+
+    /// How many attempts a call makes at most, the first included.
+    pub fn max_attempts(&self) -> u32 {
+        self.max_attempts
+    }
+
+    /// The wait before each retry, before `Retry-After` is applied.
+    pub fn backoff(&self) -> Backoff {
+        self.backoff
+    }
+
+    /// The longest `Retry-After` a call waits for.
+    pub fn max_retry_after(&self) -> Duration {
+        self.max_retry_after
+    }
+
     /// The wait before the `retry`-th retry (1-based), given the response's
     /// `Retry-After`.
     pub(crate) fn delay_before(&self, retry: u32, retry_after: Option<Duration>) -> Duration {
@@ -185,6 +238,8 @@ pub(crate) fn backoff_delay(backoff: &Backoff, retry: u32) -> Duration {
         Jitter::Full => ceiling.mul_f64(jitter_sample()),
         Jitter::Equal => ceiling / 2 + (ceiling / 2).mul_f64(jitter_sample()),
         Jitter::None => ceiling,
+        // A jitter added later: the default's, until this learns it.
+        _ => ceiling.mul_f64(jitter_sample()),
     }
 }
 

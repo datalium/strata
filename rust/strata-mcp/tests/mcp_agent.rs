@@ -48,12 +48,12 @@ impl ChatClient for Model {
             let mut updates = ChatUpdates::new();
             match turn {
                 Some((name, arguments)) => {
-                    updates.push(ChatUpdate::ToolCall {
-                        index: 0,
-                        id: Some("call-1".into()),
-                        name: Some(name.into()),
-                        arguments: arguments.into(),
-                    });
+                    updates.push(ChatUpdate::tool_call(
+                        0,
+                        Some("call-1".into()),
+                        Some(name.into()),
+                        arguments,
+                    ));
                     updates.push(ChatUpdate::Finish("tool_calls".into()));
                 }
                 None => {

@@ -271,20 +271,26 @@ fn tokens_of(chunks: &[StreamChunk], node: &str) -> Vec<String> {
 
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(error) => format!("{error:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
         _ => panic!("expected Failed"),
     }
 }
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -492,7 +498,7 @@ async fn a_thread_that_is_not_due_is_refused_and_nothing_is_written() {
         .unwrap();
     assert!(matches!(
         failing.run("failed", job(), store.clone()).await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
 
     // One second early.
@@ -650,7 +656,7 @@ async fn a_due_resume_and_a_wake_driver_wake_a_thread_once() {
     let report = report.unwrap();
 
     match resumed {
-        GraphExecutionResult::Completed(_) => {
+        GraphExecutionResult::Completed { .. } => {
             assert!(report.woken.is_empty());
             assert_eq!(report.skipped.len(), 1);
             assert_eq!(

@@ -26,6 +26,7 @@ use crate::wire;
 /// What a save came to, for a caller of
 /// [`StrataCloudCheckpointStore::save_checkpoint`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SaveOutcome {
     /// Cloud has the checkpoint as the thread's latest: appended (`201`), or
     /// already the latest (`200`, the idempotent retry).
@@ -123,10 +124,7 @@ impl StrataCloudCheckpointStore {
             200 => {
                 let checkpoint = serde_json::from_slice::<Checkpoint>(&response.body)
                     .map_err(|err| transport::invalid(&response, err.to_string()))?;
-                Ok(Some(LatestCheckpoint {
-                    checkpoint,
-                    sequence: response.sequence,
-                }))
+                Ok(Some(LatestCheckpoint::new(checkpoint, response.sequence)))
             }
             _ => Err(transport::failure(&response)),
         }
@@ -142,7 +140,7 @@ impl StrataCloudCheckpointStore {
             .send(
                 request,
                 retryable,
-                options.retry.max_attempts,
+                options.retry.max_attempts(),
                 options.request_timeout,
             )
             .await
@@ -323,10 +321,7 @@ impl StrataCloudCheckpointStore {
             .map(|row| row.into_summary())
             .collect::<Result<Vec<_>, String>>()
             .map_err(|message| transport::invalid(&response, message))?;
-        Ok(ThreadPage {
-            threads,
-            next_cursor: answer.next_cursor,
-        })
+        Ok(ThreadPage::new(threads, answer.next_cursor))
     }
 
     async fn log(
@@ -357,10 +352,7 @@ impl StrataCloudCheckpointStore {
             for entry in answer.entries {
                 let checkpoint = serde_json::from_value::<Checkpoint>(entry.checkpoint)
                     .map_err(|err| transport::invalid(&response, err.to_string()))?;
-                entries.push(CheckpointLogEntry {
-                    sequence: entry.sequence,
-                    checkpoint,
-                });
+                entries.push(CheckpointLogEntry::new(entry.sequence, checkpoint));
             }
             match answer.next_after_sequence {
                 Some(next) if received > 0 => after = Some(next),
@@ -408,12 +400,12 @@ impl WireLease {
     fn into_lease(self, response: &Response) -> Result<ThreadLease, CloudError> {
         let expires_at = parse_time(&self.expires_at)
             .map_err(|message| transport::invalid(response, message))?;
-        Ok(ThreadLease {
-            thread_id: self.thread_id,
-            owner: self.owner,
-            token: self.token,
+        Ok(ThreadLease::new(
+            self.thread_id,
+            self.owner,
+            self.token,
             expires_at,
-        })
+        ))
     }
 }
 

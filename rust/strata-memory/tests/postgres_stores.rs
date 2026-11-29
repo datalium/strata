@@ -152,13 +152,10 @@ fn head_rows(client: &mut postgres::Client) -> Value {
 }
 
 fn message(content: String, seconds_offset: i64) -> ChatMessage {
-    ChatMessage {
-        role: MessageRole::User,
-        content: Arc::from(content.as_str()),
-        timestamp: Utc
-            .timestamp_opt(1_700_000_000 + seconds_offset, 0)
+    ChatMessage::new(MessageRole::User, content.as_str()).with_timestamp(
+        Utc.timestamp_opt(1_700_000_000 + seconds_offset, 0)
             .unwrap(),
-    }
+    )
 }
 
 async fn store(sandbox: &PgSandbox) -> PostgresCheckpointStore {
@@ -840,10 +837,9 @@ async fn a_row_written_as_raw_sql_is_loadable() {
 }
 
 fn frozen_fixture_for(thread_id: &str) -> Checkpoint {
-    Checkpoint {
-        thread_id: thread_id.to_string(),
-        ..frozen_fixture()
-    }
+    let mut checkpoint = frozen_fixture();
+    checkpoint.thread_id = thread_id.to_string();
+    checkpoint
 }
 
 #[tokio::test]

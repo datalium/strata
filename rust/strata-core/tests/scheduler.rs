@@ -10,7 +10,7 @@ use std::time::Duration;
 use datalium_strata::CancellationToken;
 use datalium_strata::scheduler::{
     AdmissionRequest, NotAdmitted, NotAdmittedReason, RunScheduler, RunSlot, SchedulerOptions,
-    TenantUsage,
+    SchedulerSnapshot,
 };
 use serde_json::Value;
 use tokio::task::JoinHandle;
@@ -286,13 +286,12 @@ async fn the_snapshot_shows_each_tenant_and_its_limit() {
         ),
         (1, 1, 4, 1024, false)
     );
-    let usage = |active, queued, limit| TenantUsage {
-        active,
-        queued,
-        limit,
+    let usage = |snapshot: &SchedulerSnapshot, tenant: &str| {
+        let usage = snapshot.tenants[tenant];
+        (usage.active, usage.queued, usage.limit)
     };
-    assert_eq!(snapshot.tenants["acme"], usage(1, 0, Some(2)));
-    assert_eq!(snapshot.tenants["paused"], usage(0, 1, Some(0)));
+    assert_eq!(usage(&snapshot, "acme"), (1, 0, Some(2)));
+    assert_eq!(usage(&snapshot, "paused"), (0, 1, Some(0)));
 
     scheduler.close();
     assert_eq!(
@@ -300,7 +299,7 @@ async fn the_snapshot_shows_each_tenant_and_its_limit() {
         NotAdmittedReason::Closed
     );
     assert!(scheduler.is_closed());
-    assert_eq!(scheduler.snapshot().tenants["paused"], usage(0, 0, Some(0)));
+    assert_eq!(usage(&scheduler.snapshot(), "paused"), (0, 0, Some(0)));
 }
 
 #[test]
@@ -332,40 +331,5 @@ fn invalid_options_are_refused() {
                 .with_reservation(2, 2)
         )
         .contains("the reservations keep 4 of 4 slots")
-    );
-}
-
-#[test]
-fn a_refusal_reads_like_the_dotnet_engines() {
-    let refused = |reason| {
-        NotAdmitted {
-            reason,
-            waited: Duration::ZERO,
-        }
-        .to_string()
-    };
-    assert_eq!(
-        refused(NotAdmittedReason::QueueFull),
-        "run not admitted: the scheduler's queue is full"
-    );
-    assert_eq!(
-        refused(NotAdmittedReason::Shed),
-        "run not admitted: shed from the scheduler's queue for a higher-priority run"
-    );
-    assert_eq!(
-        refused(NotAdmittedReason::QueueTimeout),
-        "run not admitted: no slot within the scheduler's longest wait"
-    );
-    assert_eq!(
-        refused(NotAdmittedReason::Cancelled),
-        "run not admitted: cancelled while waiting for a slot"
-    );
-    assert_eq!(
-        refused(NotAdmittedReason::Deadline),
-        "run not admitted: its deadline passed while it waited for a slot"
-    );
-    assert_eq!(
-        refused(NotAdmittedReason::Closed),
-        "run not admitted: the scheduler is closed"
     );
 }

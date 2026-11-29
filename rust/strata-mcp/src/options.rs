@@ -33,9 +33,26 @@ pub type McpLog = Arc<dyn Fn(&McpLogEntry) + Send + Sync>;
 /// The W3C trace context to put in a request's `_meta`
 /// (`design/50-MCP-Client.md`, "Telemetry").
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TraceContext {
     pub traceparent: String,
     pub tracestate: Option<String>,
+}
+
+impl TraceContext {
+    /// A trace context of `traceparent`, with no `tracestate`.
+    pub fn new(traceparent: impl Into<String>) -> Self {
+        Self {
+            traceparent: traceparent.into(),
+            tracestate: None,
+        }
+    }
+
+    /// This context with `tracestate`.
+    pub fn with_tracestate(mut self, tracestate: impl Into<String>) -> Self {
+        self.tracestate = Some(tracestate.into());
+        self
+    }
 }
 
 /// Returns the current trace context, called inside each request's span.

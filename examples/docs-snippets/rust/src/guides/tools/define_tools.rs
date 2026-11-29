@@ -222,13 +222,13 @@ async fn register_and_call_from_a_node() {
     // docs:end guides/tools/define-tools/call-from-node
 
     match run {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             assert_eq!(
                 state.confirmation.as_deref(),
                 Some("reserved 2 x AB-12 for acme")
             );
         }
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run paused, but this graph has nothing that pauses"),
     }
 

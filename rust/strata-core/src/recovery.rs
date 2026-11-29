@@ -177,6 +177,7 @@ impl RecoverOptions {
 /// recovered, and how its run ended. `at` is where it continued, one node per
 /// level from the outermost graph in, and `recoveries` how many times it has
 /// now been recovered without a node committing in between.
+#[non_exhaustive]
 pub struct RecoveredThread<S> {
     pub thread_id: String,
     pub at: Vec<String>,
@@ -189,6 +190,7 @@ pub struct RecoveredThread<S> {
 /// call did: the threads it recovered, each with its run's result, and the
 /// `running` threads it left alone, each with the reason (a live lease holds
 /// it, it isn't stale yet, another recovery got there first, …).
+#[non_exhaustive]
 pub struct RecoveryReport<S> {
     pub recovered: Vec<RecoveredThread<S>>,
     pub skipped: Vec<SkippedThread>,

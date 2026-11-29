@@ -98,12 +98,15 @@ async fn stream(graph: CompiledGraph<Report>) -> (Vec<StreamChunk>, GraphExecuti
 
 fn completed(result: GraphExecutionResult<Report>) -> Report {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -258,7 +261,10 @@ async fn a_plain_run_refuses_a_group_with_a_streaming_branch_before_running_any_
         .run("t", report(), Arc::new(TestStore::default()))
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("'Gather'"), "{message}");
             assert!(message.contains("run_streaming"), "{message}");
         }
@@ -317,7 +323,10 @@ async fn a_group_that_gives_up_emits_error_not_another_retry() {
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { attempts: 2, .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { attempts: 2, .. },
+            ..
+        }
     ));
     let count = |wanted| chunks.iter().filter(|c| c.chunk_type == wanted).count();
     // Two attempts: one retry between them, and one Error once the second gave up.

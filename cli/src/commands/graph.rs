@@ -442,6 +442,7 @@ fn join_annotation(join: Option<&GraphJoinDef>) -> String {
         let partial = match join.partial {
             PartialResults::FailGroup => "fail_group",
             PartialResults::KeepSucceeded => "keep_succeeded",
+            _ => "partial results this CLI doesn't know",
         };
         format!(
             ", join {}{count}{condition}, {partial}",
@@ -571,6 +572,8 @@ fn kind_annotation(node: &GraphNodeDef) -> Option<String> {
             node.name,
             wait_annotation(node.wait.as_ref()?)
         )),
+        // A node kind this CLI doesn't know: shown as a plain node.
+        _ => None,
     }
 }
 

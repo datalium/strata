@@ -401,8 +401,8 @@ fn store() -> Arc<dyn CheckpointStore> {
 
 fn expect_completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("the run failed: {err:?}"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run didn't complete"),
     }
 }
@@ -541,11 +541,15 @@ async fn a_fatal_error_two_levels_down() {
 
     // The fatal kind survives both levels, so none of the desk's retries is used.
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => {
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => {
             assert_eq!((node.as_str(), attempts), ("TechAgent", 1));
             assert_eq!(
                 message,
@@ -626,7 +630,9 @@ async fn pause_inside_a_subgraph() {
         &[],
         HumanSignal::approve("dana@support.example").with_override("category", "billing-priority"),
     );
-    if let GraphExecutionResult::Completed(ticket) = desk.resume("ticket-7", signals, store).await {
+    if let GraphExecutionResult::Completed { state: ticket, .. } =
+        desk.resume("ticket-7", signals, store).await
+    {
         // docs:hide
         assert_eq!(ticket.category.as_deref(), Some("billing-priority"));
         assert_eq!(

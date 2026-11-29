@@ -159,7 +159,10 @@ async fn fail_over_and_see_which_candidate_answered() {
             Arc::new(InMemoryCheckpointStore::new()),
         )
         .await;
-    let GraphExecutionResult::Completed(analysed) = analysis else {
+    let GraphExecutionResult::Completed {
+        state: analysed, ..
+    } = analysis
+    else {
         panic!("expected the agent's run to complete");
     };
     assert_eq!(analysed.answer, "deploy 412: roll it back");
@@ -216,7 +219,10 @@ async fn fail_over_and_see_which_candidate_answered() {
          \x20 terse     rejected     it gives no reason\n\
          \x20 local     answered\n"
     );
-    let GraphExecutionResult::Completed(answered) = result else {
+    let GraphExecutionResult::Completed {
+        state: answered, ..
+    } = result
+    else {
         panic!("expected the run to complete");
     };
     assert_eq!(answered.answer, ROLL_BACK);
@@ -251,7 +257,9 @@ async fn hedge_a_slow_candidate() {
     )
     .await;
 
-    assert!(matches!(result, GraphExecutionResult::Completed(t) if t.answer == ROLL_BACK));
+    assert!(
+        matches!(result, GraphExecutionResult::Completed { state: t, .. } if t.answer == ROLL_BACK)
+    );
     assert_eq!(
         outcomes(&events),
         ["primary:lost_race, local:answered (local, hedges 1)"]
@@ -305,7 +313,7 @@ async fn choose_candidates_per_request() {
         &[("plan", "paid")],
     )
     .await;
-    assert!(matches!(paid, GraphExecutionResult::Completed(_)));
+    assert!(matches!(paid, GraphExecutionResult::Completed { .. }));
     assert_eq!(
         outcomes(&events),
         ["frontier:answered, local:not_tried (frontier, hedges 0)"]
@@ -318,7 +326,7 @@ async fn choose_candidates_per_request() {
         &[("plan", "free")],
     )
     .await;
-    assert!(matches!(free, GraphExecutionResult::Completed(_)));
+    assert!(matches!(free, GraphExecutionResult::Completed { .. }));
     assert_eq!(
         outcomes(&events),
         [
@@ -339,11 +347,15 @@ async fn choose_candidates_per_request() {
             "frontier:ineligible:the free plan doesn't use frontier models, local:ineligible:the prompt is too long for its context (nobody, hedges 0)"
         ]
     );
-    let GraphExecutionResult::Failed(StrataError::NodeFailed {
-        node,
-        attempts,
-        message,
-    }) = long
+    let GraphExecutionResult::Failed {
+        error:
+            StrataError::NodeFailed {
+                node,
+                attempts,
+                message,
+            },
+        ..
+    } = long
     else {
         panic!("expected the node to fail");
     };
@@ -447,7 +459,10 @@ async fn share_health_between_routes() {
             "small:breaker_open:60 s, steady:answered (steady, hedges 0)"
         ]
     );
-    let GraphExecutionResult::Completed(answered) = result else {
+    let GraphExecutionResult::Completed {
+        state: answered, ..
+    } = result
+    else {
         panic!("expected run 2 to complete");
     };
     assert_eq!(
@@ -706,13 +721,10 @@ impl ChatClient for FakeModel {
             } else {
                 "stop"
             };
-            Ok(ChatResponse {
-                message: Message::assistant(turn.text),
-                finish_reason: Some(finish.to_string()),
-                model: Some(model),
-                id: None,
-                usage: ModelUsage::new(Some(20), Some(8)),
-            })
+            Ok(ChatResponse::new(Message::assistant(turn.text))
+                .with_finish_reason(finish)
+                .with_model(model)
+                .with_usage(ModelUsage::new(Some(20), Some(8))))
         })
     }
 

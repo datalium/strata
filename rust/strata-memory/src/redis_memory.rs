@@ -1016,9 +1016,10 @@ impl RedisMemoryStore {
                     && !search.exclude.contains(&record.id)
                     && metadata_matches(&record.metadata, &search.metadata)
             })
-            .map(|record| MemoryMatch {
-                similarity: cosine_similarity(&search.embedding.vector, &record.embedding.vector),
-                record,
+            .map(|record| {
+                let similarity =
+                    cosine_similarity(&search.embedding.vector, &record.embedding.vector);
+                MemoryMatch::new(record, similarity)
             })
             .collect();
         matches.sort_by(|a, b| {

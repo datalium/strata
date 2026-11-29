@@ -145,12 +145,15 @@ fn graph_around(
 
 fn completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -271,11 +274,15 @@ async fn a_fatal_child_failure_fails_the_parent_node_and_persists_the_parents_st
     let store = Arc::new(TestStore::default());
 
     match graph.run("order-1", order(1), store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => {
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => {
             assert_eq!(node, "Work");
             assert_eq!(attempts, 1);
             assert_eq!(
@@ -286,10 +293,11 @@ async fn a_fatal_child_failure_fails_the_parent_node_and_persists_the_parents_st
         other => panic!(
             "expected NodeFailed, got {}",
             match other {
-                GraphExecutionResult::Completed(_) => "Completed".to_string(),
+                GraphExecutionResult::Completed { .. } => "Completed".to_string(),
                 GraphExecutionResult::Interrupted { .. } => "Interrupted".to_string(),
                 GraphExecutionResult::Cancelled { .. } => "Cancelled".to_string(),
-                GraphExecutionResult::Failed(err) => format!("{err:?}"),
+                GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
+                _ => panic!("unexpected result"),
             }
         ),
     }
@@ -325,7 +333,10 @@ async fn a_transient_child_failure_is_transient_to_the_parent_and_a_retry_reruns
     let store = Arc::new(TestStore::default());
 
     match graph.run("t", order(1), store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed { attempts, .. }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { attempts, .. },
+            ..
+        } => {
             assert_eq!(attempts, 3);
         }
         _ => panic!("expected NodeFailed"),
@@ -348,7 +359,10 @@ async fn a_fatal_child_failure_is_not_retried_by_the_parents_policy() {
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { attempts: 1, .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { attempts: 1, .. },
+            ..
+        }
     ));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
@@ -405,9 +419,12 @@ async fn a_child_routing_gap_is_a_fatal_failure() {
     let store = Arc::new(TestStore::default());
 
     match graph.run("t", order(1), store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            attempts, message, ..
-        }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed {
+                attempts, message, ..
+            },
+            ..
+        } => {
             assert_eq!(attempts, 1, "retrying can't fix a routing gap");
             assert_eq!(
                 message,
@@ -457,9 +474,12 @@ async fn a_failure_deep_in_a_nested_subgraph_reaches_the_top_with_its_kind() {
         .run("t", order(1), Arc::new(TestStore::default()))
         .await
     {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            attempts, message, ..
-        }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed {
+                attempts, message, ..
+            },
+            ..
+        } => {
             assert_eq!(attempts, 1, "still fatal two levels up");
             assert_eq!(
                 message,

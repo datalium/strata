@@ -374,8 +374,8 @@ async fn remember_recall_and_use_memory_in_a_node() -> TestResult {
 
     // Each tenant finds only its own inc-101.
     let completed = |run: GraphExecutionResult<Incident>| match run {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run paused, but this graph has nothing that pauses"),
     };
     let acme = completed(run);

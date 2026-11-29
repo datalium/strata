@@ -143,15 +143,20 @@ fn branch_ends(events: &[RunEvent]) -> Vec<(String, BranchResult, Option<BranchE
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(job) => job,
-        GraphExecutionResult::Failed(error) => panic!("expected Completed, got Failed({error:?})"),
+        GraphExecutionResult::Completed { state: job, .. } => job,
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected Completed, got Failed({error:?})")
+        }
         _ => panic!("expected Completed"),
     }
 }
 
 fn failed_message(result: GraphExecutionResult<Job>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeFailed { message, .. }) => message,
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { message, .. },
+            ..
+        } => message,
         _ => panic!("expected NodeFailed"),
     }
 }
@@ -611,7 +616,9 @@ async fn a_run_cancelled_while_a_branch_ignores_its_token_ends_at_once_and_ends_
 
     match result {
         GraphExecutionResult::Cancelled { node, .. } => assert_eq!(node, "Investigate"),
-        GraphExecutionResult::Failed(error) => panic!("expected Cancelled, got Failed({error:?})"),
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected Cancelled, got Failed({error:?})")
+        }
         _ => panic!("expected Cancelled"),
     }
     assert_eq!(

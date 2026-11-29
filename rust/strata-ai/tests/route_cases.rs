@@ -63,10 +63,7 @@ impl CaseClient {
 }
 
 fn finish(updates: &mut ChatUpdates, step: &Value, model: Option<String>) {
-    updates.push(ChatUpdate::Meta {
-        model,
-        id: Some("resp".to_string()),
-    });
+    updates.push(ChatUpdate::meta(model, Some("resp".to_string())));
     updates.push(ChatUpdate::Usage(ModelUsage::new(Some(10), Some(5))));
     updates.push(ChatUpdate::Finish(
         step["finish_reason"].as_str().unwrap_or("stop").to_string(),
@@ -109,10 +106,10 @@ impl ChatClient for CaseClient {
                 .map(|text| Ok(ChatUpdate::Text(text.as_str().unwrap().to_string())))
                 .collect();
             if step["break"].is_null() {
-                items.push(Ok(ChatUpdate::Meta {
-                    model: request.model,
-                    id: Some("resp".to_string()),
-                }));
+                items.push(Ok(ChatUpdate::meta(
+                    request.model,
+                    Some("resp".to_string()),
+                )));
                 items.push(Ok(ChatUpdate::Usage(ModelUsage::new(Some(10), Some(5)))));
                 items.push(Ok(ChatUpdate::Finish(
                     step["finish_reason"].as_str().unwrap_or("stop").to_string(),

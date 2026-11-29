@@ -96,7 +96,7 @@ where
         graph
             .run_with("wire-durable", initial, store.clone(), leased())
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     assert_eq!(
         statuses(&*store, "wire-durable").await,
@@ -158,7 +158,7 @@ where
     );
     assert_eq!(recovered.at, ["Send"]);
     match recovered.result {
-        GraphExecutionResult::Completed(state) => assert!(state.is_completed),
+        GraphExecutionResult::Completed { state, .. } => assert!(state.is_completed),
         _ => panic!("the recovered run completes"),
     }
     assert_eq!(

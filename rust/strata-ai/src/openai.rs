@@ -20,6 +20,7 @@ use crate::types::{
 /// models take `max_completion_tokens` and refuse `max_tokens`; many
 /// compatible servers know only `max_tokens`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MaxTokensField {
     MaxCompletionTokens,
     MaxTokens,

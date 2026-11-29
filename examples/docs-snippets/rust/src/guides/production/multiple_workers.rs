@@ -166,9 +166,10 @@ impl Worker {
             .await;
 
         match result {
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(why))
-                if why.contains(" is held by ") =>
-            {
+            GraphExecutionResult::Failed {
+                error: StrataError::ExecutionAborted(why),
+                ..
+            } if why.contains(" is held by ") => {
                 // Another worker runs this thread. Nothing was written.
                 println!("{}: skipped {thread_id}: {why}", self.owner);
             }
@@ -427,6 +428,6 @@ async fn scheduler() {
     open.cancel();
     for run in runs {
         let result = run.await.expect("the run's task");
-        assert!(matches!(result, GraphExecutionResult::Completed(_)));
+        assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     }
 }

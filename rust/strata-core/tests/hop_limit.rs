@@ -146,18 +146,23 @@ fn limit(hops: u32) -> CompileOptions {
 /// The `(node, hops, limit)` of a hop-limit result.
 fn tripped<S>(result: GraphExecutionResult<S>) -> (String, u32, u32) {
     match result {
-        GraphExecutionResult::Failed(StrataError::HopLimitExceeded { node, hops, limit }) => {
-            (node, hops, limit)
+        GraphExecutionResult::Failed {
+            error: StrataError::HopLimitExceeded { node, hops, limit },
+            ..
+        } => (node, hops, limit),
+        GraphExecutionResult::Failed { error: other, .. } => {
+            panic!("expected HopLimitExceeded, got {other:?}")
         }
-        GraphExecutionResult::Failed(other) => panic!("expected HopLimitExceeded, got {other:?}"),
         _ => panic!("expected HopLimitExceeded"),
     }
 }
 
 fn completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         _ => panic!("expected Completed"),
     }
 }
@@ -165,7 +170,9 @@ fn completed<S>(result: GraphExecutionResult<S>) -> S {
 fn interrupted<S>(result: GraphExecutionResult<S>) -> Vec<String> {
     match result {
         GraphExecutionResult::Interrupted { waiting_at, .. } => waiting_at,
-        GraphExecutionResult::Failed(err) => panic!("expected Interrupted, got Failed({err:?})"),
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Interrupted, got Failed({err:?})")
+        }
         _ => panic!("expected Interrupted"),
     }
 }
@@ -206,7 +213,7 @@ async fn a_loop_that_never_exits_is_stopped_before_hop_n_plus_one() {
 
     let result = graph.run("t", job(), store.clone()).await;
 
-    assert!(matches!(&result, GraphExecutionResult::Failed(_)));
+    assert!(matches!(&result, GraphExecutionResult::Failed { .. }));
     assert_eq!(tripped(result), ("B".to_string(), 5, 5));
     assert_eq!(graph.max_node_hops(), Some(5));
 
@@ -499,11 +506,15 @@ async fn a_child_that_hits_its_own_limit_fails_the_subgraph_node_fatally() {
         .await;
 
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => {
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => {
             assert_eq!((node.as_str(), attempts), ("Work", 1));
             assert_eq!(
                 message,
@@ -530,7 +541,7 @@ async fn a_child_that_hits_its_own_limit_fails_the_subgraph_node_fatally() {
         .await
         .into_iter()
         .filter_map(|e| match e.kind {
-            RunEventKind::HopLimitExceeded { hops, limit } => Some((
+            RunEventKind::HopLimitExceeded { hops, limit, .. } => Some((
                 e.node_path.as_deref().unwrap_or_default().to_string(),
                 hops,
                 limit,
@@ -543,7 +554,10 @@ async fn a_child_that_hits_its_own_limit_fails_the_subgraph_node_fatally() {
     // A resume re-enters the child at its hop-limit checkpoint, which trips again.
     assert!(matches!(
         graph.resume("t", go(), store.clone()).await,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
     assert_eq!((calls.of("A"), calls.of("B")), (2, 1));
 }
@@ -626,7 +640,10 @@ async fn a_malformed_hop_count_refuses_the_resume_before_anything_is_stamped() {
     let result = graph.resume("t", go(), store.clone()).await;
 
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => assert_eq!(
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => assert_eq!(
             message,
             "checkpoint for thread 't' has an invalid 'strata.hops' value '-1'"
         ),
@@ -677,7 +694,10 @@ async fn a_limit_of_zero_is_refused() {
         .run_with("t", job(), store(), RunConfig::new().with_max_node_hops(0))
         .await;
     match refused {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert_eq!(message, "a run's max_node_hops must be at least 1")
         }
         _ => panic!("expected the run to be refused"),
@@ -707,9 +727,9 @@ async fn the_trip_is_a_run_event_between_the_last_node_and_the_checkpoint() {
             let path = e.node_path.as_deref().unwrap_or_default();
             match &e.kind {
                 RunEventKind::RunStarted { .. } => "RunStarted".to_string(),
-                RunEventKind::NodeStarted => format!("NodeStarted {path}"),
+                RunEventKind::NodeStarted { .. } => format!("NodeStarted {path}"),
                 RunEventKind::NodeCompleted { .. } => format!("NodeCompleted {path}"),
-                RunEventKind::HopLimitExceeded { hops, limit } => format!(
+                RunEventKind::HopLimitExceeded { hops, limit, .. } => format!(
                     "HopLimitExceeded {path} {hops}/{limit} {}",
                     e.attempt.map_or("-".to_string(), |a| a.to_string())
                 ),

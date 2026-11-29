@@ -121,12 +121,7 @@ async fn freeze(graph: &Arc<CompiledGraph<Job>>, store: &Arc<dyn CheckpointStore
 }
 
 fn approve() -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "r".to_string(),
-        field_overrides: HashMap::new(),
-        ..Default::default()
-    }
+    HumanSignal::approve("r")
 }
 
 /// Resumes `t` under `resume_streaming` and collects every chunk.
@@ -141,12 +136,15 @@ async fn resume(
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -239,10 +237,7 @@ async fn the_humans_field_overrides_are_applied_before_the_streaming_node_runs()
     );
     let store = store();
     freeze(&graph, &store).await;
-    let signal = HumanSignal {
-        field_overrides: HashMap::from([("who".to_string(), "alice".to_string())]),
-        ..approve()
-    };
+    let signal = approve().with_field_override("who", "alice");
 
     let (chunks, result) = resume(&graph, &store, signal).await;
 
@@ -258,7 +253,10 @@ async fn resuming_a_thread_with_no_checkpoint_fails_and_the_stream_ends_empty() 
 
     assert!(chunks.is_empty());
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeNotFound(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeNotFound(message),
+            ..
+        } => {
             assert!(message.contains("no checkpoint found"), "{message}");
         }
         _ => panic!("expected Failed(NodeNotFound)"),
@@ -276,7 +274,10 @@ async fn a_checkpoint_can_only_be_resumed_once() {
 
     assert!(chunks.is_empty());
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("already resumed"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -463,10 +464,7 @@ async fn the_humans_overrides_reach_the_childs_state_before_it_streams() {
     let graph = parent_around(child, None);
     let store = store();
     freeze(&graph, &store).await;
-    let signal = HumanSignal {
-        field_overrides: HashMap::from([("who".to_string(), "alice".to_string())]),
-        ..approve()
-    };
+    let signal = approve().with_field_override("who", "alice");
 
     let (chunks, result) = resume(&graph, &store, signal).await;
 

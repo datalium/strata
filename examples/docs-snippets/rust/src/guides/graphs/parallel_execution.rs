@@ -104,7 +104,7 @@ async fn run_the_graph() -> Result<(), StrataError> {
     // docs:begin guides/graphs/parallel-execution/run
     let store: Arc<dyn CheckpointStore> = Arc::new(InMemoryCheckpointStore::new());
     let clock = Instant::now();
-    if let GraphExecutionResult::Completed(trip) =
+    if let GraphExecutionResult::Completed { state: trip, .. } =
         graph.run("trip-1", trip("  Lisbon "), store.clone()).await
     {
         // docs:hide
@@ -155,16 +155,17 @@ async fn handle_a_failing_branch() -> Result<(), StrataError> {
         .set_recovery_policy("GatherInfo", RecoveryPolicy::retry(2))
         .compile()?;
 
-    if let GraphExecutionResult::Failed(StrataError::NodeFailed {
+    let result = failing.run("trip-2", trip("Madeira"), store.clone()).await;
+    if let Some(StrataError::NodeFailed {
         node,
         attempts,
         message,
-    }) = failing.run("trip-2", trip("Madeira"), store.clone()).await
+    }) = result.error()
     {
         // docs:hide
         // The error is fatal, so the policy doesn't retry.
         assert_eq!(node, "GatherInfo");
-        assert_eq!(attempts, 1);
+        assert_eq!(*attempts, 1);
         assert_eq!(message, "branch 'hotels': no rooms left on these dates");
         // docs:show
         println!("{node} failed after {attempts} attempt(s): {message}");
@@ -225,7 +226,7 @@ async fn keep_partial_results() -> Result<(), StrataError> {
     // docs:end guides/graphs/parallel-execution/partial
 
     match partial.run("trip-3", trip("Madeira"), store).await {
-        GraphExecutionResult::Completed(trip) => {
+        GraphExecutionResult::Completed { state: trip, .. } => {
             assert_eq!(trip.flight.as_deref(), Some("LH 401, $612"));
             assert_eq!(
                 trip.gaps,
@@ -298,7 +299,7 @@ async fn race_branches_with_a_join() -> Result<(), StrataError> {
 
     // The first answer wins, and the other branch is cancelled.
     match race.run("trip-4", trip("Lisbon"), store.clone()).await {
-        GraphExecutionResult::Completed(trip) => {
+        GraphExecutionResult::Completed { state: trip, .. } => {
             assert_eq!(trip.forecast.as_deref(), Some("clear, 23C"));
         }
         _ => panic!("expected the race to complete"),
@@ -309,7 +310,7 @@ async fn race_branches_with_a_join() -> Result<(), StrataError> {
         .add_parallel_group_with("Forecast", forecasts(), merge, first_sunny)
         .compile()?;
     match sunny.run("trip-5", trip("Lisbon"), store.clone()).await {
-        GraphExecutionResult::Completed(trip) => {
+        GraphExecutionResult::Completed { state: trip, .. } => {
             assert_eq!(trip.forecast.as_deref(), Some("sunny, 24C"));
         }
         _ => panic!("expected the first sunny forecast"),
@@ -329,7 +330,7 @@ async fn race_branches_with_a_join() -> Result<(), StrataError> {
         .compile()?;
     assert!(matches!(
         quorum.run("trip-6", trip("Lisbon"), store).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     Ok(())
 }

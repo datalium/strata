@@ -73,12 +73,15 @@ fn store() -> Arc<TestStore> {
 
 fn completed(result: GraphExecutionResult<Doc>) -> Doc {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -174,7 +177,7 @@ async fn a_failing_inline_node_fails_the_run_with_a_failed_checkpoint() {
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { ref node, attempts: 1, ref message })
+        GraphExecutionResult::Failed { error: StrataError::NodeFailed { ref node, attempts: 1, ref message }, .. }
             if node == "Parse" && message == "malformed"
     ));
     let checkpoint = store.latest("t").unwrap();

@@ -37,7 +37,7 @@ async fn main() {
     };
 
     match graph.run("greeting-1", initial, store).await {
-        GraphExecutionResult::Completed(state) => println!("{}", state.message),
+        GraphExecutionResult::Completed { state, .. } => println!("{}", state.message),
         _ => println!("The run did not complete."),
     }
 }

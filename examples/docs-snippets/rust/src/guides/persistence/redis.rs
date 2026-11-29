@@ -154,7 +154,7 @@ fn run_thread() {
 
     fn outcome(result: &GraphExecutionResult<Refund>) -> &'static str {
         match result {
-            GraphExecutionResult::Completed(_) => "Completed",
+            GraphExecutionResult::Completed { .. } => "Completed",
             GraphExecutionResult::Interrupted { .. } => "Interrupted",
             _ => "Failed or cancelled",
         }

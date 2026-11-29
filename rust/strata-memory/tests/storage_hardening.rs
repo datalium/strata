@@ -40,21 +40,15 @@ use serde_json::{Value, json};
 const LASTING: Duration = Duration::from_secs(60);
 
 fn checkpoint(thread_id: &str, status: CheckpointStatus, created_at: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
+    Checkpoint::new(
+        thread_id.to_string(),
         status,
-        suspended_node: Some("PrepareWireTransfer".to_string()),
-        next_node: Some("ExecuteWireTransfer".to_string()),
-        frozen_state: json!({ "payee": "Initech", "amount": 4200.5, "attempts": 2 }),
-        metadata: None,
-        created_at: created_at.to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+        json!({ "payee": "Initech", "amount": 4200.5, "attempts": 2 }),
+        created_at.to_string(),
+    )
+    .with_suspended_node("PrepareWireTransfer")
+    .with_next_node("ExecuteWireTransfer")
+    .with_schema_version(SCHEMA_VERSION)
 }
 
 fn waiting(thread_id: &str, created_at: &str) -> Checkpoint {
@@ -257,7 +251,7 @@ async fn a_dropped_postgres_connection_does_not_fail_a_run() {
     // The store's connection was terminated between two saves, and the run
     // went on, on a new one.
     assert!(terminated.load(Ordering::SeqCst) > 0);
-    let GraphExecutionResult::Completed(state) = result else {
+    let GraphExecutionResult::Completed { state, .. } = result else {
         panic!("the run did not complete");
     };
     assert!(state.is_completed);
@@ -558,11 +552,8 @@ async fn an_acquisition_or_an_append_that_may_have_happened_is_not_repeated() {
     assert_eq!((held.owner.as_str(), held.token), ("worker-1", 1));
 
     // A message can't be told from another like it either.
-    let message = ChatMessage {
-        role: MessageRole::User,
-        content: Arc::from("hello"),
-        timestamp: Utc.with_ymd_and_hms(2026, 9, 16, 0, 0, 0).unwrap(),
-    };
+    let message = ChatMessage::new(MessageRole::User, "hello")
+        .with_timestamp(Utc.with_ymd_and_hms(2026, 9, 16, 0, 0, 0).unwrap());
     assert!(history.append("s", message).await.is_err());
     assert_eq!(history.get_history("s", 10).await.unwrap().len(), 1);
 }
@@ -1454,7 +1445,7 @@ async fn a_dropped_redis_connection_does_not_fail_a_run() {
         killed.load(Ordering::SeqCst) > 0,
         "the store's connection was killed"
     );
-    let GraphExecutionResult::Completed(state) = result else {
+    let GraphExecutionResult::Completed { state, .. } = result else {
         panic!("the run did not complete");
     };
     assert!(state.is_completed);

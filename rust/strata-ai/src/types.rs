@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 /// Who a message is from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Role {
     System,
     User,
@@ -18,17 +19,20 @@ pub enum Role {
 
 /// One part of a message.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Content {
     Text(String),
     /// The model asks for a tool to be called. `arguments` is a JSON object,
     /// or, when the model sent something that isn't one, its text as a
     /// `Value::String` (an agent refuses such a call back to the model).
+    #[non_exhaustive]
     ToolCall {
         id: String,
         name: String,
         arguments: Value,
     },
     /// A tool's answer to the call with `call_id`.
+    #[non_exhaustive]
     ToolResult {
         call_id: String,
         content: String,
@@ -36,14 +40,43 @@ pub enum Content {
     /// The model's reasoning, when the provider returns it. `signature` is the
     /// provider's opaque proof of it (Anthropic's), which must go back with it
     /// to that provider; another provider is never sent it.
+    #[non_exhaustive]
     Reasoning {
         text: String,
         signature: Option<String>,
     },
 }
 
+impl Content {
+    /// The model's call of the tool `name`, as `id`, with `arguments`.
+    pub fn tool_call(id: impl Into<String>, name: impl Into<String>, arguments: Value) -> Self {
+        Self::ToolCall {
+            id: id.into(),
+            name: name.into(),
+            arguments,
+        }
+    }
+
+    /// A tool's answer to the call `call_id`.
+    pub fn tool_result(call_id: impl Into<String>, content: impl Into<String>) -> Self {
+        Self::ToolResult {
+            call_id: call_id.into(),
+            content: content.into(),
+        }
+    }
+
+    /// The model's reasoning, with the provider's `signature` when it gave one.
+    pub fn reasoning(text: impl Into<String>, signature: Option<String>) -> Self {
+        Self::Reasoning {
+            text: text.into(),
+            signature,
+        }
+    }
+}
+
 /// A message: a role and its contents.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Message {
     pub role: Role,
     pub content: Vec<Content>,
@@ -72,7 +105,7 @@ impl Message {
             Role::Tool,
             results
                 .into_iter()
-                .map(|(call_id, content)| Content::ToolResult { call_id, content })
+                .map(|(call_id, content)| Content::tool_result(call_id, content))
                 .collect(),
         )
     }
@@ -104,6 +137,7 @@ impl Message {
 /// A tool the model may call: its name, description and JSON-Schema
 /// parameters (a manifest entry, `design/20`).
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ToolDeclaration {
     pub name: String,
     pub description: String,
@@ -122,6 +156,7 @@ impl ToolDeclaration {
 
 /// Whether the model may, must or mustn't call tools.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToolChoice {
     Auto,
     None,
@@ -133,17 +168,31 @@ pub enum ToolChoice {
 
 /// The shape the answer must take.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ResponseFormat {
     Text,
     /// Any JSON object.
     Json,
     /// A JSON value matching `schema`. `strict` asks a provider that can to
     /// enforce it.
+    #[non_exhaustive]
     JsonSchema {
         name: String,
         schema: Value,
         strict: bool,
     },
+}
+
+impl ResponseFormat {
+    /// A JSON value matching `schema`, named `name` for the provider;
+    /// `strict` asks a provider that can to enforce it.
+    pub fn json_schema(name: impl Into<String>, schema: Value, strict: bool) -> Self {
+        Self::JsonSchema {
+            name: name.into(),
+            schema,
+            strict,
+        }
+    }
 }
 
 /// A request for one answer.
@@ -218,6 +267,7 @@ impl ChatRequest {
 /// Anthropic client maps to), the model that answered, the provider's id for
 /// it, and the tokens it used.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ChatResponse {
     pub message: Message,
     pub finish_reason: Option<String>,
@@ -227,6 +277,44 @@ pub struct ChatResponse {
 }
 
 impl ChatResponse {
+    /// An answer of `message`, with no finish reason, model, id or usage: add
+    /// those with the `with_*` methods. What a [`ChatClient`](crate::ChatClient)
+    /// of an application's own returns.
+    pub fn new(message: Message) -> Self {
+        Self {
+            message,
+            finish_reason: None,
+            model: None,
+            id: None,
+            usage: ModelUsage::default(),
+        }
+    }
+
+    /// This answer, stopped for `finish_reason` (`stop`, `length`,
+    /// `tool_calls`, `content_filter`).
+    pub fn with_finish_reason(mut self, finish_reason: impl Into<String>) -> Self {
+        self.finish_reason = Some(finish_reason.into());
+        self
+    }
+
+    /// This answer, given by `model`.
+    pub fn with_model(mut self, model: impl Into<String>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+
+    /// This answer, with the provider's `id` for it.
+    pub fn with_id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// This answer, having used `usage`.
+    pub fn with_usage(mut self, usage: ModelUsage) -> Self {
+        self.usage = usage;
+        self
+    }
+
     /// The answer's text.
     pub fn text(&self) -> String {
         self.message.text()
@@ -241,10 +329,12 @@ impl ChatResponse {
 /// One piece of a streamed answer. [`ChatUpdates`](crate::ChatUpdates)
 /// assembles them into a [`ChatResponse`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ChatUpdate {
     /// More of the answer's text.
     Text(String),
     /// More of the model's reasoning, or its signature.
+    #[non_exhaustive]
     Reasoning {
         text: String,
         signature: Option<String>,
@@ -252,6 +342,7 @@ pub enum ChatUpdate {
     /// More of the tool call at `index` (the call's position in the answer):
     /// its id and name when they first appear, then fragments of its JSON
     /// arguments, in order.
+    #[non_exhaustive]
     ToolCall {
         index: usize,
         id: Option<String>,
@@ -263,8 +354,40 @@ pub enum ChatUpdate {
     /// Why the model stopped.
     Finish(String),
     /// The model that answered and the provider's id for the answer.
+    #[non_exhaustive]
     Meta {
         model: Option<String>,
         id: Option<String>,
     },
+}
+
+impl ChatUpdate {
+    /// More of the model's reasoning, or its `signature`.
+    pub fn reasoning(text: impl Into<String>, signature: Option<String>) -> Self {
+        Self::Reasoning {
+            text: text.into(),
+            signature,
+        }
+    }
+
+    /// More of the tool call at `index`: its `id` and `name` when they first
+    /// appear, then fragments of its JSON `arguments`.
+    pub fn tool_call(
+        index: usize,
+        id: Option<String>,
+        name: Option<String>,
+        arguments: impl Into<String>,
+    ) -> Self {
+        Self::ToolCall {
+            index,
+            id,
+            name,
+            arguments: arguments.into(),
+        }
+    }
+
+    /// The `model` that answered and the provider's `id` for the answer.
+    pub fn meta(model: Option<String>, id: Option<String>) -> Self {
+        Self::Meta { model, id }
+    }
 }

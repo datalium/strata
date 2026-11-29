@@ -456,7 +456,7 @@ fn started_paths(events: &[RunEvent]) -> Vec<String> {
         .filter(|e| {
             matches!(
                 e.kind,
-                RunEventKind::NodeStarted | RunEventKind::BranchStarted
+                RunEventKind::NodeStarted { .. } | RunEventKind::BranchStarted { .. }
             )
         })
         .map(|e| e.node_path.as_deref().unwrap().to_string())
@@ -490,7 +490,10 @@ async fn every_node_and_branch_path_a_run_reports_resolves_in_the_export() {
             RunConfig::new().with_observer(observer),
         )
         .await;
-    assert!(matches!(second, GraphExecutionResult::Completed(1)));
+    assert!(matches!(
+        second,
+        GraphExecutionResult::Completed { state: 1, .. }
+    ));
     paths.extend(started_paths(&drain(events).await));
 
     for expected in [

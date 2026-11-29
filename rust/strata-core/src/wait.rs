@@ -29,6 +29,7 @@ use crate::store::{DEFAULT_PAGE_SIZE, timestamp_text};
 /// [`CompiledGraph::wake_due`](crate::graph::CompiledGraph::wake_due) reports.
 /// Mirrors .NET's `WakeReason`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
 pub enum WakeReason {
     /// A human resume (`resume`), of a waiting, failed or cancelled thread.
     #[default]
@@ -62,6 +63,7 @@ impl WakeReason {
 /// payload is in the state every later node and checkpoint carries. It records
 /// no decision. Mirrors .NET's `EventSignal`.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct EventSignal {
     /// The event, e.g. `deployment.finished`: it must be the one the thread
     /// waits for.
@@ -301,6 +303,7 @@ impl WakeOptions {
 /// A thread `wake_due` woke, and what its run returned: the resumed run's
 /// result, or, for a timeout with no route, the end's (`Cancelled` with
 /// [`CancelReason::Ended`](crate::checkpoint::CancelReason::Ended)).
+#[non_exhaustive]
 pub struct WokenThread<S> {
     pub thread_id: String,
     /// [`WakeReason::Timer`] or [`WakeReason::Timeout`].
@@ -312,12 +315,14 @@ pub struct WokenThread<S> {
 /// driver got there first, or its wait isn't one of this graph's. Nothing was
 /// written to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SkippedThread {
     pub thread_id: String,
     pub reason: String,
 }
 
 /// What one `wake_due` call did, in the order it did it.
+#[non_exhaustive]
 pub struct WakeReport<S> {
     pub woken: Vec<WokenThread<S>>,
     pub skipped: Vec<SkippedThread>,

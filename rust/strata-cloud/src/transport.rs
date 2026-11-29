@@ -195,7 +195,7 @@ impl Transport {
             };
             let too_long = attempt
                 .retry_after
-                .is_some_and(|after| after > policy.max_retry_after);
+                .is_some_and(|after| after > policy.max_retry_after());
             if attempt_number >= max_attempts || too_long {
                 return Err(CloudError::Unavailable {
                     status: attempt.status,

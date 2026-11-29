@@ -86,11 +86,11 @@ async fn branching() {
     ] {
         let thread_id = format!("order-{quantity}");
         match graph.run(&thread_id, order(quantity), store.clone()).await {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert_eq!(state.shipping_note.as_deref(), Some(expected));
                 assert!(state.receipt.is_some());
             }
-            GraphExecutionResult::Failed(err) => panic!("the run failed: {err:?}"),
+            GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
             _ => panic!("the run paused, but this graph has nothing that pauses"),
         }
     }

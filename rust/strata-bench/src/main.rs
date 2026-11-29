@@ -615,24 +615,19 @@ const CHAIN_ROWS: usize = 16;
 /// What a durable run of the `Work` state with `payload` writes after node
 /// `step`.
 fn large_running(thread_id: String, step: usize, payload: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: RUNNING_CHECKPOINT_SCHEMA_VERSION.to_string(),
+    Checkpoint::new(
         thread_id,
-        status: CheckpointStatus::Running,
-        suspended_node: Some(format!("N{step}")),
-        next_node: Some(format!("N{}", step + 1)),
-        frozen_state: json!({ "step": step, "payload": payload }),
-        metadata: Some(HashMap::from([(
-            "strata.hops".to_string(),
-            step.to_string(),
-        )])),
-        created_at: "2026-10-15T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+        CheckpointStatus::Running,
+        json!({ "step": step, "payload": payload }),
+        "2026-10-15T00:00:00Z",
+    )
+    .with_suspended_node(format!("N{step}"))
+    .with_next_node(format!("N{}", step + 1))
+    .with_metadata(HashMap::from([(
+        "strata.hops".to_string(),
+        step.to_string(),
+    )]))
+    .with_schema_version(RUNNING_CHECKPOINT_SCHEMA_VERSION)
 }
 
 /// How `large_state` stores the state: whole, as deltas, with the payload
@@ -829,10 +824,9 @@ async fn large_state(options: &Options, scratch: &Scratch, report: &mut Report) 
 
 /// `checkpoint` under another thread id.
 fn renamed(checkpoint: &Checkpoint, thread_id: String) -> Checkpoint {
-    Checkpoint {
-        thread_id,
-        ..checkpoint.clone()
-    }
+    let mut renamed = checkpoint.clone();
+    renamed.thread_id = thread_id;
+    renamed
 }
 
 /// Each store's saves and loads of a 1 KiB checkpoint, and a ten-node run that

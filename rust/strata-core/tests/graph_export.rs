@@ -50,10 +50,8 @@ fn a_node_reachable_only_through_a_fallback_is_not_an_orphan_in_the_export() {
 
     assert!(validate(&definition).is_valid());
     // ...which is what the executor's own edge list would get wrong.
-    let routing_only = datalium_strata::schema::GraphDefinition {
-        edges: fallback_pipeline().compile().unwrap().definition.edges,
-        ..definition
-    };
+    let mut routing_only = definition;
+    routing_only.edges = fallback_pipeline().compile().unwrap().definition.edges;
     // Without the fallback, nothing can reach an end either: Ship's only
     // edge loops back.
     let result = validate(&routing_only);

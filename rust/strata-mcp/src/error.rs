@@ -19,16 +19,19 @@ pub enum McpError {
     /// `tools/list` failed, or the server speaks no version Strata knows.
     Connect(String),
     /// The server answered with a JSON-RPC error.
+    #[non_exhaustive]
     Protocol { code: i64, message: String },
     /// The link failed: the process exited, a connection broke, a message
     /// was too big or wasn't JSON.
     Transport(String),
     /// An HTTP status that isn't a JSON-RPC answer (`5xx`, a `4xx` without
     /// a JSON-RPC body).
+    #[non_exhaustive]
     Http { status: u16, message: String },
     /// HTTP `401` or `403`. Strata doesn't start a sign-in.
     Unauthorized(u16),
     /// No answer within the request's timeout. The request was cancelled.
+    #[non_exhaustive]
     Timeout { method: String, after: Duration },
     /// The server answered `input_required`, asking for input Strata
     /// doesn't provide (it declares no client capabilities).

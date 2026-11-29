@@ -181,7 +181,7 @@ async fn openai_streams_into_a_graph_run() {
         }
     }
 
-    let GraphExecutionResult::Completed(answer) = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: answer, .. } = handle.await.unwrap() else {
         panic!("expected completion")
     };
     assert_eq!(answer, "Roll back v42.");
@@ -263,15 +263,8 @@ fn openai_maps_tool_turns_formats_and_choices_to_the_wire() {
         Message::new(
             Role::Assistant,
             vec![
-                Content::Reasoning {
-                    text: "hidden".into(),
-                    signature: Some("sig".into()),
-                },
-                Content::ToolCall {
-                    id: "call_a".into(),
-                    name: "k8s_pods".into(),
-                    arguments: json!({ "namespace": "shop" }),
-                },
+                Content::reasoning("hidden", Some("sig".into())),
+                Content::tool_call("call_a", "k8s_pods", json!({ "namespace": "shop" })),
             ],
         ),
         Message::tool_results([("call_a".to_string(), "[\"web-1\"]".to_string())]),
@@ -282,11 +275,11 @@ fn openai_maps_tool_turns_formats_and_choices_to_the_wire() {
         json!({ "type": "object", "properties": { "namespace": { "type": "string" } } }),
     )])
     .with_tool_choice(ToolChoice::Tool("k8s_pods".into()))
-    .with_response_format(ResponseFormat::JsonSchema {
-        name: "diagnosis".into(),
-        schema: json!({ "type": "object" }),
-        strict: true,
-    })
+    .with_response_format(ResponseFormat::json_schema(
+        "diagnosis",
+        json!({ "type": "object" }),
+        true,
+    ))
     .with_extra("seed", json!(7));
 
     let body = client.body(&request, false);
@@ -422,10 +415,7 @@ async fn anthropic_streams_thinking_text_and_a_tool_use() {
     );
     assert_eq!(
         response.message.content[0],
-        Content::Reasoning {
-            text: "Check the pods first.".into(),
-            signature: Some("sig-abc".into())
-        }
+        Content::reasoning("Check the pods first.", Some("sig-abc".into()))
     );
     assert_eq!(response.usage, ModelUsage::new(Some(120), Some(44)));
 }
@@ -478,19 +468,9 @@ fn anthropic_maps_tool_turns_formats_and_choices_to_the_wire() {
         Message::new(
             Role::Assistant,
             vec![
-                Content::Reasoning {
-                    text: "Check the pods first.".into(),
-                    signature: Some("sig-abc".into()),
-                },
-                Content::Reasoning {
-                    text: "another provider's".into(),
-                    signature: None,
-                },
-                Content::ToolCall {
-                    id: "toolu_a".into(),
-                    name: "k8s_pods".into(),
-                    arguments: json!({ "namespace": "shop" }),
-                },
+                Content::reasoning("Check the pods first.", Some("sig-abc".into())),
+                Content::reasoning("another provider's", None),
+                Content::tool_call("toolu_a", "k8s_pods", json!({ "namespace": "shop" })),
             ],
         ),
         Message::tool_results([("toolu_a".to_string(), "[\"web-1\"]".to_string())]),
@@ -502,11 +482,11 @@ fn anthropic_maps_tool_turns_formats_and_choices_to_the_wire() {
         json!({ "type": "object" }),
     )])
     .with_tool_choice(ToolChoice::Required)
-    .with_response_format(ResponseFormat::JsonSchema {
-        name: "diagnosis".into(),
-        schema: json!({ "type": "object" }),
-        strict: true,
-    })
+    .with_response_format(ResponseFormat::json_schema(
+        "diagnosis",
+        json!({ "type": "object" }),
+        true,
+    ))
     .with_max_tokens(512);
 
     let body = client.body(&request, false);
@@ -545,12 +525,12 @@ fn anthropic_maps_tool_turns_formats_and_choices_to_the_wire() {
 fn arguments_that_aren_t_an_object_are_kept_as_text_and_sent_back_safely() {
     let broken = "{\"namespace\": \"sh";
     let mut updates = ChatUpdates::new();
-    updates.push(ChatUpdate::ToolCall {
-        index: 0,
-        id: Some("call_a".into()),
-        name: Some("k8s_pods".into()),
-        arguments: broken.into(),
-    });
+    updates.push(ChatUpdate::tool_call(
+        0,
+        Some("call_a".into()),
+        Some("k8s_pods".into()),
+        broken,
+    ));
     let response = updates.finish().unwrap();
     assert_eq!(call_of(&response, 0).2, Value::String(broken.into()));
 
