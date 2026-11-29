@@ -25,6 +25,7 @@ use chrono::{DateTime, Utc};
 use crate::store::{BoxFuture, on_blocking_pool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MessageRole {
     System,
     User,
@@ -33,10 +34,29 @@ pub enum MessageRole {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ChatMessage {
     pub role: MessageRole,
     pub content: Arc<str>,
     pub timestamp: DateTime<Utc>,
+}
+
+impl ChatMessage {
+    /// A message from `role`, timestamped now.
+    pub fn new(role: MessageRole, content: impl Into<Arc<str>>) -> Self {
+        Self {
+            role,
+            content: content.into(),
+            timestamp: Utc::now(),
+        }
+    }
+
+    /// This message with `timestamp` instead (a store rebuilding a stored
+    /// message, a test that needs a fixed time).
+    pub fn with_timestamp(mut self, timestamp: DateTime<Utc>) -> Self {
+        self.timestamp = timestamp;
+        self
+    }
 }
 
 /// The persistence port for chat/session history.

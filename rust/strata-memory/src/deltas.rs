@@ -1073,21 +1073,15 @@ mod tests {
     use serde_json::json;
 
     fn running(thread: &str, state: Value) -> Checkpoint {
-        Checkpoint {
-            schema_version: "1.7.0".to_string(),
-            thread_id: thread.to_string(),
-            status: CheckpointStatus::Running,
-            suspended_node: Some("A".to_string()),
-            next_node: Some("B".to_string()),
-            frozen_state: state,
-            metadata: None,
-            created_at: "2026-10-15T00:00:00Z".to_string(),
-            resumed_at: None,
-            nested: None,
-            decision: None,
-            wait: None,
-            graph: None,
-        }
+        Checkpoint::new(
+            thread.to_string(),
+            CheckpointStatus::Running,
+            state,
+            "2026-10-15T00:00:00Z",
+        )
+        .with_suspended_node("A")
+        .with_next_node("B")
+        .with_schema_version("1.7.0")
     }
 
     fn deltas(options: Deltas) -> CheckpointWriter {

@@ -83,6 +83,7 @@ pub use crate::store::{
 /// outer level's entry in `LevelSignals` is the same
 /// (`design/16-Nested-Interrupts.md`, "Resuming a failed thread").
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct HumanSignal {
     /// The human's answer. At a boundary with a reject route, `false` takes
     /// the route.
@@ -101,6 +102,17 @@ pub struct HumanSignal {
 }
 
 impl HumanSignal {
+    /// An answer by `reviewer`, approving or not, with no overrides: what
+    /// [`Self::approve`] and [`Self::reject`] build, for code that has the
+    /// answer as a `bool`.
+    pub fn new(is_approved: bool, reviewer: impl Into<String>) -> Self {
+        Self {
+            is_approved,
+            reviewer_token: reviewer.into(),
+            ..Self::default()
+        }
+    }
+
     /// An approval by `reviewer`, with no overrides.
     pub fn approve(reviewer: impl Into<String>) -> Self {
         Self {
@@ -484,8 +496,38 @@ fn apply_overrides(state: &mut Value, signal: Option<&HumanSignal>) {
     }
 }
 
+/// How a run, resume, signal, end, recovery or wake ended.
+///
+/// The enum and every variant are `#[non_exhaustive]`, so a variant can gain a
+/// field and the enum a variant in 1.x: match with `..` and a `_` arm, or use
+/// the accessors ([`Self::state`], [`Self::into_state`], [`Self::error`],
+/// [`Self::thread_id`], [`Self::is_completed`]), which need no pattern:
+///
+/// ```
+/// use datalium_strata::checkpoint::GraphExecutionResult;
+///
+/// fn describe(result: &GraphExecutionResult<String>) -> String {
+///     match result {
+///         GraphExecutionResult::Completed { state, .. } => format!("done: {state}"),
+///         GraphExecutionResult::Interrupted { next_node, .. } => format!("waits at {next_node}"),
+///         GraphExecutionResult::Failed { error, .. } => format!("failed: {error:?}"),
+///         _ => "stopped".to_string(),
+///     }
+/// }
+///
+/// let result = GraphExecutionResult::completed("hello".to_string());
+/// assert_eq!(describe(&result), "done: hello");
+/// assert_eq!(result.into_state().as_deref(), Some("hello"));
+/// ```
+#[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum GraphExecutionResult<S> {
-    Completed(S),
+    /// The run reached `END`: `state` is the final state.
+    #[non_exhaustive]
+    Completed { state: S },
+    /// The run stopped at an interrupt boundary or a wait, and its checkpoint
+    /// was persisted: resume `thread_id` to continue.
+    #[non_exhaustive]
     Interrupted {
         thread_id: String,
         suspended_node: String,
@@ -502,7 +544,9 @@ pub enum GraphExecutionResult<S> {
         /// The checkpoint's innermost `wait`.
         wait: Option<CheckpointWait>,
     },
-    Failed(StrataError),
+    /// The run failed: `error` says why.
+    #[non_exhaustive]
+    Failed { error: StrataError },
     /// The run was cancelled through its token, or its deadline passed
     /// (`design/17-Async-Execution.md`). A `CheckpointStatus::Cancelled`
     /// checkpoint was persisted before this was returned: `node` is the node
@@ -521,6 +565,7 @@ pub enum GraphExecutionResult<S> {
     /// With [`CancelReason::LeaseLost`] (`design/32-Thread-Leases.md`) no
     /// checkpoint was persisted: the run lost its thread's lease to another
     /// owner, and the thread's history is theirs.
+    #[non_exhaustive]
     Cancelled {
         thread_id: String,
         node: String,
@@ -530,8 +575,66 @@ pub enum GraphExecutionResult<S> {
     },
 }
 
+impl<S> GraphExecutionResult<S> {
+    /// A completed run with `state`, for code that builds results (a test,
+    /// a worker that reports a run it did not make).
+    pub fn completed(state: S) -> Self {
+        Self::Completed { state }
+    }
+
+    /// A failed run with `error`.
+    pub fn failed(error: StrataError) -> Self {
+        Self::Failed { error }
+    }
+
+    /// `true` when the run completed.
+    pub fn is_completed(&self) -> bool {
+        matches!(self, Self::Completed { .. })
+    }
+
+    /// The state the run ended with: the final state of a completed run, the
+    /// frozen state of an interrupted one, the last committed state of a
+    /// cancelled one. `None` for a failed run.
+    pub fn state(&self) -> Option<&S> {
+        match self {
+            Self::Completed { state, .. } | Self::Cancelled { state, .. } => Some(state),
+            Self::Interrupted { frozen_state, .. } => Some(frozen_state),
+            Self::Failed { .. } => None,
+        }
+    }
+
+    /// [`Self::state`], by value.
+    pub fn into_state(self) -> Option<S> {
+        match self {
+            Self::Completed { state, .. } | Self::Cancelled { state, .. } => Some(state),
+            Self::Interrupted { frozen_state, .. } => Some(frozen_state),
+            Self::Failed { .. } => None,
+        }
+    }
+
+    /// Why a failed run failed. `None` otherwise.
+    pub fn error(&self) -> Option<&StrataError> {
+        match self {
+            Self::Failed { error, .. } => Some(error),
+            _ => None,
+        }
+    }
+
+    /// The thread an interrupted or cancelled run left behind. `None` for a
+    /// completed or failed run, whose variants carry no thread id.
+    pub fn thread_id(&self) -> Option<&str> {
+        match self {
+            Self::Interrupted { thread_id, .. } | Self::Cancelled { thread_id, .. } => {
+                Some(thread_id)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Why a run ended [`GraphExecutionResult::Cancelled`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CancelReason {
     /// The token passed in [`RunConfig::with_cancellation`] was cancelled.
     Requested,
@@ -830,7 +933,7 @@ async fn acquire_lease<S>(
         }
         Err(err) => err.0,
     };
-    Some(GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+    Some(GraphExecutionResult::failed(StrataError::ExecutionAborted(
         refusal,
     )))
 }
@@ -863,7 +966,7 @@ async fn held_by_another<S>(
         }
         Err(err) => err.0,
     };
-    Some(GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+    Some(GraphExecutionResult::failed(StrataError::ExecutionAborted(
         refusal,
     )))
 }
@@ -1003,7 +1106,7 @@ async fn observed<S>(
     // A durable run never leaves its thread running when it returns
     // (design/33-Durable-Execution.md).
     match &outcome {
-        Ok(GraphExecutionResult::Failed(error)) => {
+        Ok(GraphExecutionResult::Failed { error, .. }) => {
             fail_running(&root.level, store, &observability::error_message(error)).await;
         }
         Err(panic) => fail_running(&root.level, store, &panic_message(&**panic)).await,
@@ -1026,7 +1129,7 @@ async fn observed<S>(
 
 /// A run its config refuses, before anything starts (a reserved metadata key).
 fn refused<S>(message: String) -> GraphExecutionResult<S> {
-    GraphExecutionResult::Failed(StrataError::ExecutionAborted(message))
+    GraphExecutionResult::failed(StrataError::ExecutionAborted(message))
 }
 
 /// The engine's own chunk (`NodeEnd`, `Retry`, `Error`): sent at once when
@@ -1164,7 +1267,7 @@ where
         let mut config = config;
         let _slot = match config.admit(None, None).await {
             Ok(slot) => slot,
-            Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+            Err(refused) => return GraphExecutionResult::failed(refused.into()),
         };
         let root = RootScope::start(&thread_id, config, RunMode::Run, self.durable());
         let run = RunRefs {
@@ -1191,7 +1294,7 @@ where
             let state = match serde_json::to_value(&initial_state) {
                 Ok(value) => value,
                 Err(err) => {
-                    return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                    return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                         "failed to persist state before '{entry}': {err}"
                     )));
                 }
@@ -1212,7 +1315,7 @@ where
                     return lease_lost_at(run.thread_id, entry, initial_state, stopped_at);
                 }
                 Err(err) => {
-                    return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0));
+                    return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0));
                 }
             }
         }
@@ -1261,7 +1364,7 @@ where
         let mut config = config;
         let _slot = match config.admit(None, None).await {
             Ok(slot) => slot,
-            Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+            Err(refused) => return GraphExecutionResult::failed(refused.into()),
         };
         let root = RootScope::start(&thread_id, config, RunMode::Resume, self.durable());
         let run = RunRefs {
@@ -1318,7 +1421,7 @@ where
                 let mut config = config;
                 let _slot = match config.admit(None, None).await {
                     Ok(slot) => slot,
-                    Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+                    Err(refused) => return GraphExecutionResult::failed(refused.into()),
                 };
                 let root = RootScope::start(&thread_id, config, RunMode::Resume, self.durable());
                 let run = RunRefs {
@@ -1385,11 +1488,11 @@ where
         let latest = match loaded {
             Ok(Some(latest)) => latest,
             Ok(None) => {
-                return GraphExecutionResult::Failed(StrataError::NodeNotFound(format!(
+                return GraphExecutionResult::failed(StrataError::NodeNotFound(format!(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         };
 
         self.resume_checkpoint_at(
@@ -1447,7 +1550,7 @@ where
     ) -> BoxFuture<'a, GraphExecutionResult<S>> {
         Box::pin(async move {
             if !schema::is_supported_checkpoint_version(&checkpoint.schema_version) {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "checkpoint for thread '{thread_id}' has unsupported schema_version '{}'",
                     checkpoint.schema_version
                 )));
@@ -1457,7 +1560,7 @@ where
             // or died and is recovered. And only a running thread is
             // recovered. A nested level is whatever its outermost level is.
             if level.is_root() && recovering != (checkpoint.status == CheckpointStatus::Running) {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                     if recovering {
                         format!(
                             "thread '{thread_id}' is not running: its latest checkpoint is {}",
@@ -1472,19 +1575,19 @@ where
             }
 
             if checkpoint.status == CheckpointStatus::Ended {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "thread '{thread_id}' was ended: an ended thread can't be resumed"
                 )));
             }
 
             if checkpoint.status == CheckpointStatus::Completed {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "checkpoint for thread '{thread_id}' is not resumable (status: {:?}): only an interrupted, failed or cancelled checkpoint can be",
                     checkpoint.status
                 )));
             }
             if checkpoint.resumed_at.is_some() {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "checkpoint for thread '{thread_id}' was already resumed"
                 )));
             }
@@ -1492,7 +1595,7 @@ where
             // A wake the thread wasn't due for, decided at the load
             // (design/42-Waking-Through-A-Resume.md).
             if signals.due.is_some() {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                     LevelSignals::not_due(thread_id, &checkpoint),
                 ));
             }
@@ -1503,12 +1606,12 @@ where
             let checkpoint = match self.adopt(&checkpoint, thread_id, &[]) {
                 Ok(adopted) => adopted.unwrap_or(checkpoint),
                 Err(problem) => {
-                    return GraphExecutionResult::Failed(StrataError::ExecutionAborted(problem));
+                    return GraphExecutionResult::failed(StrataError::ExecutionAborted(problem));
                 }
             };
 
             if let Err(message) = signals.check(&checkpoint) {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "cannot resume thread '{thread_id}': {message}"
                 )));
             }
@@ -1519,7 +1622,7 @@ where
             // (design/21-Typed-Human-Signals.md, "Preflight").
             let check = self.check_resume(&checkpoint, &signals, thread_id, &[]);
             if let Some(problem) = check.problem {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(problem));
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(problem));
             }
 
             // A timeout with nowhere to go ends the thread instead, where it
@@ -1530,7 +1633,7 @@ where
                 if level.is_root() {
                     return end_on_timeout(thread_id, checkpoint, sequence, store, level).await;
                 }
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "cannot resume thread '{thread_id}': its wait has no timeout route"
                 )));
             }
@@ -1609,7 +1712,7 @@ where
             let state: S = match serde_json::from_value(state_value) {
                 Ok(state) => state,
                 Err(err) => {
-                    return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                    return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                         "failed to rehydrate state for thread '{thread_id}': {err}"
                     )));
                 }
@@ -1633,7 +1736,7 @@ where
                     Ok(LeasedSave::Saved) => {}
                     Ok(LeasedSave::NotLatest) => {
                         level.run.superseded.store(true, Ordering::Relaxed);
-                        return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                        return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                             if recovering {
                                 format!(
                                     "thread '{thread_id}' changed before it could be recovered: its run went on, or another recovery got there first"
@@ -1649,7 +1752,7 @@ where
                         return lease_lost_at(thread_id, &start, state, waiting_at);
                     }
                     Err(err) => {
-                        return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0));
+                        return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0));
                     }
                 }
                 if recovering {
@@ -1661,7 +1764,7 @@ where
                         .resumed(from, waiting_at, &signals, check.route.as_deref());
                 }
             } else if let Err(err) = save_checkpoint(store, claim, level).await {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0));
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0));
             }
 
             let level = level.with_decision(decision);
@@ -2042,7 +2145,7 @@ where
                 let mut config = config;
                 let _slot = match config.admit(None, None).await {
                     Ok(slot) => slot,
-                    Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+                    Err(refused) => return GraphExecutionResult::failed(refused.into()),
                 };
                 let root = RootScope::start(&thread_id, config, RunMode::Run, self.durable());
                 let run = RunRefs {
@@ -2085,7 +2188,7 @@ where
             let mut current = self.name_of(current);
             // Only the first node is resumed into, and only a subgraph node can be.
             if resume.is_some() && !self.nodes.get(&*current).is_some_and(|e| e.is_subgraph) {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "checkpoint nests a child graph under '{current}', which is not a subgraph node"
                 )));
             }
@@ -2226,7 +2329,7 @@ where
                     NodeOutcome::Terminal(result) => {
                         // Refused before it ran; a node that failed has already
                         // ended its scope.
-                        if let GraphExecutionResult::Failed(error) = &result {
+                        if let GraphExecutionResult::Failed { error, .. } = &result {
                             let message = observability::error_message(error);
                             scope.completed(
                                 NodeResult::Failed,
@@ -2249,7 +2352,7 @@ where
 
                 // A node that committed is one the graph has.
                 let Some(entry) = entry else {
-                    return GraphExecutionResult::Failed(StrataError::NodeNotFound(
+                    return GraphExecutionResult::failed(StrataError::NodeNotFound(
                         current.to_string(),
                     ));
                 };
@@ -2259,13 +2362,13 @@ where
                 if entry.plan.freezes {
                     let next_node = match self.next_edge(entry, &state) {
                         Ok(next) => next.map(|edge| edge.to.to_string()),
-                        Err(err) => return GraphExecutionResult::Failed(err),
+                        Err(err) => return GraphExecutionResult::failed(err),
                     };
 
                     let frozen_state = match serde_json::to_value(&state) {
                         Ok(value) => value,
                         Err(err) => {
-                            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                                 format!("failed to freeze state at '{current}': {err}"),
                             ));
                         }
@@ -2300,7 +2403,7 @@ where
                             return lease_lost_at(run.thread_id, &current, state, stopped_at);
                         }
                         Err(err) => {
-                            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                                 err.0,
                             ));
                         }
@@ -2332,7 +2435,7 @@ where
                             let frozen_state = match serde_json::to_value(&state) {
                                 Ok(value) => value,
                                 Err(err) => {
-                                    return GraphExecutionResult::Failed(
+                                    return GraphExecutionResult::failed(
                                         StrataError::ExecutionAborted(format!(
                                             "failed to persist state after '{current}': {err}"
                                         )),
@@ -2366,15 +2469,15 @@ where
                                     );
                                 }
                                 Err(err) => {
-                                    return GraphExecutionResult::Failed(
+                                    return GraphExecutionResult::failed(
                                         StrataError::ExecutionAborted(err.0),
                                     );
                                 }
                             }
                         }
-                        return GraphExecutionResult::Completed(state);
+                        return GraphExecutionResult::completed(state);
                     }
-                    Err(err) => return GraphExecutionResult::Failed(err),
+                    Err(err) => return GraphExecutionResult::failed(err),
                 };
                 let next = edge.to.clone();
 
@@ -2385,7 +2488,7 @@ where
                     let frozen_state = match serde_json::to_value(&state) {
                         Ok(value) => value,
                         Err(err) => {
-                            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                                 format!("failed to persist state after '{current}': {err}"),
                             ));
                         }
@@ -2410,7 +2513,7 @@ where
                             return lease_lost_at(run.thread_id, &next, state, stopped_at);
                         }
                         Err(err) => {
-                            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+                            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                                 err.0,
                             ));
                         }
@@ -2443,14 +2546,14 @@ where
     ) -> NodeOutcome<S> {
         let current: &str = &scope.name;
         let Some(entry) = entry else {
-            return NodeOutcome::Terminal(GraphExecutionResult::Failed(StrataError::NodeNotFound(
+            return NodeOutcome::Terminal(GraphExecutionResult::failed(StrataError::NodeNotFound(
                 current.to_string(),
             )));
         };
 
         if node_ctx.is_none() && entry.needs_stream {
             if entry.kind == NodeKind::Streaming {
-                return NodeOutcome::Terminal(GraphExecutionResult::Failed(
+                return NodeOutcome::Terminal(GraphExecutionResult::failed(
                     StrataError::ExecutionAborted(format!(
                         "node '{current}' is a streaming node but this run has no StreamContext \u{2014} use run_streaming instead of run"
                     )),
@@ -2461,7 +2564,7 @@ where
             // froze. If it reaches a streaming node after all, the child's own
             // run fails there, as a flat graph's would.
             if resume.is_none() {
-                return NodeOutcome::Terminal(GraphExecutionResult::Failed(
+                return NodeOutcome::Terminal(GraphExecutionResult::failed(
                     StrataError::ExecutionAborted(format!(
                         "node '{current}' is a parallel group with a streaming branch, or a subgraph that streams, but this run has no StreamContext \u{2014} use run_streaming instead of run"
                     )),
@@ -2512,7 +2615,7 @@ where
             let started = match serde_json::to_value(state) {
                 Ok(value) => value,
                 Err(err) => {
-                    return NodeOutcome::Terminal(GraphExecutionResult::Failed(
+                    return NodeOutcome::Terminal(GraphExecutionResult::failed(
                         StrataError::ExecutionAborted(format!(
                             "failed to persist state before '{node}': {err}"
                         )),
@@ -2737,7 +2840,7 @@ where
         let frozen_state = match serde_json::to_value(state) {
             Ok(value) => value,
             Err(err) => {
-                return Some(NodeOutcome::Terminal(GraphExecutionResult::Failed(
+                return Some(NodeOutcome::Terminal(GraphExecutionResult::failed(
                     StrataError::ExecutionAborted(format!(
                         "failed to persist state after '{node}' failed: {err}"
                     )),
@@ -2779,13 +2882,13 @@ where
                 )));
             }
             Err(err) => {
-                return Some(NodeOutcome::Terminal(GraphExecutionResult::Failed(
+                return Some(NodeOutcome::Terminal(GraphExecutionResult::failed(
                     StrataError::ExecutionAborted(err.0),
                 )));
             }
         }
 
-        Some(NodeOutcome::Terminal(GraphExecutionResult::Failed(
+        Some(NodeOutcome::Terminal(GraphExecutionResult::failed(
             StrataError::NodeFailed {
                 node: node.to_string(),
                 attempts,
@@ -2811,7 +2914,7 @@ where
         let frozen_state = match serde_json::to_value(&state) {
             Ok(value) => value,
             Err(err) => {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "failed to freeze state at '{node}': {err}"
                 )));
             }
@@ -2838,7 +2941,7 @@ where
         match save_checkpoint(run.store, checkpoint, run.level).await {
             Ok(true) => {}
             Ok(false) => return lease_lost_at(run.thread_id, node, state, waiting_at),
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         }
 
         GraphExecutionResult::Interrupted {
@@ -2879,7 +2982,7 @@ where
         let frozen_state = match serde_json::to_value(&state) {
             Ok(value) => value,
             Err(err) => {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "failed to persist state at '{node}' on reaching the hop limit: {err}"
                 )));
             }
@@ -2908,10 +3011,10 @@ where
         match save_checkpoint(run.store, checkpoint, run.level).await {
             Ok(true) => {}
             Ok(false) => return lease_lost_at(run.thread_id, node, state, stopped_at),
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         }
 
-        GraphExecutionResult::Failed(error)
+        GraphExecutionResult::failed(error)
     }
 
     /// Ends the run as cancelled at `node`, the node that was running or about
@@ -2929,7 +3032,7 @@ where
         let frozen_state = match serde_json::to_value(&state) {
             Ok(value) => value,
             Err(err) => {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "failed to persist state at '{node}' on cancellation: {err}"
                 )));
             }
@@ -2960,7 +3063,7 @@ where
             // A run that lost its lease writes nothing, this checkpoint
             // included (design/32-Thread-Leases.md).
             Ok(false) => return lease_lost_at(run.thread_id, node, state, stopped_at),
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         }
 
         GraphExecutionResult::Cancelled {
@@ -3103,15 +3206,15 @@ async fn end_from_store<S: DeserializeOwned>(
         let latest = match loaded {
             Ok(Some(latest)) => latest,
             Ok(None) => {
-                return GraphExecutionResult::Failed(StrataError::NodeNotFound(format!(
+                return GraphExecutionResult::failed(StrataError::NodeNotFound(format!(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         };
         let checkpoint = latest.checkpoint;
         if let Some(refusal) = end_refusal(thread_id, &checkpoint) {
-            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(refusal));
+            return GraphExecutionResult::failed(StrataError::ExecutionAborted(refusal));
         }
 
         // Another graph's thread is refused, and another version's migrated
@@ -3119,7 +3222,7 @@ async fn end_from_store<S: DeserializeOwned>(
         let checkpoint = match graph.adopt(&checkpoint, thread_id, &[]) {
             Ok(adopted) => adopted.unwrap_or(checkpoint),
             Err(problem) => {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(problem));
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(problem));
             }
         };
         // A running thread stands at the node that was to run, at every level
@@ -3134,7 +3237,7 @@ async fn end_from_store<S: DeserializeOwned>(
         let state: S = match serde_json::from_value(checkpoint.frozen_state.clone()) {
             Ok(state) => state,
             Err(err) => {
-                return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "failed to rehydrate state for thread '{thread_id}': {err}"
                 )));
             }
@@ -3167,13 +3270,13 @@ async fn end_from_store<S: DeserializeOwned>(
             Ok(LeasedSave::Saved) => return ended_result(state, CancelReason::Ended),
             Ok(LeasedSave::LeaseLost) => return ended_result(state, CancelReason::LeaseLost),
             Ok(LeasedSave::NotLatest) => {}
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         }
 
         // Something was appended since the load: a resume, another end, a new
         // run. Decide again.
         if attempt == END_ATTEMPTS {
-            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+            return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                 "thread '{thread_id}' kept changing while it was being ended"
             )));
         }
@@ -3231,7 +3334,7 @@ where
         let mut config = config;
         let _slot = match config.admit(None, None).await {
             Ok(slot) => slot,
-            Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+            Err(refused) => return GraphExecutionResult::failed(refused.into()),
         };
         let root = RootScope::start(&thread_id, config, RunMode::Recover, self.durable());
         let run = RunRefs {
@@ -3276,7 +3379,7 @@ where
                 let mut config = config;
                 let _slot = match config.admit(None, None).await {
                     Ok(slot) => slot,
-                    Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+                    Err(refused) => return GraphExecutionResult::failed(refused.into()),
                 };
                 let root = RootScope::start(&thread_id, config, RunMode::Recover, self.durable());
                 let run = RunRefs {
@@ -3321,18 +3424,18 @@ where
             self.identity(),
         );
         if !self.durable() {
-            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(
+            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
                 NOT_DURABLE.to_string(),
             ));
         }
         let latest = match loaded {
             Ok(Some(latest)) => latest,
             Ok(None) => {
-                return GraphExecutionResult::Failed(StrataError::NodeNotFound(format!(
+                return GraphExecutionResult::failed(StrataError::NodeNotFound(format!(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
-            Err(err) => return GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
         };
 
         self.resume_checkpoint_at(
@@ -3670,7 +3773,7 @@ where
         let mut config = config;
         let _slot = match config.admit(None, None).await {
             Ok(slot) => slot,
-            Err(refused) => return GraphExecutionResult::Failed(refused.into()),
+            Err(refused) => return GraphExecutionResult::failed(refused.into()),
         };
         let root = RootScope::start(&thread_id, config, RunMode::Resume, self.durable());
         let run = RunRefs {
@@ -3947,7 +4050,7 @@ async fn end_on_timeout<S: DeserializeOwned>(
     let state: S = match serde_json::from_value(checkpoint.frozen_state.clone()) {
         Ok(state) => state,
         Err(err) => {
-            return GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+            return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                 "failed to rehydrate state for thread '{thread_id}': {err}"
             )));
         }
@@ -3979,11 +4082,11 @@ async fn end_on_timeout<S: DeserializeOwned>(
         }
         Ok(LeasedSave::NotLatest) => {
             level.run.superseded.store(true, Ordering::Relaxed);
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(format!(
+            GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                 "thread '{thread_id}' changed before its timeout could end it: another driver got there first"
             )))
         }
-        Err(err) => GraphExecutionResult::Failed(StrataError::ExecutionAborted(err.0)),
+        Err(err) => GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
     }
 }
 
@@ -4194,7 +4297,7 @@ mod tests {
             .await;
 
         match result {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert_eq!(
                     state,
                     WireTransferState {
@@ -4258,7 +4361,7 @@ mod tests {
             )
             .await
         {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert_eq!(state.path, vec!["Classify", "EvenPath"]);
             }
             _ => panic!("expected Completed"),
@@ -4275,7 +4378,7 @@ mod tests {
             )
             .await
         {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert_eq!(state.path, vec!["Classify", "OddPath"]);
             }
             _ => panic!("expected Completed"),
@@ -4293,7 +4396,10 @@ mod tests {
 
         let store = Arc::new(TestStore::default());
         match graph.run("thread", 1, store.clone()).await {
-            GraphExecutionResult::Failed(StrataError::NoMatchingEdge(node)) => {
+            GraphExecutionResult::Failed {
+                error: StrataError::NoMatchingEdge(node),
+                ..
+            } => {
                 assert_eq!(node, "A");
             }
             _ => panic!("expected Failed(NoMatchingEdge)"),
@@ -4322,7 +4428,7 @@ mod tests {
             .run("retry", RetryState { attempts: 0 }, store.clone())
             .await
         {
-            GraphExecutionResult::Completed(state) => assert_eq!(state.attempts, 3),
+            GraphExecutionResult::Completed { state, .. } => assert_eq!(state.attempts, 3),
             _ => panic!("expected Completed"),
         }
     }
@@ -4335,7 +4441,7 @@ mod tests {
         let result = graph
             .resume("does-not-exist", HumanSignal::default(), store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Failed(_)));
+        assert!(matches!(result, GraphExecutionResult::Failed { .. }));
     }
 
     #[tokio::test]
@@ -4352,7 +4458,7 @@ mod tests {
         let result = graph
             .resume("thread_hitl_demo", HumanSignal::default(), store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Failed(_)));
+        assert!(matches!(result, GraphExecutionResult::Failed { .. }));
     }
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4395,7 +4501,7 @@ mod tests {
 
         let result = handle.await.unwrap();
         match result {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert!(state.greeted);
                 assert_eq!(state.name, "World");
             }
@@ -4444,7 +4550,10 @@ mod tests {
             .await;
 
         match result {
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+            GraphExecutionResult::Failed {
+                error: StrataError::ExecutionAborted(message),
+                ..
+            } => {
                 assert!(message.contains("Greet"), "message was: {message}");
             }
             _ => panic!("expected Failed(ExecutionAborted)"),
@@ -4522,7 +4631,7 @@ mod tests {
             .run("t", payment_state(), Arc::new(TestStore::default()))
             .await
         {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert!(state.charged);
                 // Only the successful third attempt's work was committed.
                 assert_eq!(state.notes, vec!["partial work in call 3"]);
@@ -4548,7 +4657,7 @@ mod tests {
             .run("t", payment_state(), Arc::new(TestStore::default()))
             .await
         {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 // `Prepare` committed, `Charge`'s partial work was rolled back,
                 // `Fallback` ran on what was left.
                 assert!(state.prepared);
@@ -4577,7 +4686,7 @@ mod tests {
             graph
                 .run("t", payment_state(), Arc::new(TestStore::default()))
                 .await,
-            GraphExecutionResult::Completed(_)
+            GraphExecutionResult::Completed { .. }
         ));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
@@ -4597,11 +4706,15 @@ mod tests {
             .run("thread_failed", payment_state(), store.clone())
             .await
         {
-            GraphExecutionResult::Failed(StrataError::NodeFailed {
-                node,
-                attempts,
-                message,
-            }) => {
+            GraphExecutionResult::Failed {
+                error:
+                    StrataError::NodeFailed {
+                        node,
+                        attempts,
+                        message,
+                    },
+                ..
+            } => {
                 assert_eq!(node, "Charge");
                 assert_eq!(attempts, 2);
                 assert_eq!(message, "gateway timeout");
@@ -4671,7 +4784,10 @@ mod tests {
         let store = Arc::new(TestStore::default());
 
         match graph.run("t", payment_state(), store.clone()).await {
-            GraphExecutionResult::Failed(StrataError::NodeFailed { attempts, .. }) => {
+            GraphExecutionResult::Failed {
+                error: StrataError::NodeFailed { attempts, .. },
+                ..
+            } => {
                 assert_eq!(attempts, 1);
             }
             _ => panic!("expected Failed(NodeFailed)"),
@@ -4692,14 +4808,17 @@ mod tests {
         let store = Arc::new(TestStore::default());
         assert!(matches!(
             graph.run("t", payment_state(), store.clone()).await,
-            GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+            GraphExecutionResult::Failed {
+                error: StrataError::NodeFailed { .. },
+                ..
+            }
         ));
 
         match graph
             .resume("t", HumanSignal::default(), store.clone())
             .await
         {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 // `Prepare` did not run again; nothing from the failed call leaked.
                 assert!(state.prepared && state.charged);
                 assert_eq!(state.notes, ["partial work in call 2"]);
@@ -4731,7 +4850,10 @@ mod tests {
         // The override is a string in a bool field, so rehydrating refuses it:
         // proof the override reached the failed node's state.
         match graph.resume("t", signal, store.clone()).await {
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+            GraphExecutionResult::Failed {
+                error: StrataError::ExecutionAborted(message),
+                ..
+            } => {
                 assert!(
                     message.contains("failed to rehydrate"),
                     "message was: {message}"
@@ -4759,7 +4881,10 @@ mod tests {
             graph
                 .resume("t", HumanSignal::default(), store.clone())
                 .await,
-            GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+            GraphExecutionResult::Failed {
+                error: StrataError::NodeFailed { .. },
+                ..
+            }
         ));
         let again = store.load("t").unwrap().unwrap();
         assert_eq!(again.status, CheckpointStatus::Failed);
@@ -4771,13 +4896,16 @@ mod tests {
             graph
                 .resume("t", HumanSignal::default(), store.clone())
                 .await,
-            GraphExecutionResult::Completed(_)
+            GraphExecutionResult::Completed { .. }
         ));
         match graph
             .resume("t", HumanSignal::default(), store.clone())
             .await
         {
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+            GraphExecutionResult::Failed {
+                error: StrataError::ExecutionAborted(message),
+                ..
+            } => {
                 assert!(
                     message.contains("already resumed"),
                     "message was: {message}"
@@ -4819,7 +4947,10 @@ mod tests {
             .resume("t", HumanSignal::default(), store.clone())
             .await
         {
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+            GraphExecutionResult::Failed {
+                error: StrataError::ExecutionAborted(message),
+                ..
+            } => {
                 assert!(message.contains("not resumable"), "message was: {message}");
             }
             _ => panic!("expected Failed(ExecutionAborted)"),
@@ -4909,7 +5040,7 @@ mod tests {
 
         assert!(matches!(
             handle.await.unwrap(),
-            GraphExecutionResult::Completed(_)
+            GraphExecutionResult::Completed { .. }
         ));
         assert_eq!(
             errors,

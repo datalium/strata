@@ -105,24 +105,20 @@ const HELD: &str = "approve-acme-1";
 /// then a completed one.
 fn offloaded_log() -> Vec<Checkpoint> {
     (0..4)
-        .map(|step| Checkpoint {
-            schema_version: datalium_strata::schema::SCHEMA_VERSION.to_string(),
-            thread_id: OFFLOADED.to_string(),
-            status: if step == 3 {
-                CheckpointStatus::Completed
-            } else {
-                CheckpointStatus::Running
-            },
-            suspended_node: Some(format!("N{step}")),
-            next_node: (step < 3).then(|| format!("N{}", step + 1)),
-            frozen_state: json!({ "step": step, "evidence": "e".repeat(2048) }),
-            metadata: None,
-            created_at: format!("2026-10-02T00:00:0{step}Z"),
-            resumed_at: None,
-            nested: None,
-            decision: None,
-            wait: None,
-            graph: None,
+        .map(|step| {
+            let mut checkpoint = Checkpoint::new(
+                OFFLOADED,
+                if step == 3 {
+                    CheckpointStatus::Completed
+                } else {
+                    CheckpointStatus::Running
+                },
+                json!({ "step": step, "evidence": "e".repeat(2048) }),
+                format!("2026-10-02T00:00:0{step}Z"),
+            )
+            .with_suspended_node(format!("N{step}"));
+            checkpoint.next_node = (step < 3).then(|| format!("N{}", step + 1));
+            checkpoint.with_schema_version(datalium_strata::schema::SCHEMA_VERSION)
         })
         .collect()
 }
@@ -243,12 +239,12 @@ const STORE_OWN_WRITES: [&str; 2] = ["migrate", "rebuild index"];
 async fn assert_every_write_refused(store: &dyn Store, own: Vec<(&str, String)>) {
     let checkpoint = query_seed().remove(0);
     let thread_id = checkpoint.thread_id.clone();
-    let lease = ThreadLease {
-        thread_id: thread_id.clone(),
-        owner: "worker-1".to_string(),
-        token: 1,
-        expires_at: Utc::now() + chrono::Duration::hours(1),
-    };
+    let lease = ThreadLease::new(
+        thread_id.clone(),
+        "worker-1".to_string(),
+        1,
+        Utc::now() + chrono::Duration::hours(1),
+    );
     let ttl = Duration::from_secs(60);
     let attempts = [
         ("save", refusal(store.save(checkpoint.clone()).await)),
@@ -1302,12 +1298,11 @@ async fn redis_snapshot(url: &str, prefix: &str) -> BTreeMap<String, (String, Ve
 const GONE: &str = "gone-thread";
 
 fn gone() -> Checkpoint {
-    Checkpoint {
-        thread_id: GONE.to_string(),
-        // Newer than every seeded thread: listed first.
-        created_at: "2026-12-01T00:00:00Z".to_string(),
-        ..query_seed().remove(0)
-    }
+    let mut gone = query_seed().remove(0);
+    gone.thread_id = GONE.to_string();
+    // Newer than every seeded thread: listed first.
+    gone.created_at = "2026-12-01T00:00:00Z".to_string();
+    gone
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -79,12 +79,8 @@ impl LeaseStore {
         let leases = self.leases.lock().unwrap();
         let row = leases.get(thread_id)?;
         let (owner, expires_at) = row.holder.as_ref()?;
-        (*expires_at > self.now()).then(|| ThreadLease {
-            thread_id: thread_id.to_string(),
-            owner: owner.clone(),
-            token: row.token,
-            expires_at: *expires_at,
-        })
+        (*expires_at > self.now())
+            .then(|| ThreadLease::new(thread_id.to_string(), owner.clone(), row.token, *expires_at))
     }
 
     pub fn log(&self, thread_id: &str) -> Vec<Checkpoint> {
@@ -121,12 +117,12 @@ impl LeaseStore {
             return Ok(LeaseAttempt::Held(held));
         }
         let mut leases = self.leases.lock().unwrap();
-        let lease = ThreadLease {
-            thread_id: thread_id.to_string(),
-            owner: owner.to_string(),
-            token: leases.get(thread_id).map_or(0, |row| row.token) + 1,
-            expires_at: self.now() + chrono::Duration::from_std(ttl).unwrap(),
-        };
+        let lease = ThreadLease::new(
+            thread_id.to_string(),
+            owner.to_string(),
+            leases.get(thread_id).map_or(0, |row| row.token) + 1,
+            self.now() + chrono::Duration::from_std(ttl).unwrap(),
+        );
         leases.insert(
             thread_id.to_string(),
             LeaseRow {
@@ -150,10 +146,8 @@ impl LeaseStore {
         else {
             return Ok(None);
         };
-        let renewed = ThreadLease {
-            expires_at: self.now() + chrono::Duration::from_std(ttl).unwrap(),
-            ..lease.clone()
-        };
+        let mut renewed = lease.clone();
+        renewed.expires_at = self.now() + chrono::Duration::from_std(ttl).unwrap();
         row.holder = Some((renewed.owner.clone(), renewed.expires_at));
         Ok(Some(renewed))
     }
@@ -210,9 +204,8 @@ impl CheckpointStore for LeaseStore {
         thread_id: &'a str,
     ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
         let log = self.log(thread_id);
-        let latest = log.last().map(|checkpoint| LatestCheckpoint {
-            checkpoint: checkpoint.clone(),
-            sequence: Some(log.len() as i64 - 1),
+        let latest = log.last().map(|checkpoint| {
+            LatestCheckpoint::new(checkpoint.clone(), Some(log.len() as i64 - 1))
         });
         Box::pin(std::future::ready(Ok(latest)))
     }
@@ -299,13 +292,13 @@ impl CheckpointQuery for LeaseStore {
                 .then(|| latest.last())
                 .flatten()
                 .map(|(_, c)| ThreadCursor::new(updated_at_text(c), &c.thread_id).encode());
-            Ok(ThreadPage {
-                threads: latest
+            Ok(ThreadPage::new(
+                latest
                     .iter()
                     .map(|(sequence, checkpoint)| ThreadSummary::of(*sequence, checkpoint))
                     .collect::<Result<_, _>>()?,
                 next_cursor,
-            })
+            ))
         })();
         Box::pin(std::future::ready(page))
     }

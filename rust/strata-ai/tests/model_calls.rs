@@ -101,7 +101,7 @@ fn describe(event: &RunEvent) -> String {
             _ => format!("ModelCallCompleted {path}#{attempt} {model} {result:?}"),
         },
         RunEventKind::RunStarted { .. } => "RunStarted".to_string(),
-        RunEventKind::NodeStarted => "NodeStarted".to_string(),
+        RunEventKind::NodeStarted { .. } => "NodeStarted".to_string(),
         RunEventKind::NodeCompleted { result, .. } => format!("NodeCompleted {path} {result:?}"),
         RunEventKind::RunCompleted { .. } => "RunCompleted".to_string(),
         other => format!("{other:?}")
@@ -121,7 +121,7 @@ async fn a_call_outside_a_streaming_run_is_one_request_and_is_observed() {
         .run_with("plain", job(), store(), config)
         .await;
 
-    let GraphExecutionResult::Completed(state) = result else {
+    let GraphExecutionResult::Completed { state, .. } = result else {
         panic!("expected completion")
     };
     assert_eq!(state.answer, "The cause is a bad deploy.");
@@ -160,7 +160,7 @@ async fn a_call_in_a_streaming_run_streams_its_text_and_reports_the_streamed_usa
         }
     }
 
-    let GraphExecutionResult::Completed(state) = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state, .. } = handle.await.unwrap() else {
         panic!("expected completion")
     };
     assert_eq!(state.answer, "Roll back v42.");
@@ -210,7 +210,7 @@ async fn a_rate_limit_is_transient_and_its_hint_is_the_retry_delay() {
         .run_with("limited", job(), store(), config)
         .await;
 
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     let events = drain(events).await;
     let delay = events
         .iter()
@@ -250,9 +250,12 @@ async fn a_bad_request_is_fatal_and_is_not_retried() {
         .run("bad", job(), store())
         .await;
 
-    let GraphExecutionResult::Failed(StrataError::NodeFailed {
-        attempts, message, ..
-    }) = result
+    let GraphExecutionResult::Failed {
+        error: StrataError::NodeFailed {
+            attempts, message, ..
+        },
+        ..
+    } = result
     else {
         panic!("expected a node failure")
     };
@@ -337,7 +340,7 @@ async fn a_stream_that_breaks_after_it_started_is_retried_and_the_stream_says_so
         }
     }
 
-    let GraphExecutionResult::Completed(state) = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state, .. } = handle.await.unwrap() else {
         panic!("expected completion")
     };
     assert_eq!(state.answer, "Whole answer.");
@@ -452,7 +455,7 @@ async fn a_node_can_make_the_call_itself() {
 
     let result = graph.run("direct", job(), store()).await;
 
-    let GraphExecutionResult::Completed(state) = result else {
+    let GraphExecutionResult::Completed { state, .. } = result else {
         panic!("expected completion")
     };
     assert_eq!(state.answer, "direct");

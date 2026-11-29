@@ -362,10 +362,7 @@ async fn an_hnsw_index_is_created_when_asked() {
     // Asked for on a table that already exists: created when the store opens.
     let store = open(
         &sandbox,
-        PostgresMemoryOptions::new(3).with_index(MemoryIndex::Hnsw {
-            m: 8,
-            ef_construction: 32,
-        }),
+        PostgresMemoryOptions::new(3).with_index(MemoryIndex::hnsw_with(8, 32).unwrap()),
     )
     .await
     .unwrap();

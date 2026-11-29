@@ -987,12 +987,12 @@ impl RedisCheckpointStore {
             .arg(lease_millis(ttl))
             .invoke_async(&mut self.conn.clone())
             .await?;
-        let lease = ThreadLease {
-            thread_id: thread_id.to_string(),
+        let lease = ThreadLease::new(
+            thread_id.to_string(),
             owner,
             token,
-            expires_at: from_millis(expires_at)?,
-        };
+            from_millis(expires_at)?,
+        );
         Ok(if acquired == 1 {
             LeaseAttempt::Acquired(lease)
         } else {
@@ -1029,10 +1029,9 @@ impl RedisCheckpointStore {
         if expires_at == 0 {
             return Ok(None);
         }
-        Ok(Some(ThreadLease {
-            expires_at: from_millis(expires_at)?,
-            ..lease.clone()
-        }))
+        let mut renewed = lease.clone();
+        renewed.expires_at = from_millis(expires_at)?;
+        Ok(Some(renewed))
     }
 
     /// Releasing twice is releasing once: the token is still the thread's
@@ -1075,12 +1074,12 @@ impl RedisCheckpointStore {
         };
         Ok(held
             .map(|(token, owner, expires_at)| {
-                Ok::<_, CheckpointStoreError>(ThreadLease {
-                    thread_id: thread_id.to_string(),
+                Ok::<_, CheckpointStoreError>(ThreadLease::new(
+                    thread_id.to_string(),
                     owner,
                     token,
-                    expires_at: from_millis(expires_at)?,
-                })
+                    from_millis(expires_at)?,
+                ))
             })
             .transpose()?)
     }
@@ -1333,10 +1332,10 @@ impl RedisCheckpointStore {
         if let Some(writer) = &self.writer {
             writer.loaded(sequence, depth, &decoded, &token);
         }
-        Ok(Some(LatestCheckpoint {
-            checkpoint: decoded.checkpoint,
-            sequence: Some(sequence),
-        }))
+        Ok(Some(LatestCheckpoint::new(
+            decoded.checkpoint,
+            Some(sequence),
+        )))
     }
 
     async fn load_now(&self, thread_id: &str) -> Result<Option<Checkpoint>, CheckpointStoreError> {
@@ -1612,10 +1611,7 @@ impl RedisCheckpointStore {
         };
         let next_cursor = position
             .map(|(score, thread_id)| ThreadCursor::new(score_text(*score), thread_id).encode());
-        Ok(ThreadPage {
-            threads,
-            next_cursor,
-        })
+        Ok(ThreadPage::new(threads, next_cursor))
     }
 
     async fn log_now(
@@ -1657,10 +1653,7 @@ impl RedisCheckpointStore {
             .resolve(thread_id, decoded)
             .await?
             .into_iter()
-            .map(|row| CheckpointLogEntry {
-                sequence: row.sequence,
-                checkpoint: row.checkpoint,
-            })
+            .map(|row| CheckpointLogEntry::new(row.sequence, row.checkpoint))
             .collect())
     }
 
@@ -2002,13 +1995,14 @@ impl RedisHistoryStore {
                         HistoryStoreError(format!("history element is missing string '{name}'"))
                     })
                 };
-                Ok(ChatMessage {
-                    role: role_from_str(field("role")?)?,
-                    content: Arc::from(field("content")?),
-                    timestamp: DateTime::parse_from_rfc3339(field("timestamp")?)
-                        .map_err(|e| HistoryStoreError(e.to_string()))?
-                        .with_timezone(&Utc),
-                })
+                Ok(
+                    ChatMessage::new(role_from_str(field("role")?)?, field("content")?)
+                        .with_timestamp(
+                            DateTime::parse_from_rfc3339(field("timestamp")?)
+                                .map_err(|e| HistoryStoreError(e.to_string()))?
+                                .with_timezone(&Utc),
+                        ),
+                )
             })
             .collect()
     }
@@ -2020,6 +2014,7 @@ fn role_to_str(role: MessageRole) -> &'static str {
         MessageRole::User => "user",
         MessageRole::Assistant => "assistant",
         MessageRole::Tool => "tool",
+        _ => unreachable!("a message role this store has no name for"),
     }
 }
 

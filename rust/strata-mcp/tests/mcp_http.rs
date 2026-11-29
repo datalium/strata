@@ -97,12 +97,9 @@ async fn a_modern_server_gets_the_mirrored_headers_on_every_request() {
     // A name that isn't plain ASCII is sent Base64-encoded; the server
     // decodes it, finds no such tool, and says so.
     let unknown = client.call_tool("naïve", json!({})).await.err().unwrap();
-    assert_eq!(
-        unknown,
-        McpError::Protocol {
-            code: -32602,
-            message: "Unknown tool: naïve".into()
-        }
+    assert!(
+        matches!(&unknown, McpError::Protocol { code: -32602, message, .. } if message == "Unknown tool: naïve"),
+        "{unknown:?}"
     );
     assert_eq!(
         fixture.posts("tools/call")[1].header("mcp-name"),

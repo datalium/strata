@@ -1619,46 +1619,45 @@ fn read_checkpoint(row: &Row) -> Result<(i64, Checkpoint), CheckpointStoreError>
     let decision: Option<serde_json::Value> = row.get("decision");
     let wait: Option<serde_json::Value> = row.get("wait");
     let graph_id: Option<String> = row.get("graph_id");
-    Ok((
-        row.get("sequence"),
-        Checkpoint {
-            schema_version: row.get("schema_version"),
-            thread_id: row.get("thread_id"),
-            status: parse_status(&status)?,
-            suspended_node: row.get("suspended_node"),
-            next_node: row.get("next_node"),
-            frozen_state: row.get("frozen_state"),
-            metadata: metadata
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(json_err)?,
-            created_at: row.get("created_at"),
-            resumed_at: row.get("resumed_at"),
-            nested: nested
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(json_err)?,
-            decision: decision
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(json_err)?,
-            wait: wait
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(json_err)?,
-            graph: graph_id.map(|id| GraphIdentity::new(id, row.get("graph_version"))),
-        },
-    ))
+    let mut checkpoint = Checkpoint::new(
+        row.get::<_, String>("thread_id"),
+        parse_status(&status)?,
+        row.get("frozen_state"),
+        row.get::<_, String>("created_at"),
+    );
+    checkpoint.suspended_node = row.get("suspended_node");
+    checkpoint.next_node = row.get("next_node");
+    checkpoint.metadata = metadata
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(json_err)?;
+    checkpoint.resumed_at = row.get("resumed_at");
+    checkpoint.nested = nested
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(json_err)?;
+    checkpoint.decision = decision
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(json_err)?;
+    checkpoint.wait = wait
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(json_err)?;
+    checkpoint.graph = graph_id.map(|id| GraphIdentity::new(id, row.get("graph_version")));
+    // The stored version, whatever the content would need now.
+    checkpoint.schema_version = row.get("schema_version");
+    Ok((row.get("sequence"), checkpoint))
 }
 
 /// A row of [`LEASE_COLUMNS`] as `thread_id`'s lease.
 fn read_lease(thread_id: &str, row: &Row) -> Result<ThreadLease, CheckpointStoreError> {
-    Ok(ThreadLease {
-        thread_id: thread_id.to_string(),
-        owner: row.get("owner"),
-        token: row.get("token"),
-        expires_at: from_millis(row.get("expires_at"))?,
-    })
+    Ok(ThreadLease::new(
+        thread_id,
+        row.get::<_, String>("owner"),
+        row.get("token"),
+        from_millis(row.get("expires_at"))?,
+    ))
 }
 
 /// A checkpoint's columns that aren't its own fields as they are: the JSON
@@ -2395,10 +2394,7 @@ impl PostgresCheckpointStore {
             .retry
             .run("load", || self.latest_once(thread_id))
             .await?;
-        Ok(latest.map(|(sequence, checkpoint)| LatestCheckpoint {
-            checkpoint,
-            sequence: Some(sequence),
-        }))
+        Ok(latest.map(|(sequence, checkpoint)| LatestCheckpoint::new(checkpoint, Some(sequence))))
     }
 
     async fn load_row(&self, thread_id: &str) -> Result<Option<Checkpoint>, CheckpointStoreError> {
@@ -2518,10 +2514,7 @@ impl PostgresCheckpointStore {
             }
             threads.push(ThreadSummary::of(sequence, &checkpoint)?);
         }
-        Ok(ThreadPage {
-            threads,
-            next_cursor,
-        })
+        Ok(ThreadPage::new(threads, next_cursor))
     }
 
     async fn log_rows(
@@ -2578,10 +2571,7 @@ impl PostgresCheckpointStore {
             .resolve(thread_id, decoded)
             .await?
             .into_iter()
-            .map(|row| CheckpointLogEntry {
-                sequence: row.sequence,
-                checkpoint: row.checkpoint,
-            })
+            .map(|row| CheckpointLogEntry::new(row.sequence, row.checkpoint))
             .collect())
     }
 
@@ -2965,13 +2955,13 @@ impl PostgresHistoryStore {
             let role: String = row.get("role");
             let content: String = row.get("content");
             let timestamp: String = row.get("timestamp");
-            messages.push(ChatMessage {
-                role: role_from_str(&role)?,
-                content: Arc::from(content.as_str()),
-                timestamp: DateTime::parse_from_rfc3339(&timestamp)
-                    .map_err(|e| HistoryStoreError(e.to_string()))?
-                    .with_timezone(&Utc),
-            });
+            messages.push(
+                ChatMessage::new(role_from_str(&role)?, content.as_str()).with_timestamp(
+                    DateTime::parse_from_rfc3339(&timestamp)
+                        .map_err(|e| HistoryStoreError(e.to_string()))?
+                        .with_timezone(&Utc),
+                ),
+            );
         }
         // Queried DESC (to LIMIT to the most recent rows); callers want
         // chronological order back.
@@ -2986,6 +2976,7 @@ fn role_to_str(role: MessageRole) -> &'static str {
         MessageRole::User => "user",
         MessageRole::Assistant => "assistant",
         MessageRole::Tool => "tool",
+        _ => unreachable!("a message role this store has no name for"),
     }
 }
 

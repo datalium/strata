@@ -432,10 +432,10 @@ impl SqliteMemoryStore {
                     if min_similarity.is_some_and(|min| similarity < min) {
                         break;
                     }
-                    matches.push(MemoryMatch {
-                        record: read_stored(row).map_err(sqlite_err)?.into_record()?,
+                    matches.push(MemoryMatch::new(
+                        read_stored(row).map_err(sqlite_err)?.into_record()?,
                         similarity,
-                    });
+                    ));
                 }
                 Ok(matches)
             }),

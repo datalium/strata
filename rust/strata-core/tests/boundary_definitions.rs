@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use datalium_strata::graph::{CompileOptions, CompiledGraph, NodeError, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
-use datalium_strata::schema::{GraphDefinition, GraphInterruptDef};
+use datalium_strata::schema::GraphDefinition;
 use datalium_strata::validate::{ValidationErrorKind, validate};
 use datalium_strata::wait::BoundaryOptions;
 use serde_json::Value;
@@ -149,10 +149,11 @@ fn the_boundaries_fixture_round_trips_and_has_a_sound_shape() {
     assert!(validate(&definition).is_valid());
     assert_eq!(serde_json::to_value(&definition).unwrap(), raw);
     assert_eq!(
-        definition.nodes[1].interrupt,
-        Some(GraphInterruptDef {
-            timeout_ms: Some(1_800_000)
-        })
+        definition.nodes[1]
+            .interrupt
+            .as_ref()
+            .map(|interrupt| interrupt.timeout_ms),
+        Some(Some(1_800_000))
     );
 }
 
@@ -218,16 +219,20 @@ fn a_timeout_is_written_in_whole_milliseconds_and_re_marking_drops_it() {
         )
         .set_entry_point("A");
     assert_eq!(
-        timed.to_definition().nodes[0].interrupt,
-        Some(GraphInterruptDef {
-            timeout_ms: Some(2_500)
-        })
+        timed.to_definition().nodes[0]
+            .interrupt
+            .as_ref()
+            .map(|interrupt| interrupt.timeout_ms),
+        Some(Some(2_500))
     );
 
     let untimed = timed.add_interrupt_boundary("A");
     assert_eq!(
-        untimed.to_definition().nodes[0].interrupt,
-        Some(GraphInterruptDef { timeout_ms: None })
+        untimed.to_definition().nodes[0]
+            .interrupt
+            .as_ref()
+            .map(|interrupt| interrupt.timeout_ms),
+        Some(None)
     );
 }
 

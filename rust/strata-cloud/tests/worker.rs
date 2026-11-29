@@ -228,7 +228,7 @@ async fn resumes_a_decided_thread_and_reports_it() {
     );
     assert_eq!(None, handled[0].decision.notes);
     match &handled[0].result {
-        Some(GraphExecutionResult::Completed(state)) => {
+        Some(GraphExecutionResult::Completed { state, .. }) => {
             assert_eq!(vec!["prepared", "scaled to 3"], state.log)
         }
         _ => panic!("expected Completed"),
@@ -376,9 +376,10 @@ async fn pages_past_a_foreign_thread_and_a_refused_decision_handling_each_once()
     assert!(first[0].result.is_none());
     assert!(matches!(
         first[1].result,
-        Some(GraphExecutionResult::Failed(StrataError::ExecutionAborted(
-            _
-        )))
+        Some(GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(_),
+            ..
+        })
     ));
     assert_eq!(0, setup.executed());
 
@@ -515,11 +516,11 @@ async fn run_waits_out_an_unavailable_feed_honours_retry_after_and_stops_on_401(
         Arc::new(InMemoryCheckpointStore::new()),
         Decisions::new(feed.options(&sleep)).unwrap(),
     )
-    .with_error_backoff(Backoff {
-        initial: Duration::from_secs(1),
-        max: Duration::from_secs(30),
-        jitter: Jitter::None,
-    });
+    .with_error_backoff(Backoff::new(
+        Duration::from_secs(1),
+        Duration::from_secs(30),
+        Jitter::None,
+    ));
 
     let stopped = worker.run(CancellationToken::new()).await.unwrap_err();
 

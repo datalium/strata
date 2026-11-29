@@ -292,14 +292,15 @@ impl CheckpointStore for LatestOnlyStore {
 /// a benchmark can't time a run that failed.
 pub fn completed(result: GraphExecutionResult<Work>) -> Work {
     match result {
-        GraphExecutionResult::Completed(state) => state,
+        GraphExecutionResult::Completed { state, .. } => state,
         GraphExecutionResult::Interrupted { suspended_node, .. } => {
             panic!("the run froze at '{suspended_node}'")
         }
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         GraphExecutionResult::Cancelled { node, reason, .. } => {
             panic!("the run was cancelled at '{node}': {reason:?}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -307,11 +308,12 @@ pub fn completed(result: GraphExecutionResult<Work>) -> Work {
 pub fn interrupted(result: GraphExecutionResult<Work>) {
     match result {
         GraphExecutionResult::Interrupted { .. } => {}
-        GraphExecutionResult::Completed(_) => panic!("the run completed"),
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Completed { .. } => panic!("the run completed"),
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         GraphExecutionResult::Cancelled { node, reason, .. } => {
             panic!("the run was cancelled at '{node}': {reason:?}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 

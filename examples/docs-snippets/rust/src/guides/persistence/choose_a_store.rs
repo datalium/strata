@@ -264,11 +264,7 @@ async fn pause_and_resume(
     history
         .append(
             thread_id,
-            ChatMessage {
-                role: MessageRole::User,
-                content: Arc::from("Refund order 1042"),
-                timestamp: Utc::now(),
-            },
+            ChatMessage::new(MessageRole::User, "Refund order 1042"),
         )
         .await?;
 
@@ -276,7 +272,7 @@ async fn pause_and_resume(
         .resume(thread_id, HumanSignal::approve("jdoe"), checkpoints)
         .await
     {
-        GraphExecutionResult::Completed(refund) => assert_eq!(refund.status, "paid"),
+        GraphExecutionResult::Completed { state: refund, .. } => assert_eq!(refund.status, "paid"),
         _ => panic!("the resumed run didn't complete"),
     }
     let messages = history.get_history(thread_id, 10).await?;

@@ -56,8 +56,13 @@ fn order_graph() -> Arc<CompiledGraph<Order>> {
 /// The message of a refusal.
 fn refusal(result: &GraphExecutionResult<Order>) -> &str {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(other) => panic!("expected a refusal, got {other:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error: other, .. } => {
+            panic!("expected a refusal, got {other:?}")
+        }
         other => panic!("expected a refusal, got {}", outcome(other)),
     }
 }
@@ -223,7 +228,9 @@ async fn wake_one_thread() {
         nodes.push(chunk.node_name);
     }
     let result = handle.await.expect("the woken run");
-    assert!(matches!(&result, GraphExecutionResult::Completed(order) if order.shipped));
+    assert!(
+        matches!(&result, GraphExecutionResult::Completed { state: order, .. } if order.shipped)
+    );
     assert!(!nodes.is_empty() && nodes.iter().all(|node| &**node == "Ship"));
 
     // A thread that isn't due yet is refused, with nothing written.
@@ -238,14 +245,17 @@ async fn wake_one_thread() {
 // docs:begin guides/graphs/event-waits-and-timers/outcome
 fn outcome(result: &GraphExecutionResult<Order>) -> String {
     match result {
-        GraphExecutionResult::Completed(order) => format!("completed, shipped = {}", order.shipped),
+        GraphExecutionResult::Completed { state: order, .. } => {
+            format!("completed, shipped = {}", order.shipped)
+        }
         GraphExecutionResult::Cancelled { reason, node, .. } => {
             format!("cancelled ({reason:?}) at {node}")
         }
         GraphExecutionResult::Interrupted { suspended_node, .. } => {
             format!("interrupted at {suspended_node}")
         }
-        GraphExecutionResult::Failed(error) => format!("failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => format!("failed: {error:?}"),
+        _ => "ended another way".to_string(),
     }
 }
 // docs:end guides/graphs/event-waits-and-timers/outcome

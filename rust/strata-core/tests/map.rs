@@ -179,8 +179,10 @@ async fn run(
 
 fn completed(result: GraphExecutionResult<Case>) -> Case {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(error) => panic!("expected Completed, got Failed({error:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected Completed, got Failed({error:?})")
+        }
         _ => panic!("expected Completed"),
     }
 }
@@ -188,12 +190,16 @@ fn completed(result: GraphExecutionResult<Case>) -> Case {
 /// `(node, attempts, message)` of a node failure.
 fn node_failed(result: GraphExecutionResult<Case>) -> (String, u32, String) {
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => (node, attempts, message),
-        GraphExecutionResult::Failed(error) => panic!("expected NodeFailed, got {error:?}"),
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => (node, attempts, message),
+        GraphExecutionResult::Failed { error, .. } => panic!("expected NodeFailed, got {error:?}"),
         _ => panic!("expected NodeFailed"),
     }
 }
@@ -206,14 +212,14 @@ fn story(events: &[RunEvent]) -> Vec<String> {
         .filter_map(|event| {
             let path = event.node_path.as_deref().unwrap_or_default();
             match &event.kind {
-                RunEventKind::NodeStarted => Some(format!("node {path}")),
+                RunEventKind::NodeStarted { .. } => Some(format!("node {path}")),
                 RunEventKind::NodeCompleted { result, .. } => {
                     Some(format!("node done {path} {result:?}"))
                 }
-                RunEventKind::MapExpanded { keys } => {
+                RunEventKind::MapExpanded { keys, .. } => {
                     Some(format!("expanded {path} [{}]", keys.join(", ")))
                 }
-                RunEventKind::BranchStarted => Some(format!("item {path}")),
+                RunEventKind::BranchStarted { .. } => Some(format!("item {path}")),
                 RunEventKind::BranchCompleted { result, reason, .. } => Some(format!(
                     "item done {path} {result:?}{}",
                     reason.map(|r| format!(" {r:?}")).unwrap_or_default()
@@ -222,6 +228,7 @@ fn story(events: &[RunEvent]) -> Vec<String> {
                     policy,
                     met,
                     deciding,
+                    ..
                 } => Some(format!(
                     "decided {path} {policy} {} [{}]",
                     if *met { "met" } else { "unmet" },
@@ -244,7 +251,7 @@ fn has_map_expanded_or_items(events: &[RunEvent]) -> bool {
     events.iter().any(|event| {
         matches!(
             event.kind,
-            RunEventKind::MapExpanded { .. } | RunEventKind::BranchStarted
+            RunEventKind::MapExpanded { .. } | RunEventKind::BranchStarted { .. }
         )
     })
 }
@@ -750,7 +757,7 @@ async fn item_chunks_stream_under_the_item_path() {
 
     assert!(matches!(
         handle.await.unwrap(),
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     assert_eq!(
         tokens,
@@ -762,7 +769,7 @@ async fn item_chunks_stream_under_the_item_path() {
 
     // A plain run refuses the map before reading any item.
     let (plain, events) = run(&graph, case(&["a"])).await;
-    assert!(matches!(plain, GraphExecutionResult::Failed(_)));
+    assert!(matches!(plain, GraphExecutionResult::Failed { .. }));
     assert!(
         !events
             .iter()

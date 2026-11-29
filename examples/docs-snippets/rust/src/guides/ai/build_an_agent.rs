@@ -166,12 +166,12 @@ async fn run_the_support_agent() {
         .await;
 
     match result {
-        GraphExecutionResult::Completed(ticket) => {
+        GraphExecutionResult::Completed { state: ticket, .. } => {
             let decision = ticket.decision.expect("the agent answered");
             println!("{} after {} turns", decision.outcome, ticket.turns);
             println!("{}", ticket.sent.unwrap_or_default());
         }
-        GraphExecutionResult::Failed(error) => println!("The run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => println!("The run failed: {error:?}"),
         _ => println!("The run did not complete."),
     }
     // docs:end guides/ai/build-an-agent/run
@@ -376,7 +376,7 @@ mod approval {
         assert_eq!(frozen_state.refund, None);
 
         // The approval ran IssueRefund: one refund, through the full registry.
-        let GraphExecutionResult::Completed(ticket) = resumed else {
+        let GraphExecutionResult::Completed { state: ticket, .. } = resumed else {
             panic!("expected the resume to complete");
         };
         assert_eq!(ticket.refund.as_deref(), Some("RF-0001"));
@@ -459,19 +459,16 @@ impl ScriptedModel {
             "tool_calls"
         };
         for (index, (id, name, arguments)) in reply.calls.into_iter().enumerate() {
-            updates.push(ChatUpdate::ToolCall {
+            updates.push(ChatUpdate::tool_call(
                 index,
-                id: Some(id),
-                name: Some(name),
+                Some(id),
+                Some(name),
                 arguments,
-            });
+            ));
         }
         updates.push(ChatUpdate::Usage(ModelUsage::new(Some(40), Some(10))));
         updates.push(ChatUpdate::Finish(finish.to_string()));
-        updates.push(ChatUpdate::Meta {
-            model: Some(model),
-            id: None,
-        });
+        updates.push(ChatUpdate::meta(Some(model), None));
         Ok(updates)
     }
 }

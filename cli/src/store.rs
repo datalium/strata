@@ -179,6 +179,7 @@ pub fn status_name(status: CheckpointStatus) -> &'static str {
         CheckpointStatus::Cancelled => "cancelled",
         CheckpointStatus::Ended => "ended",
         CheckpointStatus::Running => "running",
+        _ => "unknown",
     }
 }
 
@@ -334,6 +335,7 @@ pub fn wait_subject(wait: &CheckpointWait) -> String {
         WaitKind::Event => format!("event '{}'", wait.event_type.as_deref().unwrap_or_default()),
         WaitKind::Timer => "a timer".to_string(),
         WaitKind::Human => "a human".to_string(),
+        other => other.as_str().to_string(),
     }
 }
 
@@ -354,6 +356,7 @@ pub fn describe_wait(wait: &CheckpointWait) -> String {
         WaitKind::Event => format!("event {}", wait.event_type.as_deref().unwrap_or_default()),
         WaitKind::Timer => "timer".to_string(),
         WaitKind::Human => "human".to_string(),
+        other => other.as_str().to_string(),
     };
     match &wait.wake_at {
         Some(at) => format!("{subject} until {at}"),

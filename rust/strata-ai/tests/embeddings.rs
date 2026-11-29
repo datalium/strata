@@ -653,7 +653,11 @@ async fn an_embedding_failure_is_the_node_failure_through_question_mark() {
 
     let result = graph.run("remember-fails", true, store()).await;
 
-    let GraphExecutionResult::Failed(StrataError::NodeFailed { message, .. }) = result else {
+    let GraphExecutionResult::Failed {
+        error: StrataError::NodeFailed { message, .. },
+        ..
+    } = result
+    else {
         panic!("expected a node failure")
     };
     assert_eq!(message, "model call failed (503): overloaded");

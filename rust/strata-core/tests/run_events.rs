@@ -88,12 +88,7 @@ fn store() -> Arc<TestStore> {
 }
 
 fn no_signal() -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "x".to_string(),
-        field_overrides: HashMap::new(),
-        ..Default::default()
-    }
+    HumanSignal::approve("x")
 }
 
 /// One line per event, the same in both engines' suites.
@@ -107,9 +102,9 @@ fn describe(event: &RunEvent) -> String {
         } => {
             format!("Resumed {from:?} {}", waiting_at.join("/"))
         }
-        RunEventKind::NodeStarted => format!("NodeStarted {path}#{attempt}"),
+        RunEventKind::NodeStarted { .. } => format!("NodeStarted {path}#{attempt}"),
         RunEventKind::RetryScheduled { .. } => format!("RetryScheduled {path}#{attempt}"),
-        RunEventKind::BranchStarted => format!("BranchStarted {path}#{attempt}"),
+        RunEventKind::BranchStarted { .. } => format!("BranchStarted {path}#{attempt}"),
         RunEventKind::BranchCompleted { result, .. } => {
             format!("BranchCompleted {path} {result:?}")
         }
@@ -377,7 +372,10 @@ async fn sequence_numbers_are_gapless_and_in_delivery_order_under_concurrent_bra
     );
     let count =
         |wanted: fn(&RunEventKind) -> bool| events.iter().filter(|e| wanted(&e.kind)).count();
-    assert_eq!(count(|k| matches!(k, RunEventKind::BranchStarted)), 16);
+    assert_eq!(
+        count(|k| matches!(k, RunEventKind::BranchStarted { .. })),
+        16
+    );
     assert_eq!(
         count(|k| matches!(
             k,
@@ -699,7 +697,7 @@ async fn a_channel_refuses_a_second_run() {
         .await;
 
     // The second run is unaffected by its observer refusing it.
-    assert!(matches!(second, GraphExecutionResult::Completed(_)));
+    assert!(matches!(second, GraphExecutionResult::Completed { .. }));
     assert!(events.iter().all(|e| &*e.thread_id == "t1"));
 }
 
@@ -764,7 +762,7 @@ async fn an_empty_run_id_is_refused() {
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message))
+        GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
             if message == "a run id can't be empty"
     ));
 }

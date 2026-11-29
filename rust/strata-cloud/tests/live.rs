@@ -327,7 +327,7 @@ async fn a_decision_in_the_console_is_resumed_by_the_worker() {
     assert_eq!(Some("sg38 live notes"), handled.decision.notes.as_deref());
     assert!(matches!(
         handled.result,
-        Some(GraphExecutionResult::Completed(_))
+        Some(GraphExecutionResult::Completed { .. })
     ));
     assert_eq!(1, executed.load(Ordering::SeqCst));
     let latest = store.load(&thread_id).await.unwrap().unwrap();
@@ -352,7 +352,7 @@ async fn a_leased_run_on_a_live_cloud_completes_and_releases_its_lease() {
         )
         .await;
 
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     use CheckpointStatus::{Completed, Running};
     assert_eq!(
         statuses(&store, &thread_id).await,
@@ -385,7 +385,7 @@ async fn a_thread_held_on_a_live_cloud_is_refused_with_nothing_written() {
         .await;
 
     match result {
-        GraphExecutionResult::Failed(error) => {
+        GraphExecutionResult::Failed { error, .. } => {
             let message = format!("{error:?}");
             assert!(
                 message.contains("is held by 'sg36-worker-2' until "),
@@ -481,7 +481,7 @@ async fn due_timers_wake_on_a_live_cloud_by_the_driver_and_through_a_resume() {
             RunConfig::new(),
         )
         .await;
-    assert!(matches!(woken, GraphExecutionResult::Completed(_)));
+    assert!(matches!(woken, GraphExecutionResult::Completed { .. }));
 
     // The driver lists this graph's due threads: only `driven` is left.
     let report = graph.wake_due(store.clone(), later).await.unwrap();
@@ -489,7 +489,7 @@ async fn due_timers_wake_on_a_live_cloud_by_the_driver_and_through_a_resume() {
     assert_eq!(driven, report.woken[0].thread_id);
     assert!(matches!(
         report.woken[0].result,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 }
 
@@ -527,7 +527,7 @@ async fn recover_stale_lists_and_recovers_a_running_thread_on_a_live_cloud() {
     assert_eq!(dead, report.recovered[0].thread_id);
     assert!(matches!(
         report.recovered[0].result,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     use CheckpointStatus::{Completed, Running};
     assert_eq!(statuses(&store, &dead).await, [Running, Running, Completed]);

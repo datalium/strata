@@ -99,7 +99,7 @@ async fn main() {
     let store = Arc::new(InMemoryCheckpointStore::new());
     let initial = Greeting { name: "Ada".into(), message: String::new() };
 
-    if let GraphExecutionResult::Completed(state) = graph.run("greeting-1", initial, store).await {
+    if let GraphExecutionResult::Completed { state, .. } = graph.run("greeting-1", initial, store).await {
         println!("{}", state.message); // Hello, Ada!
     }
 }

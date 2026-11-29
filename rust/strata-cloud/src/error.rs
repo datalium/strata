@@ -15,13 +15,16 @@ use crate::wire;
 pub enum CloudError {
     /// `401`: no key, a malformed, revoked or expired one. Fix the
     /// credential; never retried.
+    #[non_exhaustive]
     Unauthorized { code: Option<String>, attempts: u32 },
     /// `403 STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED`: the save would start a new
     /// thread and the plan's limit of threads this month is reached. Refuse
     /// new executions; running ones carry on. Never retried.
+    #[non_exhaustive]
     EntitlementExceeded { code: Option<String>, attempts: u32 },
     /// Any other `4xx` (`400`, `413`, `422`, …): the request will never
     /// succeed. Never retried.
+    #[non_exhaustive]
     Rejected {
         status: u16,
         code: Option<String>,
@@ -30,6 +33,7 @@ pub enum CloudError {
     /// Not now: a network error, a timeout, `429` or a `5xx`, after the
     /// call's retries (the decisions client makes one attempt). Asking again
     /// later may succeed.
+    #[non_exhaustive]
     Unavailable {
         /// The last response's status; `None` for a network error or a
         /// timeout.
@@ -42,6 +46,7 @@ pub enum CloudError {
         cause: Option<String>,
     },
     /// A success whose body isn't what the wire contract says.
+    #[non_exhaustive]
     InvalidResponse { status: u16, message: String },
     /// The options can't be used (a base URL that isn't one, no key).
     Config(String),
@@ -155,9 +160,9 @@ impl std::error::Error for CloudError {}
 /// Whether a run's failure is a Cloud save refused for the plan's thread
 /// limit (`403 STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED`). The store port's
 /// error is a string, so a store error reaches a run's result as
-/// `Failed(ExecutionAborted(message))`; the message carries the code, and
-/// this matches it. A host refuses new executions on it and lets running
-/// ones carry on.
+/// `Failed { error: ExecutionAborted(message), .. }`; the message carries
+/// the code, and this matches it. A host refuses new executions on it and
+/// lets running ones carry on.
 pub fn is_entitlement_exceeded(error: &StrataError) -> bool {
     matches!(error, StrataError::ExecutionAborted(message)
         if message.starts_with("strata cloud: refused (HTTP 403 ")

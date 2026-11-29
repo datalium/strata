@@ -123,12 +123,15 @@ fn graph_around(
 
 fn completed(result: GraphExecutionResult<Report>) -> Report {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -277,11 +280,15 @@ async fn a_failing_branch_cancels_its_siblings_and_fails_the_group_at_once() {
     let store = Arc::new(TestStore::default());
 
     match graph.run("thread_failed", report(), store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => {
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => {
             assert_eq!(node, "Gather");
             assert_eq!(attempts, 1);
             // The cancelled siblings are not failures.
@@ -325,9 +332,12 @@ async fn a_fatal_branch_makes_the_group_fatal_and_a_sibling_it_cancelled_is_not_
     let store = Arc::new(TestStore::default());
 
     match graph.run("t", report(), store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            attempts, message, ..
-        }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed {
+                attempts, message, ..
+            },
+            ..
+        } => {
             assert_eq!(attempts, 1);
             assert_eq!(message, "branch 'broken': bad input");
         }

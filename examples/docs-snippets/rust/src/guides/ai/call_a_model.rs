@@ -216,11 +216,11 @@ async fn model_node() {
         .run("call-a-model-model-node", question(), store)
         .await
     {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             assert_eq!(state.answer, ANSWER);
             assert_eq!(state.answer_char_count, ANSWER.chars().count());
         }
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run paused, but this graph has nothing that pauses"),
     }
     // One request, with the node's max tokens, that waited for the whole answer.
@@ -252,8 +252,8 @@ async fn own_node() {
 
     let store: Arc<dyn CheckpointStore> = Arc::new(InMemoryCheckpointStore::new());
     match graph.run("call-a-model-own-node", question(), store).await {
-        GraphExecutionResult::Completed(state) => assert_eq!(state.answer, ANSWER),
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Completed { state, .. } => assert_eq!(state.answer, ANSWER),
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run paused, but this graph has nothing that pauses"),
     }
     assert_eq!(model.requests(), [(Some(200), false)]);
@@ -279,11 +279,11 @@ async fn stream() {
     }
 
     match handle.await.expect("the run's task doesn't panic") {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             println!("\n\n{} characters", state.answer_char_count)
         }
         // docs:hide ...
-        GraphExecutionResult::Failed(error) => panic!("the run failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run paused, but this graph has nothing that pauses"),
         // docs:show
     }

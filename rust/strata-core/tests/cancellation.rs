@@ -84,12 +84,15 @@ impl CheckpointStore for TestStore {
 
 fn completed(result: GraphExecutionResult<Doc>) -> Doc {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -109,6 +112,7 @@ fn cancelled(result: GraphExecutionResult<Doc>) -> Cancelled {
             reason,
             state,
             stopped_at,
+            ..
         } => Cancelled {
             thread_id,
             node,
@@ -116,32 +120,35 @@ fn cancelled(result: GraphExecutionResult<Doc>) -> Cancelled {
             state,
             stopped_at,
         },
-        GraphExecutionResult::Completed(_) => panic!("expected Cancelled, got Completed"),
+        GraphExecutionResult::Completed { .. } => panic!("expected Cancelled, got Completed"),
         GraphExecutionResult::Interrupted { .. } => panic!("expected Cancelled, got Interrupted"),
-        GraphExecutionResult::Failed(err) => panic!("expected Cancelled, got Failed({err:?})"),
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Cancelled, got Failed({err:?})")
+        }
+        _ => panic!("unexpected result"),
     }
 }
 
 /// `(node, attempts, message)` of a `Failed(NodeFailed)`.
 fn node_failed(result: GraphExecutionResult<Doc>) -> (String, u32, String) {
     match result {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => (node, attempts, message),
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => (node, attempts, message),
         _ => panic!("expected Failed(NodeFailed)"),
     }
 }
 
 fn signal(note: Option<&str>) -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "x".to_string(),
-        field_overrides: note
-            .map(|note| HashMap::from([("note".to_string(), note.to_string())]))
-            .unwrap_or_default(),
-        ..Default::default()
+    match note {
+        Some(note) => HumanSignal::approve("x").with_field_override("note", note),
+        None => HumanSignal::approve("x"),
     }
 }
 
@@ -691,7 +698,10 @@ async fn a_cancelled_thread_resumes_once_at_the_node_it_stopped() {
     assert_eq!(prepares.load(Ordering::SeqCst), 1);
 
     match within(graph.resume("t", signal(None), store.clone())).await {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("already resumed"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -1205,7 +1215,7 @@ async fn resuming_the_shared_fixture_re_enters_the_node_that_was_stopped() {
     store.save(fixture).unwrap();
 
     match within(graph.resume(&thread_id, signal(None), store.clone())).await {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             // `Prepare` did not run again: its note is the fixture's.
             assert!(state.prepared && state.charged);
             assert_eq!(state.notes, ["prepared", "charged"]);
@@ -1257,14 +1267,9 @@ async fn resuming_the_shared_nested_fixture_re_enters_the_child_where_it_was_sto
     let thread_id = fixture.thread_id.clone();
     store.save(fixture).unwrap();
 
-    let approve = HumanSignal {
-        is_approved: true,
-        reviewer_token: "x".to_string(),
-        field_overrides: HashMap::from([("approved_by".to_string(), "admin_01".to_string())]),
-        ..Default::default()
-    };
+    let approve = HumanSignal::approve("x").with_field_override("approved_by", "admin_01");
     match within(graph.resume(&thread_id, approve, store.clone())).await {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             // Draft did not run again (n is 10 from the fixture, +1 by Send),
             // and the override reached the child.
             assert_eq!(state.amount, 11);
@@ -1297,7 +1302,9 @@ async fn a_handlers_token_is_its_own_and_cancelling_it_does_not_cancel_the_run()
         .unwrap();
 
     match within(graph.run("t", doc(), store())).await {
-        GraphExecutionResult::Completed(state) => assert_eq!(state.steps, ["asked", "after"]),
+        GraphExecutionResult::Completed { state, .. } => {
+            assert_eq!(state.steps, ["asked", "after"])
+        }
         _ => panic!("expected Completed"),
     }
 }

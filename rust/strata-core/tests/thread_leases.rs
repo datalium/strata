@@ -245,8 +245,11 @@ fn leased(owner: &str) -> RunConfig {
 
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(error) => format!("{error:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
         _ => panic!("expected a refusal"),
     }
 }
@@ -265,9 +268,12 @@ fn lease_lost<S>(result: GraphExecutionResult<S>) -> (String, S, Vec<String>) {
         GraphExecutionResult::Cancelled { reason, .. } => {
             panic!("expected a lost lease, got a run cancelled as {reason:?}")
         }
-        GraphExecutionResult::Failed(error) => panic!("expected a lost lease, got: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected a lost lease, got: {error:?}")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected a lost lease, got a freeze"),
-        GraphExecutionResult::Completed(_) => panic!("expected a lost lease, got a completion"),
+        GraphExecutionResult::Completed { .. } => panic!("expected a lost lease, got a completion"),
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -300,7 +306,7 @@ fn name(event: &RunEvent) -> &'static str {
         RunEventKind::LeaseAcquired { .. } => "LeaseAcquired",
         RunEventKind::LeaseLost { .. } => "LeaseLost",
         RunEventKind::Resumed { .. } => "Resumed",
-        RunEventKind::NodeStarted => "NodeStarted",
+        RunEventKind::NodeStarted { .. } => "NodeStarted",
         RunEventKind::NodeCompleted { .. } => "NodeCompleted",
         RunEventKind::CheckpointSaved { .. } => "CheckpointSaved",
         RunEventKind::Interrupted { .. } => "Interrupted",
@@ -367,6 +373,7 @@ async fn a_run_holds_its_lease_while_it_runs_and_releases_it_when_it_freezes() {
             owner,
             token,
             expires_at,
+            ..
         } => assert_eq!(
             (owner.as_str(), *token, *expires_at),
             ("worker-1", 1, held.expires_at)
@@ -478,7 +485,7 @@ async fn a_held_thread_refuses_a_resume_a_signal_and_an_end_and_stays_resumable(
                 leased("worker-1")
             )
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     match waiting
         .signal_with(
@@ -489,7 +496,7 @@ async fn a_held_thread_refuses_a_resume_a_signal_and_an_end_and_stays_resumable(
         )
         .await
     {
-        GraphExecutionResult::Completed(n) => assert_eq!(n, 2),
+        GraphExecutionResult::Completed { state: n, .. } => assert_eq!(n, 2),
         _ => panic!("the signal goes through once the thread is free"),
     }
 }
@@ -567,7 +574,7 @@ async fn a_resume_and_an_end_run_under_the_lease_and_release_it() {
         )
         .await;
 
-    assert!(matches!(resumed, GraphExecutionResult::Completed(_)));
+    assert!(matches!(resumed, GraphExecutionResult::Completed { .. }));
     assert!(matches!(
         ended,
         GraphExecutionResult::Cancelled {
@@ -792,7 +799,7 @@ async fn a_lease_taken_over_mid_run_cancels_the_run_and_writes_nothing() {
     let lost = events
         .iter()
         .position(|event| {
-            matches!(&event.kind, RunEventKind::LeaseLost { owner, token }
+            matches!(&event.kind, RunEventKind::LeaseLost { owner, token, .. }
                 if owner == "worker-1" && *token == 1)
         })
         .expect("a LeaseLost event");
@@ -943,7 +950,7 @@ async fn a_fenced_resume_stamp_runs_nothing_and_a_fenced_end_ends_nothing() {
                 leased("worker-1")
             )
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 }
 
@@ -1116,7 +1123,7 @@ async fn the_wake_driver_skips_a_held_thread_and_wakes_it_once_released() {
     assert!(woken.skipped.is_empty());
     assert_eq!(woken.woken.len(), 1);
     match &woken.woken[0].result {
-        GraphExecutionResult::Completed(n) => assert_eq!(*n, 2),
+        GraphExecutionResult::Completed { state: n, .. } => assert_eq!(*n, 2),
         _ => panic!("the timer wakes once the thread is free"),
     }
     assert_eq!(store.held("t"), None);

@@ -128,7 +128,7 @@ async fn stream() {
     }
 
     match handle.await.expect("the run's task doesn't panic") {
-        GraphExecutionResult::Completed(state) => println!("Completed: {}", state.text),
+        GraphExecutionResult::Completed { state, .. } => println!("Completed: {}", state.text),
         _ => println!("not completed"),
     }
     // docs:end guides/production/observability/stream
@@ -158,7 +158,7 @@ async fn stream() {
             Arc::new(InMemoryCheckpointStore::new()),
         )
         .await;
-    if let GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) = plain {
+    if let Some(StrataError::ExecutionAborted(message)) = plain.error() {
         println!("{message}");
     }
     // docs:end guides/production/observability/plain-run
@@ -198,7 +198,7 @@ async fn events() {
     fn kind_name(kind: &RunEventKind) -> &'static str {
         match kind {
             RunEventKind::RunStarted { .. } => "RunStarted",
-            RunEventKind::NodeStarted => "NodeStarted",
+            RunEventKind::NodeStarted { .. } => "NodeStarted",
             // docs:hide ...
             RunEventKind::RetryScheduled { .. } => "RetryScheduled",
             RunEventKind::NodeCompleted { .. } => "NodeCompleted",

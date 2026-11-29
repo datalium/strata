@@ -130,6 +130,7 @@ pub(crate) fn versioned(mut checkpoint: Checkpoint) -> Checkpoint {
 /// failed or cancelled thread doesn't replace it. Mirrors .NET's
 /// `HumanDecision`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct HumanDecision {
     /// The interrupt boundary it answered, a node of its own level.
     pub boundary: String,
@@ -148,6 +149,7 @@ pub struct HumanDecision {
 /// Mirrors .NET's `WaitKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum WaitKind {
     /// A human, at an interrupt boundary with a timeout: `resume` answers it.
     Human,
@@ -176,6 +178,7 @@ impl WaitKind {
 /// timeout, which is never due. Every key is always written. Mirrors .NET's
 /// `CheckpointWait`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CheckpointWait {
     pub kind: WaitKind,
     #[serde(default)]
@@ -185,6 +188,35 @@ pub struct CheckpointWait {
 }
 
 impl CheckpointWait {
+    /// A human's wait at an interrupt boundary with a timeout, which times out
+    /// at `wake_at` (RFC 3339, whole seconds).
+    pub fn human(wake_at: impl Into<String>) -> Self {
+        Self {
+            kind: WaitKind::Human,
+            event_type: None,
+            wake_at: Some(wake_at.into()),
+        }
+    }
+
+    /// A wait for the event `event_type`, which times out at `wake_at`, or
+    /// never with `None`.
+    pub fn event(event_type: impl Into<String>, wake_at: Option<String>) -> Self {
+        Self {
+            kind: WaitKind::Event,
+            event_type: Some(event_type.into()),
+            wake_at,
+        }
+    }
+
+    /// A timer, which fires at `wake_at` (RFC 3339, whole seconds).
+    pub fn timer(wake_at: impl Into<String>) -> Self {
+        Self {
+            kind: WaitKind::Timer,
+            event_type: None,
+            wake_at: Some(wake_at.into()),
+        }
+    }
+
     /// What it waits for, for messages: `event 'x'`, `a timer`, `a human`.
     pub(crate) fn describe(&self) -> String {
         match self.kind {
@@ -205,6 +237,7 @@ impl CheckpointWait {
 /// object, and a definition's `identity`; both keys are always written.
 /// Mirrors .NET's `GraphIdentity`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphIdentity {
     pub id: String,
     #[serde(default)]
@@ -239,6 +272,7 @@ impl std::fmt::Display for GraphIdentity {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CheckpointStatus {
     Interrupted,
     Completed,
@@ -264,6 +298,7 @@ pub enum CheckpointStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Checkpoint {
     pub schema_version: String,
     pub thread_id: String,
@@ -315,6 +350,108 @@ pub struct Checkpoint {
 }
 
 impl Checkpoint {
+    /// A checkpoint of `thread_id` with `status`, `frozen_state` and
+    /// `created_at` (RFC 3339), and nothing else: no nodes, metadata, nesting,
+    /// decision, wait or graph. Add those with the `with_*` methods.
+    ///
+    /// The engine sets [`Checkpoint::schema_version`]: `new` and every `with_*`
+    /// method except [`Self::with_schema_version`] set it to the lowest version
+    /// that can express the checkpoint, as the engine writes it. A store that
+    /// rebuilds a stored checkpoint calls `with_schema_version` last, with the
+    /// stored version.
+    ///
+    /// ```
+    /// use datalium_strata::schema::{Checkpoint, CheckpointStatus};
+    ///
+    /// let checkpoint = Checkpoint::new(
+    ///     "ticket-42",
+    ///     CheckpointStatus::Interrupted,
+    ///     serde_json::json!({ "step": 1 }),
+    ///     "2026-11-29T10:00:00Z",
+    /// )
+    /// .with_suspended_node("Approve")
+    /// .with_next_node("Send");
+    /// assert_eq!("1.0.0", checkpoint.schema_version);
+    /// ```
+    pub fn new(
+        thread_id: impl Into<String>,
+        status: CheckpointStatus,
+        frozen_state: Value,
+        created_at: impl Into<String>,
+    ) -> Self {
+        versioned(Self {
+            schema_version: SCHEMA_VERSION.to_string(),
+            thread_id: thread_id.into(),
+            status,
+            suspended_node: None,
+            next_node: None,
+            frozen_state,
+            metadata: None,
+            created_at: created_at.into(),
+            resumed_at: None,
+            nested: None,
+            decision: None,
+            wait: None,
+            graph: None,
+        })
+    }
+
+    /// This checkpoint with `version` as its `schema_version`, for a store
+    /// that rebuilds a stored checkpoint. Call it last: the other `with_*`
+    /// methods set the version the content needs.
+    pub fn with_schema_version(mut self, version: impl Into<String>) -> Self {
+        self.schema_version = version.into();
+        self
+    }
+
+    /// This checkpoint suspended at `node`.
+    pub fn with_suspended_node(mut self, node: impl Into<String>) -> Self {
+        self.suspended_node = Some(node.into());
+        versioned(self)
+    }
+
+    /// This checkpoint continuing at `node`.
+    pub fn with_next_node(mut self, node: impl Into<String>) -> Self {
+        self.next_node = Some(node.into());
+        versioned(self)
+    }
+
+    /// This checkpoint with `metadata`.
+    pub fn with_metadata(mut self, metadata: HashMap<String, String>) -> Self {
+        self.metadata = Some(metadata);
+        versioned(self)
+    }
+
+    /// This checkpoint stamped as resumed at `resumed_at` (RFC 3339).
+    pub fn with_resumed_at(mut self, resumed_at: impl Into<String>) -> Self {
+        self.resumed_at = Some(resumed_at.into());
+        versioned(self)
+    }
+
+    /// This checkpoint nesting `child`'s level ([`Checkpoint::nested`]).
+    pub fn with_nested(mut self, child: Checkpoint) -> Self {
+        self.nested = Some(Box::new(child));
+        versioned(self)
+    }
+
+    /// This checkpoint carrying `decision` ([`Checkpoint::decision`]).
+    pub fn with_decision(mut self, decision: HumanDecision) -> Self {
+        self.decision = Some(decision);
+        versioned(self)
+    }
+
+    /// This checkpoint waiting for `wait` ([`Checkpoint::wait`]).
+    pub fn with_wait(mut self, wait: CheckpointWait) -> Self {
+        self.wait = Some(wait);
+        versioned(self)
+    }
+
+    /// This checkpoint written by `graph` ([`Checkpoint::graph`]).
+    pub fn with_graph(mut self, graph: GraphIdentity) -> Self {
+        self.graph = Some(graph);
+        versioned(self)
+    }
+
     /// The [`Checkpoint::wait`] of the innermost level, the only one that can
     /// have one.
     pub fn innermost_wait(&self) -> Option<&CheckpointWait> {
@@ -425,6 +562,7 @@ pub(crate) fn graph_version_of(
 /// what an unmet join does. The predicate itself isn't exported. Every key is
 /// always written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphJoinDef {
     pub policy: JoinKind,
     pub count: Option<usize>,
@@ -436,6 +574,7 @@ pub struct GraphJoinDef {
 /// A plain node has no kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum GraphNodeKind {
     /// A parallel group: [`GraphNodeDef::branches`] holds its branches.
     ParallelGroup,
@@ -455,6 +594,7 @@ pub enum GraphNodeKind {
 /// fixed delay (`None` when it is computed from the state), and an event
 /// wait's timeout, in milliseconds. Every key is always written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphWaitDef {
     pub kind: WaitKind,
     pub event_type: Option<String>,
@@ -469,6 +609,7 @@ pub struct GraphWaitDef {
 /// (`design/29-Event-Waits-And-Timers.md`). Its routes are edges, not repeated
 /// here. The key is always written.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphInterruptDef {
     pub timeout_ms: Option<u64>,
 }
@@ -476,6 +617,7 @@ pub struct GraphInterruptDef {
 /// One branch of a parallel group, in declaration order. Branches have no
 /// edges: they all start when the group starts.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphBranchDef {
     pub name: String,
     #[serde(default)]
@@ -483,6 +625,7 @@ pub struct GraphBranchDef {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphNodeDef {
     pub name: String,
     /// Description only, set with
@@ -517,6 +660,7 @@ pub struct GraphNodeDef {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphEdgeDef {
     pub from: String,
     pub to: String,
@@ -526,6 +670,7 @@ pub struct GraphEdgeDef {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GraphDefinition {
     pub schema_version: String,
     /// The identity the graph was compiled with

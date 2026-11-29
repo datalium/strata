@@ -259,8 +259,8 @@ async fn run_watched(
 
 fn expect_completed(result: GraphExecutionResult<OrderState>) -> OrderState {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("the run failed: {err:?}"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => panic!("the run failed: {error:?}"),
         _ => panic!("the run didn't complete"),
     }
 }
@@ -346,11 +346,15 @@ async fn resume_a_failed_thread() {
         )
         .await;
     match declined {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => {
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => {
             assert_eq!(node, "ChargePayment");
             assert_eq!(attempts, 1);
             assert_eq!(message, "card declined: expired");
@@ -388,6 +392,6 @@ async fn resume_a_failed_thread() {
 
     // A failed checkpoint can be resumed once.
     let again = resume_graph.resume("order-1003", fix, store_2).await;
-    assert!(matches!(again, GraphExecutionResult::Failed(_)));
+    assert!(matches!(again, GraphExecutionResult::Failed { .. }));
     assert_eq!(resume_gateway.calls(), 1);
 }

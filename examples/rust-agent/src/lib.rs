@@ -15,7 +15,6 @@
 //! [`RunConfig::with_history`]. `ResolveTicket` is an ordinary sync node; the
 //! two mix freely.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
@@ -105,11 +104,10 @@ pub async fn run_demo() -> (TicketState, Vec<ChatMessage>) {
                         .expect("run_demo passes a history store")
                         .append(
                             ctx.thread_id(),
-                            ChatMessage {
-                                role: MessageRole::Assistant,
-                                content: Arc::from(format!("Classified as '{category}'.").as_str()),
-                                timestamp: chrono::Utc::now(),
-                            },
+                            ChatMessage::new(
+                                MessageRole::Assistant,
+                                format!("Classified as '{category}'."),
+                            ),
                         )
                         .await
                         .expect("failed to record history");
@@ -166,18 +164,15 @@ pub async fn run_demo() -> (TicketState, Vec<ChatMessage>) {
     println!("Paused after '{suspended_node}', awaiting human approval before '{next_node}'.");
 
     // ---- A human approves the escalation; resume (Evict/Resume) ----
-    let mut field_overrides = HashMap::new();
-    field_overrides.insert("resolved_by".to_string(), "demo-reviewer".to_string());
-    let signal = HumanSignal {
-        is_approved: true,
-        reviewer_token: "demo-reviewer".to_string(),
-        field_overrides,
-        ..Default::default()
-    };
+    let signal =
+        HumanSignal::approve("demo-reviewer").with_field_override("resolved_by", "demo-reviewer");
     let result = graph
         .resume_with(ticket_id, signal, checkpoint_store.clone(), config)
         .await;
-    let GraphExecutionResult::Completed(final_state) = result else {
+    let GraphExecutionResult::Completed {
+        state: final_state, ..
+    } = result
+    else {
         panic!("expected the graph to complete after resume");
     };
     println!("Resolved: {}", final_state.resolution.clone().unwrap());

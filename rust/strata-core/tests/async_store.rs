@@ -129,7 +129,7 @@ async fn every_save_point_waits_for_a_store_that_really_suspends() {
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             assert_eq!(state.steps, ["prepare", "execute"])
         }
         _ => panic!("expected Completed"),
@@ -147,7 +147,7 @@ async fn every_save_point_waits_for_a_store_that_really_suspends() {
         .unwrap();
     assert!(matches!(
         failing.run("f", doc(), store.clone()).await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
     assert_eq!(store.saved("f")[0].status, CheckpointStatus::Failed);
 
@@ -173,7 +173,7 @@ async fn every_save_point_waits_for_a_store_that_really_suspends() {
         parent
             .resume("n", HumanSignal::default(), store.clone())
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 }
 

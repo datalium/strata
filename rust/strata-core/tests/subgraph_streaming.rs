@@ -126,12 +126,15 @@ async fn stream_with(
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -300,7 +303,10 @@ async fn a_plain_run_refuses_a_subgraph_whose_child_streams_before_running_any_o
         .run("t", job(), Arc::new(TestStore::default()))
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("'Work'"), "{message}");
             assert!(message.contains("run_streaming"), "{message}");
         }
@@ -331,7 +337,10 @@ async fn a_plain_run_refuses_a_streaming_grandchild_at_the_outermost_subgraph_no
         .run("t", job(), Arc::new(TestStore::default()))
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("'Work'"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -452,7 +461,7 @@ async fn a_child_that_gives_up_emits_an_error_for_its_node_then_one_for_the_subg
 
     assert!(matches!(
         result,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { ref node, .. }) if node == "Work"
+        GraphExecutionResult::Failed { error: StrataError::NodeFailed { ref node, .. }, .. } if node == "Work"
     ));
     let errors: Vec<_> = shape(&chunks)
         .into_iter()
@@ -587,7 +596,10 @@ async fn a_resume_that_reaches_a_streaming_child_node_fails_there_like_a_flat_gr
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::NodeFailed { node, message, .. }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { node, message, .. },
+            ..
+        } => {
             assert_eq!(node, "Work");
             assert!(message.contains("'Talk'"), "{message}");
             assert!(message.contains("no StreamContext"), "{message}");

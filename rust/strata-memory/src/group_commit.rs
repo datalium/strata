@@ -364,21 +364,12 @@ mod tests {
 
     fn row(thread: &str, n: u32) -> Row {
         Row {
-            checkpoint: Checkpoint {
-                schema_version: "1.0.0".to_string(),
-                thread_id: thread.to_string(),
-                status: CheckpointStatus::Interrupted,
-                suspended_node: None,
-                next_node: None,
-                frozen_state: json!({ "n": n }),
-                metadata: None,
-                created_at: format!("2026-10-15T00:00:{n:02}Z"),
-                resumed_at: None,
-                nested: None,
-                decision: None,
-                wait: None,
-                graph: None,
-            },
+            checkpoint: Checkpoint::new(
+                thread.to_string(),
+                CheckpointStatus::Interrupted,
+                json!({ "n": n }),
+                format!("2026-10-15T00:00:{n:02}Z"),
+            ),
             expected: None,
             token: None,
         }

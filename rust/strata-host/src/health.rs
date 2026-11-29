@@ -12,12 +12,15 @@ pub const PROBE_THREAD_ID: &str = "strata.health";
 
 /// What [`check_store`] found.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum StoreHealth {
     /// The store answered, in this long.
+    #[non_exhaustive]
     Healthy { latency: Duration },
     /// The store failed, or didn't answer in time. `error` is the store's own
     /// message, which can hold a connection string: don't put it on a public
     /// endpoint.
+    #[non_exhaustive]
     Unhealthy { error: String },
 }
 

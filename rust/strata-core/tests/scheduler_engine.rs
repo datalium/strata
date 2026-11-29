@@ -84,9 +84,10 @@ async fn hold(scheduler: &RunScheduler, tenant: Option<&str>) -> RunSlot {
 
 fn refused(result: GraphExecutionResult<Work>) -> (NotAdmittedReason, Duration) {
     match result {
-        GraphExecutionResult::Failed(StrataError::NotAdmitted { reason, waited }) => {
-            (reason, waited)
-        }
+        GraphExecutionResult::Failed {
+            error: StrataError::NotAdmitted { reason, waited },
+            ..
+        } => (reason, waited),
         _ => panic!("expected NotAdmitted"),
     }
 }
@@ -226,7 +227,7 @@ async fn a_run_and_a_resume_wait_for_a_slot_before_they_touch_the_store() {
         .unwrap()
         .unwrap()
     {
-        GraphExecutionResult::Completed(done) => {
+        GraphExecutionResult::Completed { state: done, .. } => {
             assert_eq!(done.trail, ["prepare", "approve", "finish"]);
         }
         _ => panic!("expected Completed"),
@@ -332,7 +333,7 @@ async fn every_way_a_run_ends_gives_its_slot_back() {
     };
     assert!(matches!(
         run("a", &[], config.clone()).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     assert!(matches!(
         run("b", &["wait"], config.clone()).await,
@@ -340,7 +341,10 @@ async fn every_way_a_run_ends_gives_its_slot_back() {
     ));
     assert!(matches!(
         run("c", &["fail"], config.clone()).await,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
     // A handler's panic comes out of the run, and the slot is given back on the way.
     let panicked = tokio::spawn(run("d", &["panic"], config.clone())).await;
@@ -356,7 +360,7 @@ async fn every_way_a_run_ends_gives_its_slot_back() {
     assert_eq!(scheduler.snapshot().active, 0);
     assert!(matches!(
         run("f", &[], config.clone()).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 }
 
@@ -409,7 +413,7 @@ async fn a_subgraph_a_group_and_a_map_run_in_their_runs_one_slot() {
         .await;
 
     match result {
-        GraphExecutionResult::Completed(done) => {
+        GraphExecutionResult::Completed { state: done, .. } => {
             assert_eq!(done.trail, ["b1", "b2", "inner", "mapped 3"]);
         }
         _ => panic!("expected Completed"),
@@ -645,7 +649,7 @@ async fn the_wake_driver_skips_a_thread_not_admitted_and_wakes_it_next_round() {
     assert_eq!(report.woken.len(), 1);
     assert!(matches!(
         report.woken[0].result,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 }
 

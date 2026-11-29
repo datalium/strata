@@ -24,12 +24,12 @@ impl ScriptedModel {
     /// A turn that calls one tool, with its arguments as JSON text.
     pub fn call(id: &str, tool: &str, arguments: &str) -> Vec<ChatUpdate> {
         vec![
-            ChatUpdate::ToolCall {
-                index: 0,
-                id: Some(id.to_string()),
-                name: Some(tool.to_string()),
-                arguments: arguments.to_string(),
-            },
+            ChatUpdate::tool_call(
+                0,
+                Some(id.to_string()),
+                Some(tool.to_string()),
+                arguments.to_string(),
+            ),
             ChatUpdate::Finish("tool_calls".to_string()),
         ]
     }

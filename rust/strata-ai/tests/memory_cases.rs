@@ -333,7 +333,7 @@ async fn run_case(
         )
         .await;
     assert!(
-        matches!(result, GraphExecutionResult::Completed(_)),
+        matches!(result, GraphExecutionResult::Completed { .. }),
         "{}: the run didn't complete",
         case["name"]
     );

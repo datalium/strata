@@ -163,7 +163,7 @@ impl RunConfig {
     /// Waits for a slot of this scheduler before the run loads or writes
     /// anything, and holds it until the run returns
     /// (`design/40-Run-Scheduler.md`). A run it doesn't admit returns
-    /// `Failed(StrataError::NotAdmitted { .. })` with nothing loaded or
+    /// `Failed { error: StrataError::NotAdmitted { .. }, .. }` with nothing loaded or
     /// written. The run's tenant is its metadata's
     /// [`SchedulerOptions::with_tenant_key`](crate::scheduler::SchedulerOptions::with_tenant_key)
     /// value. Ending a thread takes no slot. Without one, the run starts at

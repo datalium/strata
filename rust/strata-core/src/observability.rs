@@ -44,6 +44,7 @@ use crate::wait::WakeReason;
 /// Whether a run started from the entry point, resumed a checkpoint, or ended
 /// a thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RunMode {
     Run,
     Resume,
@@ -59,6 +60,7 @@ pub enum RunMode {
 
 /// How a run ended: the kind of its [`GraphExecutionResult`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RunOutcome {
     Completed,
     Interrupted,
@@ -68,6 +70,7 @@ pub enum RunOutcome {
 
 /// How the engine finished with a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NodeResult {
     /// The node completed and its state was committed.
     Committed,
@@ -81,6 +84,7 @@ pub enum NodeResult {
 
 /// How a parallel group's branch ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BranchResult {
     Succeeded,
     Failed,
@@ -92,6 +96,7 @@ pub enum BranchResult {
 /// Why a branch ended as it did, when the result alone doesn't say
 /// (`design/26-Parallel-Group-Controls-And-Joins.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BranchEndReason {
     /// On a `Failed` branch: it ran over its group's branch timeout.
     TimedOut,
@@ -115,6 +120,7 @@ impl BranchEndReason {
 
 /// How a tool call a [`ToolRegistry`](crate::tools::ToolRegistry) dispatched ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToolCallResult {
     Succeeded,
     /// The tool returned an error, or its arguments didn't parse.
@@ -128,6 +134,7 @@ pub enum ToolCallResult {
 
 /// How a model call ([`ModelCallScope`]) ended (`design/44-LLM-Integration.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ModelCallResult {
     Succeeded,
     /// The provider refused the request or failed, or the call couldn't be made.
@@ -140,6 +147,7 @@ pub enum ModelCallResult {
 /// (`design/46-Model-Routes.md`), as [`RunEventKind::ModelRouted`] reports it.
 /// Mirrors the .NET engine's `ModelRouteOutcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ModelRouteOutcome {
     /// It answered, and the answer was accepted: the route's answer.
     Answered,
@@ -227,6 +235,7 @@ impl ModelRouteAttempt {
 /// (`design/44-LLM-Integration.md`); a count the provider didn't report is
 /// `None`, never estimated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct ModelUsage {
     pub input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
@@ -283,6 +292,7 @@ pub enum RunEventKind {
     /// identity of the graph running (`design/31-Graph-Identity.md`), `None`
     /// when it has none: for a resume, the graph resuming, which after a
     /// migration is not the version that wrote the thread.
+    #[non_exhaustive]
     RunStarted {
         mode: RunMode,
         node: String,
@@ -306,6 +316,7 @@ pub enum RunEventKind {
     /// [`WakeReason::Timeout`] for `wake_due` (with the timeout route taken,
     /// `timed_out_to`). For anything but a human, `is_approved` is `true` and
     /// `reviewer` is empty.
+    #[non_exhaustive]
     Resumed {
         from: CheckpointStatus,
         waiting_at: Vec<String>,
@@ -325,25 +336,30 @@ pub enum RunEventKind {
     /// died, which runs again. `recoveries` is how many times the thread has
     /// been recovered from this checkpoint, this one included: recoveries
     /// since a node last committed.
+    #[non_exhaustive]
     Recovered { at: Vec<String>, recoveries: u32 },
     /// A node is about to run its first attempt.
-    NodeStarted,
+    #[non_exhaustive]
+    NodeStarted {},
     /// An attempt failed transiently and the node will run again; `attempt`
     /// is the one that failed. `delay` is the wait before the next attempt:
     /// the policy's backoff delay, or the failure's capped retry hint; zero
     /// when the policy has no backoff (`design/25-Retry-Backoff.md`).
+    #[non_exhaustive]
     RetryScheduled {
         error: String,
         timed_out: bool,
         delay: Duration,
     },
     /// A parallel group launched a branch.
-    BranchStarted,
+    #[non_exhaustive]
+    BranchStarted {},
     /// A branch settled, or its group gave up on it. `reason` says why when
     /// the result alone doesn't (`design/26-Parallel-Group-Controls-And-Joins.md`):
     /// a branch timeout, a lost race, or a sibling's failure; `None` for a
     /// success, an ordinary failure, and a branch stopped by a cancelled run or
     /// its group's own timeout.
+    #[non_exhaustive]
     BranchCompleted {
         result: BranchResult,
         duration: Duration,
@@ -354,6 +370,7 @@ pub enum RunEventKind {
     /// keys were checked and before any item started
     /// (`design/27-Map-Fan-Out.md`). Each item then reports as a branch, at
     /// `"<map>/<key>"`, and its child's nodes at `"<map>/<key>/<node>"`.
+    #[non_exhaustive]
     MapExpanded {
         /// The items' keys, in list order; empty for an empty list.
         keys: Vec<String>,
@@ -362,6 +379,7 @@ pub enum RunEventKind {
     /// at the group's path (`design/26-Parallel-Group-Controls-And-Joins.md`).
     /// It comes after the deciding branch's `BranchCompleted` and before the
     /// losers'.
+    #[non_exhaustive]
     JoinDecided {
         /// The join: `first_success`, `first_matching` or `quorum`.
         policy: String,
@@ -373,6 +391,7 @@ pub enum RunEventKind {
     /// The engine is finished with a node, however it ended. Every
     /// `NodeStarted` gets exactly one. `attempt` is the last attempt made, and
     /// `duration` covers every attempt.
+    #[non_exhaustive]
     NodeCompleted {
         result: NodeResult,
         duration: Duration,
@@ -382,6 +401,7 @@ pub enum RunEventKind {
     },
     /// A checkpoint was written to the caller's store. `resume_stamp` is a
     /// resume stamping the old checkpoint `resumed_at`.
+    #[non_exhaustive]
     CheckpointSaved {
         status: CheckpointStatus,
         waiting_at: Vec<String>,
@@ -393,6 +413,7 @@ pub enum RunEventKind {
     /// subgraph node). `wait` is what the innermost level waits for, when it
     /// is more than a human with no timeout
     /// (`design/29-Event-Waits-And-Timers.md`).
+    #[non_exhaustive]
     Interrupted {
         waiting_at: Vec<String>,
         next_node: String,
@@ -402,6 +423,7 @@ pub enum RunEventKind {
     /// whose context came from a node (`ToolCallContext::from`), before
     /// resolving its name. `node_path` and `attempt` are the calling node's.
     /// The arguments are not included: they can hold secrets.
+    #[non_exhaustive]
     ToolCallStarted {
         tool: String,
         call_id: String,
@@ -409,6 +431,7 @@ pub enum RunEventKind {
     },
     /// That call ended, however it ended. Every `ToolCallStarted` gets exactly
     /// one. The result is not included.
+    #[non_exhaustive]
     ToolCallCompleted {
         tool: String,
         call_id: String,
@@ -425,6 +448,7 @@ pub enum RunEventKind {
     /// one. `operation` is the GenAI operation ([`ModelCallInfo::operation`]):
     /// `chat`, or `embeddings` for an embedding call
     /// (`design/45-Long-Term-Memory.md`). The prompt is not included.
+    #[non_exhaustive]
     ModelCallStarted {
         model: String,
         call_id: String,
@@ -437,6 +461,7 @@ pub enum RunEventKind {
     /// `length`, `tool_calls`, …) when it succeeded; `error` the message when
     /// it failed; `route` and `operation` as on `ModelCallStarted`. The answer
     /// is not included.
+    #[non_exhaustive]
     ModelCallCompleted {
         model: String,
         call_id: String,
@@ -457,6 +482,7 @@ pub enum RunEventKind {
     /// did. `attempts` lists every candidate of the route once, in
     /// declaration order; `hedges` counts the attempts hedging started beside
     /// one still running.
+    #[non_exhaustive]
     ModelRouted {
         route: String,
         call_id: String,
@@ -471,6 +497,7 @@ pub enum RunEventKind {
     /// would have been hop `hops + 1`, which never started, and there is no
     /// `attempt`. Recorded at whichever level tripped, so a subgraph's child's
     /// is visible too.
+    #[non_exhaustive]
     HopLimitExceeded {
         /// The hops the level had made.
         hops: u32,
@@ -481,6 +508,7 @@ pub enum RunEventKind {
     /// ([`RunConfig::with_lease`](crate::context::RunConfig::with_lease),
     /// `design/32-Thread-Leases.md`), before its first save. Not recorded
     /// when the thread is held: that run fails.
+    #[non_exhaustive]
     LeaseAcquired {
         owner: String,
         /// The lease's fencing token: the thread's count of acquisitions.
@@ -492,8 +520,10 @@ pub enum RunEventKind {
     /// a save was refused, or no renewal succeeded for a whole ttl. The run
     /// stops and writes nothing more; `RunCompleted` follows with
     /// [`CancelReason::LeaseLost`].
+    #[non_exhaustive]
     LeaseLost { owner: String, token: i64 },
     /// The last event of every run.
+    #[non_exhaustive]
     RunCompleted {
         outcome: RunOutcome,
         duration: Duration,
@@ -1296,7 +1326,7 @@ impl RunTelemetry {
     /// last event, the span, and the run metrics.
     pub(crate) fn completed_with<S>(&self, result: &GraphExecutionResult<S>) {
         match result {
-            GraphExecutionResult::Completed(_) => {
+            GraphExecutionResult::Completed { .. } => {
                 self.run_completed(RunOutcome::Completed, None, None);
             }
             GraphExecutionResult::Interrupted {
@@ -1316,7 +1346,7 @@ impl RunTelemetry {
                 );
                 self.run_completed(RunOutcome::Interrupted, None, None);
             }
-            GraphExecutionResult::Failed(error) => {
+            GraphExecutionResult::Failed { error, .. } => {
                 if matches!(error, StrataError::HopLimitExceeded { .. }) {
                     self.span.record("error.type", "hop_limit");
                 }
@@ -1507,7 +1537,7 @@ impl NodeScope {
             otel.status_code = Empty,
             otel.status_message = Empty,
         );
-        telemetry.record(|| RunEventKind::NodeStarted, Some(&path), Some(1));
+        telemetry.record(|| RunEventKind::NodeStarted {}, Some(&path), Some(1));
         Self {
             telemetry: telemetry.clone(),
             name,
@@ -1676,7 +1706,11 @@ impl BranchScope {
             otel.status_code = Empty,
             otel.status_message = Empty,
         );
-        telemetry.record(|| RunEventKind::BranchStarted, Some(&path), Some(attempt));
+        telemetry.record(
+            || RunEventKind::BranchStarted {},
+            Some(&path),
+            Some(attempt),
+        );
         Self {
             telemetry: telemetry.clone(),
             path,

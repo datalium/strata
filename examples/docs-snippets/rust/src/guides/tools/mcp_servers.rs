@@ -309,11 +309,8 @@ fn the_fault_classifier_makes_a_link_failure_transient() {
     ));
     let refused = StrataError::ToolCallFailed {
         tool: "inventory.lookup_stock".into(),
-        message: McpError::Protocol {
-            code: -32602,
-            message: "Invalid params: sku is required".into(),
-        }
-        .to_string(),
+        // What an McpError::Protocol says.
+        message: "mcp error -32602: Invalid params: sku is required".into(),
     };
     assert!(mcp_fault_classifier(&refused).is_none());
 }

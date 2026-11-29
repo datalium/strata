@@ -121,7 +121,7 @@ async fn wire_transfer() {
         _ => panic!("expected the run to pause at the boundary"),
     }
     match resumed {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             assert_eq!(state.amount, 4150.25);
             assert_eq!(state.approved_by.as_deref(), Some("jdoe@acme.io"));
             assert_eq!(state.status, "sent (ref 0001)");
@@ -143,7 +143,7 @@ async fn wire_transfer() {
         .resume("wire-globex", HumanSignal::reject("mlee@acme.io"), store)
         .await;
     match rejected {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             assert_eq!(state.status, "cancelled by mlee@acme.io")
         }
         _ => panic!("expected the rejection to complete the run"),

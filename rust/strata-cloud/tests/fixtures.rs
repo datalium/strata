@@ -461,12 +461,12 @@ async fn run_port(
 }
 
 fn lease(value: &Value) -> ThreadLease {
-    ThreadLease {
-        thread_id: value["thread_id"].as_str().unwrap().to_string(),
-        owner: value["owner"].as_str().unwrap().to_string(),
-        token: value["token"].as_i64().unwrap(),
-        expires_at: time(&value["expires_at"]),
-    }
+    ThreadLease::new(
+        value["thread_id"].as_str().unwrap().to_string(),
+        value["owner"].as_str().unwrap().to_string(),
+        value["token"].as_i64().unwrap(),
+        time(&value["expires_at"]),
+    )
 }
 
 fn optional_lease(value: &Value) -> Option<ThreadLease> {

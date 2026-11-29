@@ -26,11 +26,8 @@ fn frozen() -> Checkpoint {
 }
 
 fn message(content: String) -> ChatMessage {
-    ChatMessage {
-        role: MessageRole::Assistant,
-        content: Arc::from(content.as_str()),
-        timestamp: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
-    }
+    ChatMessage::new(MessageRole::Assistant, content.as_str())
+        .with_timestamp(Utc.timestamp_opt(1_700_000_000, 0).unwrap())
 }
 
 async fn store(sandbox: &RedisSandbox) -> RedisCheckpointStore {

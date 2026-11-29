@@ -72,6 +72,7 @@ impl std::error::Error for HostError {}
 /// often it looks for due timers and timeouts, and how it runs them.
 #[derive(Clone, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct WakeDriver {
     /// The wait between two rounds. A timer or a timeout fires at most this
     /// long after it is due. 5 seconds by default.
@@ -175,6 +176,7 @@ impl fmt::Debug for WakeDriver {
 /// them.
 #[derive(Clone, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct RecoveryDriver {
     /// The wait between two rounds. 30 seconds by default.
     #[serde(deserialize_with = "duration::required")]
@@ -317,6 +319,7 @@ impl fmt::Debug for RecoveryDriver {
 /// "Retention"): how often it purges, and what.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct RetentionDriver {
     /// The wait between two rounds. An hour by default.
     #[serde(deserialize_with = "duration::required")]
@@ -395,6 +398,7 @@ impl RetentionDriver {
 /// .NET `MemoryRetentionOptions`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct MemoryRetentionDriver {
     /// The wait between two rounds. An hour by default.
     #[serde(deserialize_with = "duration::required")]
@@ -472,6 +476,7 @@ impl MemoryRetentionDriver {
 /// How a driver stands: its rounds so far, and its last failure while it
 /// keeps failing. Mirrors the .NET `DriverState`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DriverState {
     /// The driver: `wake:<state type>`, `recovery:<state type>`, `retention`,
     /// `memory-retention`, or a task's name.

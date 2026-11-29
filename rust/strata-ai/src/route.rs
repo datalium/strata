@@ -68,9 +68,18 @@ pub type OnRouted = Arc<dyn Fn(&ModelRouteResult) + Send + Sync>;
 /// A breaker: after `failures` transient failures in a row, a key is skipped
 /// for `open_for`, after which one call is let through to test it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BreakerOptions {
     pub failures: u32,
     pub open_for: Duration,
+}
+
+impl BreakerOptions {
+    /// A breaker that opens after `failures` transient failures in a row, for
+    /// `open_for`.
+    pub fn new(failures: u32, open_for: Duration) -> Self {
+        Self { failures, open_for }
+    }
 }
 
 /// What a [`ModelHealth`] keeps besides cooldowns. Mirrors .NET's
@@ -104,6 +113,7 @@ impl ModelHealthOptions {
 /// A health key's state, as [`ModelHealth::snapshot`] reports it. The
 /// instants are tokio's ([`tokio::time::Instant`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ModelHealthState {
     /// Its candidates are asked.
     Available,

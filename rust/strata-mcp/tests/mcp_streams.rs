@@ -485,12 +485,9 @@ async fn a_json_rpc_error_keeps_its_code() {
     let script = Script::new(Era::Modern);
     let client = connect(&script).await;
     let error = client.call_tool("nope", json!({})).await.err().unwrap();
-    assert_eq!(
-        error,
-        McpError::Protocol {
-            code: -32602,
-            message: "Unknown tool: nope".into()
-        }
+    assert!(
+        matches!(&error, McpError::Protocol { code: -32602, message, .. } if message == "Unknown tool: nope"),
+        "{error:?}"
     );
 }
 
@@ -721,10 +718,10 @@ async fn the_trace_context_hook_fills_meta() {
     let client = connect_with(
         &script,
         McpClientOptions::new().with_trace_context(|| {
-            Some(TraceContext {
-                traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01".into(),
-                tracestate: Some("vendor=1".into()),
-            })
+            Some(
+                TraceContext::new("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+                    .with_tracestate("vendor=1"),
+            )
         }),
     )
     .await

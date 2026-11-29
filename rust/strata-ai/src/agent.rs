@@ -25,6 +25,7 @@ use crate::types::{ChatRequest, Message, ResponseFormat};
 /// What a tool failure that isn't a refusal does (`design/44`, "A refused or
 /// failed tool call").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ToolFailures {
     /// The node fails: transient or fatal as the agent's fault classifier
     /// says ([`AgentOptions::with_fault_classifier`]), fatal when it says
@@ -222,6 +223,7 @@ impl<O> fmt::Debug for AgentOptions<O> {
 
 /// One tool call the agent made, as the model saw it answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AgentToolCall {
     /// The Strata name (the model's name when no declaration had it).
     pub name: String,
@@ -235,6 +237,7 @@ pub struct AgentToolCall {
 
 /// What an agent's run produced. Mirrors .NET's `AgentResult<TOutput>`.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct AgentResult<O> {
     /// The parsed, validated answer (a text agent's: the answer's text).
     pub output: O,

@@ -44,6 +44,7 @@ pub const MAX_LIMIT: usize = 1000;
 
 /// What made a vector, and the vector.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Embedding {
     /// Free text compared exactly (the helper writes `<provider>/<model>`).
     /// A search reads only records of its own model.
@@ -284,10 +285,18 @@ impl MemorySearch {
 
 /// A search's result.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MemoryMatch {
     pub record: MemoryRecord,
     /// 1 − cosine distance, from −1 to 1.
     pub similarity: f64,
+}
+
+impl MemoryMatch {
+    /// `record`, found with `similarity` (1 − cosine distance).
+    pub fn new(record: MemoryRecord, similarity: f64) -> Self {
+        Self { record, similarity }
+    }
 }
 
 /// A listing of one namespace and tenant by id, in pages: for an application
@@ -350,6 +359,7 @@ impl MemoryQuery {
 
 /// One page of [`MemoryStore::list`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MemoryPage {
     pub records: Vec<MemoryRecord>,
     /// Pass this as [`MemoryQuery::cursor`] for the next page; `None` at the

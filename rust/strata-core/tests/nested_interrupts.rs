@@ -140,12 +140,15 @@ fn parent_around(child: impl Into<Arc<CompiledGraph<Job>>>) -> StateGraph<Order>
 
 fn completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -158,21 +161,19 @@ fn interrupted<S>(result: GraphExecutionResult<S>) -> (String, String, S) {
             frozen_state,
             ..
         } => (suspended_node, next_node, frozen_state),
-        GraphExecutionResult::Completed(_) => panic!("expected Interrupted, got Completed"),
-        GraphExecutionResult::Failed(err) => panic!("expected Interrupted, got Failed({err:?})"),
+        GraphExecutionResult::Completed { .. } => panic!("expected Interrupted, got Completed"),
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Interrupted, got Failed({err:?})")
+        }
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Interrupted, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
 fn approve_as(who: &str) -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "token".to_string(),
-        field_overrides: HashMap::from([("approved_by".to_string(), who.to_string())]),
-        ..Default::default()
-    }
+    HumanSignal::approve("token").with_field_override("approved_by", who)
 }
 
 #[tokio::test]
@@ -311,16 +312,10 @@ async fn field_overrides_reach_the_childs_state_and_not_the_parents() {
     let graph = parent_around(review_child()).compile().unwrap();
     let store = Arc::new(TestStore::default());
     interrupted(graph.run("t", order(5), store.clone()).await);
-    let signal = HumanSignal {
-        is_approved: true,
-        reviewer_token: "token".to_string(),
-        field_overrides: HashMap::from([
-            ("approved_by".to_string(), "admin_01".to_string()),
-            // Only the parent has a `log`, and it is not what was reviewed.
-            ("log".to_string(), "tampered".to_string()),
-        ]),
-        ..Default::default()
-    };
+    let signal = HumanSignal::approve("token")
+        .with_field_override("approved_by", "admin_01")
+        // Only the parent has a `log`, and it is not what was reviewed.
+        .with_field_override("log", "tampered");
 
     let state = completed(graph.resume("t", signal, store.clone()).await);
 
@@ -365,7 +360,10 @@ async fn a_second_resume_of_the_same_nested_checkpoint_is_refused() {
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("already resumed"), "{message}")
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -604,7 +602,10 @@ async fn a_child_that_fails_after_resume_persists_a_failed_checkpoint_at_the_sub
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::NodeFailed { node, message, .. }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { node, message, .. },
+            ..
+        } => {
             assert_eq!(node, "Work");
             assert!(message.contains("mailbox closed"), "{message}");
         }
@@ -637,7 +638,10 @@ async fn a_checkpoint_with_an_unsupported_schema_version_is_refused_on_resume() 
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(
                 message.contains("unsupported schema_version '2.0.0'"),
                 "{message}"
@@ -660,7 +664,10 @@ async fn a_checkpoint_nesting_a_child_under_a_node_that_is_not_a_subgraph_is_ref
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("'Prepare'"), "{message}");
             assert!(message.contains("not a subgraph node"), "{message}");
         }
@@ -913,12 +920,7 @@ fn a_desk() -> Desk {
 }
 
 fn escalate_as(who: &str) -> HumanSignal {
-    HumanSignal {
-        is_approved: true,
-        reviewer_token: "token".to_string(),
-        field_overrides: HashMap::from([("escalated_by".to_string(), who.to_string())]),
-        ..Default::default()
-    }
+    HumanSignal::approve("token").with_field_override("escalated_by", who)
 }
 
 #[tokio::test]
@@ -982,7 +984,10 @@ async fn a_signal_for_a_level_the_checkpoint_does_not_have_is_refused_and_consum
 
     let signals = LevelSignals::new(approve_as("admin_01")).at(&["Nope"], approve_as("x"));
     match graph.resume("t", signals, store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("[Nope]"), "{message}");
             assert!(
                 message.contains("[], [Work]"),
@@ -1010,7 +1015,10 @@ async fn addressing_the_innermost_level_twice_is_refused() {
     // `["Work"]` is the child, which is the innermost level here.
     let signals = LevelSignals::new(approve_as("a")).at(&["Work"], approve_as("b"));
     match graph.resume("t", signals, store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("innermost"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -1026,7 +1034,10 @@ async fn on_a_flat_thread_the_only_level_is_the_innermost_one() {
 
     let signals = LevelSignals::new(approve_as("a")).at(&[], approve_as("b"));
     match child.resume("t", signals, store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("innermost"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -1081,7 +1092,10 @@ async fn a_failed_child_leaves_the_childs_failed_checkpoint_nested_in_the_parent
         graph
             .resume("t", approve_as("admin_01"), store.clone())
             .await,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
 
     let failed = store.load("t").unwrap().unwrap();
@@ -1124,7 +1138,7 @@ async fn resuming_a_failed_nested_thread_re_enters_the_child_without_asking_agai
         graph
             .resume("t", approve_as("admin_01"), store.clone())
             .await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
 
     // No signal this time: the human's earlier answer is in the checkpoint.
@@ -1145,7 +1159,10 @@ async fn resuming_a_failed_nested_thread_re_enters_the_child_without_asking_agai
         .resume("t", HumanSignal::default(), store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("already resumed"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
@@ -1189,7 +1206,10 @@ async fn a_child_that_fails_again_on_resume_leaves_a_fresh_failed_checkpoint() {
         graph
             .resume("t", HumanSignal::default(), store.clone())
             .await,
-        GraphExecutionResult::Failed(StrataError::NodeFailed { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
 
     // Still resumable, and still remembering the answer.
@@ -1225,7 +1245,7 @@ async fn a_failure_three_levels_down_nests_a_failed_checkpoint_at_every_level_an
         graph
             .resume("t", approve_as("admin_01"), store.clone())
             .await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
 
     let failed = store.load("t").unwrap().unwrap();
@@ -1272,7 +1292,7 @@ async fn a_child_failure_with_no_checkpoint_of_its_own_nests_nothing() {
 
     assert!(matches!(
         graph.run("t", order(5), store.clone()).await,
-        GraphExecutionResult::Failed(_)
+        GraphExecutionResult::Failed { .. }
     ));
 
     // The subgraph node fails as a whole and the parent records that, but

@@ -73,12 +73,15 @@ impl CheckpointStore for TestStore {
 
 fn completed(result: GraphExecutionResult<Doc>) -> Doc {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(err) => panic!("expected Completed, got Failed({err:?})"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error: err, .. } => {
+            panic!("expected Completed, got Failed({err:?})")
+        }
         GraphExecutionResult::Interrupted { .. } => panic!("expected Completed, got Interrupted"),
         GraphExecutionResult::Cancelled { node, .. } => {
             panic!("expected Completed, got Cancelled at {node}")
         }
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -137,11 +140,15 @@ async fn an_async_fallible_node_that_gives_up_persists_a_failed_checkpoint() {
     let store = Arc::new(TestStore::default());
 
     match graph.run("t", doc(), store.clone()).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => assert_eq!(
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => assert_eq!(
             (node.as_str(), attempts, message.as_str()),
             ("Charge", 1, "card declined")
         ),
@@ -203,7 +210,10 @@ async fn a_plain_run_refuses_an_async_streaming_node_before_running_it() {
         .unwrap();
 
     match graph.run("t", doc(), Arc::new(TestStore::default())).await {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(message.contains("is a streaming node"), "{message}");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),

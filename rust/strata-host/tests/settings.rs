@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use datalium_strata::checkpoint::{CheckpointQuery, CheckpointStore, ThreadQuery};
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
-use datalium_strata::schema::{Checkpoint, CheckpointStatus, SCHEMA_VERSION};
+use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata_host::{
     DeltaSettings, GroupCommitSettings, LeaseSettings, OffloadSettings, PostgresSettings,
     RedisSettings, RetrySettings, SqliteSettings, StrataSettings,
@@ -60,29 +60,17 @@ async fn redis_connection(url: &str) -> redis::aio::MultiplexedConnection {
 }
 
 fn finished(thread_id: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
-        status: CheckpointStatus::Completed,
-        suspended_node: Some("Send".to_string()),
-        next_node: None,
-        frozen_state: json!({ "done": true }),
-        metadata: None,
-        created_at: "2026-09-16T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    Checkpoint::new(
+        thread_id.to_string(),
+        CheckpointStatus::Completed,
+        json!({ "done": true }),
+        "2026-09-16T00:00:00Z",
+    )
+    .with_suspended_node("Send")
 }
 
 fn hello() -> ChatMessage {
-    ChatMessage {
-        role: MessageRole::User,
-        content: "hello".into(),
-        timestamp: chrono::Utc::now(),
-    }
+    ChatMessage::new(MessageRole::User, "hello")
 }
 
 #[test]
@@ -107,48 +95,48 @@ fn settings_come_from_any_serde_source() {
     }))
     .unwrap();
 
-    assert_eq!(
-        settings.postgres,
-        PostgresSettings {
-            url: Some("postgres://db/strata".to_string()),
-            auto_migrate: false,
-            retry: RetrySettings {
-                max_attempts: 6,
-                initial_delay: Duration::from_millis(50),
-                max_delay: Duration::from_secs(5),
-            },
-            ..PostgresSettings::default()
-        }
-    );
+    assert_eq!(settings.postgres, {
+        let mut postgres_settings = PostgresSettings::default();
+        postgres_settings.url = Some("postgres://db/strata".to_string());
+        postgres_settings.auto_migrate = false;
+        postgres_settings.retry = {
+            let mut retry_settings = RetrySettings::default();
+            retry_settings.max_attempts = 6;
+            retry_settings.initial_delay = Duration::from_millis(50);
+            retry_settings.max_delay = Duration::from_secs(5);
+            retry_settings
+        };
+        postgres_settings
+    });
     assert_eq!(
         settings.postgres.retry.policy(),
         StoreRetry::new()
             .with_max_attempts(6)
             .with_max_delay(Duration::from_secs(5))
     );
-    assert_eq!(
-        settings.redis,
-        RedisSettings {
-            url: Some("redis://cache".to_string()),
-            prefix: "ops".to_string(),
-            finished_thread_ttl: Some(Duration::from_secs(30 * 86_400)),
-            retry: RetrySettings {
-                max_attempts: 4,
-                initial_delay: Duration::from_millis(100),
-                max_delay: Duration::from_secs(2),
-            },
-            deltas: DeltaSettings::default(),
-            offload: OffloadSettings::default(),
-        }
-    );
+    assert_eq!(settings.redis, {
+        let mut redis_settings = RedisSettings::default();
+        redis_settings.url = Some("redis://cache".to_string());
+        redis_settings.prefix = "ops".to_string();
+        redis_settings.finished_thread_ttl = Some(Duration::from_secs(30 * 86_400));
+        redis_settings.retry = {
+            let mut retry_settings = RetrySettings::default();
+            retry_settings.max_attempts = 4;
+            retry_settings.initial_delay = Duration::from_millis(100);
+            retry_settings.max_delay = Duration::from_secs(2);
+            retry_settings
+        };
+        redis_settings.deltas = DeltaSettings::default();
+        redis_settings.offload = OffloadSettings::default();
+        redis_settings
+    });
     assert_eq!(settings.sqlite.path.as_deref(), Some("strata.sqlite"));
-    assert_eq!(
-        settings.runs.lease,
-        LeaseSettings {
-            owner: "worker-7".to_string(),
-            ttl: Some(Duration::from_secs(30)),
-        }
-    );
+    assert_eq!(settings.runs.lease, {
+        let mut lease_settings = LeaseSettings::default();
+        lease_settings.owner = "worker-7".to_string();
+        lease_settings.ttl = Some(Duration::from_secs(30));
+        lease_settings
+    });
     assert!(settings.runs.config().has_lease());
 
     assert_eq!(settings.wake.interval, Duration::from_secs(2));
@@ -298,21 +286,20 @@ async fn group_commit_is_off_unless_enabled_and_its_settings_reach_the_stores() 
                 .with_max_concurrent_flushes(2)
         )
     );
-    assert_eq!(
-        settings.sqlite.group_commit,
-        GroupCommitSettings {
-            enabled: true,
-            ..GroupCommitSettings::default()
-        }
-    );
+    assert_eq!(settings.sqlite.group_commit, {
+        let mut group_commit_settings = GroupCommitSettings::default();
+        group_commit_settings.enabled = true;
+        group_commit_settings
+    });
     let defaults = StrataSettings::default();
     assert_eq!(defaults.postgres.options().group_commit(), None);
     assert_eq!(defaults.postgres.options().pool_size(), 16);
 
     let path = std::env::temp_dir().join(format!("{}.sqlite", unique_name("batched")));
-    let sqlite = SqliteSettings {
-        path: Some(path.to_string_lossy().into_owned()),
-        ..settings.sqlite.clone()
+    let sqlite = {
+        let mut sqlite_settings = settings.sqlite.clone();
+        sqlite_settings.path = Some(path.to_string_lossy().into_owned());
+        sqlite_settings
     };
     {
         let store = sqlite.open().unwrap();
@@ -346,9 +333,10 @@ async fn deltas_are_off_unless_enabled_and_their_settings_reach_the_stores() {
     assert_eq!(defaults.sqlite.deltas, DeltaSettings::default());
 
     let path = std::env::temp_dir().join(format!("{}.sqlite", unique_name("deltas")));
-    let sqlite = SqliteSettings {
-        path: Some(path.to_string_lossy().into_owned()),
-        ..settings.sqlite.clone()
+    let sqlite = {
+        let mut sqlite_settings = settings.sqlite.clone();
+        sqlite_settings.path = Some(path.to_string_lossy().into_owned());
+        sqlite_settings
     };
     {
         let store = sqlite.open().unwrap();
@@ -387,9 +375,10 @@ async fn offload_is_off_unless_enabled_and_its_settings_reach_the_stores() {
     assert_eq!(defaults.sqlite.offload, OffloadSettings::default());
 
     let path = std::env::temp_dir().join(format!("{}.sqlite", unique_name("offload")));
-    let sqlite = SqliteSettings {
-        path: Some(path.to_string_lossy().into_owned()),
-        ..settings.sqlite.clone()
+    let sqlite = {
+        let mut sqlite_settings = settings.sqlite.clone();
+        sqlite_settings.path = Some(path.to_string_lossy().into_owned());
+        sqlite_settings
     };
     {
         let store = sqlite.open().unwrap();
@@ -405,9 +394,10 @@ async fn offload_is_off_unless_enabled_and_its_settings_reach_the_stores() {
 #[tokio::test]
 async fn the_sqlite_stores_share_one_file() {
     let path = std::env::temp_dir().join(format!("{}.sqlite", unique_name("sqlite")));
-    let settings = SqliteSettings {
-        path: Some(path.to_string_lossy().into_owned()),
-        ..SqliteSettings::default()
+    let settings = {
+        let mut sqlite_settings = SqliteSettings::default();
+        sqlite_settings.path = Some(path.to_string_lossy().into_owned());
+        sqlite_settings
     };
     {
         let store = settings.open().unwrap();
@@ -439,12 +429,13 @@ async fn postgres_settings_open_stores_that_are_migrated_or_only_checked() {
         .await
         .unwrap();
     let separator = if url.contains('?') { '&' } else { '?' };
-    let settings = |auto_migrate: bool| PostgresSettings {
-        url: Some(format!(
+    let settings = |auto_migrate: bool| {
+        let mut postgres_settings = PostgresSettings::default();
+        postgres_settings.url = Some(format!(
             "{url}{separator}options=-c%20search_path%3D{schema}"
-        )),
-        auto_migrate,
-        ..PostgresSettings::default()
+        ));
+        postgres_settings.auto_migrate = auto_migrate;
+        postgres_settings
     };
 
     // A store that doesn't migrate refuses a database that is behind.
@@ -485,11 +476,12 @@ async fn redis_settings_open_stores_with_the_prefix_and_the_ttl() {
         return;
     };
     let prefix = unique_name("redis");
-    let settings = RedisSettings {
-        url: Some(url.clone()),
-        prefix: prefix.clone(),
-        finished_thread_ttl: Some(Duration::from_secs(3600)),
-        ..RedisSettings::default()
+    let settings = {
+        let mut redis_settings = RedisSettings::default();
+        redis_settings.url = Some(url.clone());
+        redis_settings.prefix = prefix.clone();
+        redis_settings.finished_thread_ttl = Some(Duration::from_secs(3600));
+        redis_settings
     };
     let mut conn = redis_connection(&url).await;
 
@@ -547,9 +539,11 @@ fn the_scheduler_section_opens_a_scheduler() {
     assert_eq!(scheduler.max_queue_time, Some(Duration::from_secs(120)));
     assert_eq!(
         scheduler.reservations,
-        [ReservationSettings {
-            min_priority: 3,
-            slots: 4
+        [{
+            let mut reservation_settings = ReservationSettings::default();
+            reservation_settings.min_priority = 3;
+            reservation_settings.slots = 4;
+            reservation_settings
         }]
     );
     let opened = scheduler.open().unwrap();

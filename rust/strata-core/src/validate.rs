@@ -59,6 +59,7 @@ pub enum ValidationErrorKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ValidationError {
     pub kind: ValidationErrorKind,
     pub code: &'static str,
@@ -68,6 +69,7 @@ pub struct ValidationError {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ValidationResult {
     pub errors: Vec<ValidationError>,
 }

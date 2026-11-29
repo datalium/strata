@@ -75,11 +75,12 @@ fn show(result: &GraphExecutionResult<Transfer>) -> String {
             "Cancelled at {node}, reason {reason:?}, stopped at [{}]",
             stopped_at.join(", ")
         ),
-        GraphExecutionResult::Failed(error) => format!("Failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => format!("Failed: {error:?}"),
         GraphExecutionResult::Interrupted { suspended_node, .. } => {
             format!("Interrupted at {suspended_node}")
         }
-        GraphExecutionResult::Completed(_) => "Completed".to_string(),
+        GraphExecutionResult::Completed { .. } => "Completed".to_string(),
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -117,7 +118,7 @@ mod end {
             } => {
                 println!("Ended at {node} ({stopped_at:?})");
             }
-            GraphExecutionResult::Failed(refused) => println!("Refused: {refused:?}"),
+            GraphExecutionResult::Failed { error, .. } => println!("Refused: {error:?}"),
             _ => unreachable!("ending returns Cancelled or Failed"),
         }
 
@@ -157,7 +158,7 @@ mod end {
             .await;
         assert!(matches!(
             late,
-            GraphExecutionResult::Failed(StrataError::ExecutionAborted(message))
+            GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
                 if message == "thread 'transfer-acme' was ended: an ended thread can't be resumed"
         ));
 

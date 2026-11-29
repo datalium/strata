@@ -60,34 +60,29 @@ const THRESHOLD: usize = 1024;
 /// A running checkpoint at `step`, whose `evidence` (2 KiB) is offloaded and
 /// never changes unless `evidence` says.
 fn running(thread_id: &str, step: u32, evidence: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: WHOLE.to_string(),
-        thread_id: thread_id.to_string(),
-        status: CheckpointStatus::Running,
-        suspended_node: Some("A".to_string()),
-        next_node: Some("B".to_string()),
-        frozen_state: json!({ "step": step, "evidence": { "log": evidence.repeat(2048 / evidence.len().max(1)) } }),
-        metadata: Some(HashMap::from([(
-            "strata.hops".to_string(),
-            step.to_string(),
-        )])),
-        created_at: format!("2026-10-15T00:{:02}:{:02}Z", step / 60, step % 60),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    let evidence = evidence.repeat(2048 / evidence.len().max(1));
+    Checkpoint::new(
+        thread_id,
+        CheckpointStatus::Running,
+        json!({ "step": step, "evidence": { "log": evidence } }),
+        format!("2026-10-15T00:{:02}:{:02}Z", step / 60, step % 60),
+    )
+    .with_suspended_node("A")
+    .with_next_node("B")
+    .with_metadata(HashMap::from([(
+        "strata.hops".to_string(),
+        step.to_string(),
+    )]))
+    .with_schema_version(WHOLE)
 }
 
 fn finished(thread_id: &str, status: CheckpointStatus, created_at: &str) -> Checkpoint {
-    Checkpoint {
-        status,
-        schema_version: "1.4.0".to_string(),
-        created_at: created_at.to_string(),
-        next_node: None,
-        ..running(thread_id, 99, "e")
-    }
+    let mut finished = running(thread_id, 99, "e");
+    finished.status = status;
+    finished.schema_version = "1.4.0".to_string();
+    finished.created_at = created_at.to_string();
+    finished.next_node = None;
+    finished
 }
 
 fn offload() -> Offload {
@@ -867,9 +862,10 @@ async fn purged(backend: Backend, blobs: Blobs) {
         .await;
     store.save(running("done", 0, "e")).await.unwrap();
     store
-        .save(Checkpoint {
-            frozen_state: json!({ "evidence": { "log": "e".repeat(2048) } }),
-            ..finished("done", CheckpointStatus::Completed, "2026-09-01T00:00:00Z")
+        .save({
+            let mut done = finished("done", CheckpointStatus::Completed, "2026-09-01T00:00:00Z");
+            done.frozen_state = json!({ "evidence": { "log": "e".repeat(2048) } });
+            done
         })
         .await
         .unwrap();
@@ -1251,12 +1247,12 @@ async fn durable_run(backend: Backend) {
     let as_store: Arc<dyn CheckpointStore> = store.clone();
     assert!(matches!(
         graph.run("run", initial.clone(), as_store).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     let memory = Arc::new(InMemoryCheckpointStore::new());
     assert!(matches!(
         graph.run("run", initial, memory.clone()).await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
 
     assert_eq!(backend.own_blobs("run").len(), 1);

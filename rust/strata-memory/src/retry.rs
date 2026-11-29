@@ -316,21 +316,14 @@ mod tests {
     }
 
     fn checkpoint(thread_id: &str, state: serde_json::Value) -> Checkpoint {
-        Checkpoint {
-            schema_version: "1.0.0".to_string(),
-            thread_id: thread_id.to_string(),
-            status: CheckpointStatus::Interrupted,
-            suspended_node: Some("Review".to_string()),
-            next_node: Some("Send".to_string()),
-            frozen_state: state,
-            metadata: None,
-            created_at: "2026-01-01T00:00:00Z".to_string(),
-            resumed_at: None,
-            nested: None,
-            decision: None,
-            wait: None,
-            graph: None,
-        }
+        Checkpoint::new(
+            thread_id.to_string(),
+            CheckpointStatus::Interrupted,
+            state,
+            "2026-01-01T00:00:00Z",
+        )
+        .with_suspended_node("Review")
+        .with_next_node("Send")
     }
 
     #[test]

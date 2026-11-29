@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use common::{PgSandbox, backend_url, unique_name};
 use datalium_strata::checkpoint::{CheckpointQuery, CheckpointStore, LeaseAttempt, ThreadLease};
-use datalium_strata::schema::{Checkpoint, CheckpointStatus, SCHEMA_VERSION};
+use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::store::LeasedSave;
 use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
 use datalium_strata_memory::group_commit::FLUSH_SIZE_METRIC;
@@ -26,21 +26,14 @@ use serde_json::json;
 const PATIENCE: Duration = Duration::from_secs(30);
 
 fn saved(thread_id: &str, n: u32) -> Checkpoint {
-    Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
-        status: CheckpointStatus::Interrupted,
-        suspended_node: Some("Approve".to_string()),
-        next_node: Some("Send".to_string()),
-        frozen_state: json!({ "n": n, "note": "say \"hi\" 日本語" }),
-        metadata: None,
-        created_at: format!("2026-10-15T00:{:02}:{:02}Z", n / 60, n % 60),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    Checkpoint::new(
+        thread_id.to_string(),
+        CheckpointStatus::Interrupted,
+        json!({ "n": n, "note": "say \"hi\" 日本語" }),
+        format!("2026-10-15T00:{:02}:{:02}Z", n / 60, n % 60),
+    )
+    .with_suspended_node("Approve")
+    .with_next_node("Send")
 }
 
 /// The seconds of each checkpoint in `thread_id`'s log, in order.

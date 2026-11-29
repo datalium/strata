@@ -27,6 +27,7 @@ const LONG_POLL_MARGIN: Duration = Duration::from_secs(10);
 /// `decided_by_email`, which the console verified (contract §5,
 /// `design/30-Strata-Cloud-Store.md`).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct CloudDecision {
     pub approval_id: String,
     pub thread_id: String,
@@ -48,6 +49,7 @@ pub struct CloudDecision {
 
 /// A page of the decision feed. `next_cursor` is `None` on the last page.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct DecisionPage {
     pub items: Vec<CloudDecision>,
     pub next_cursor: Option<String>,
@@ -55,6 +57,7 @@ pub struct DecisionPage {
 
 /// What [`Decisions::get`] asks for.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct DecisionQuery {
     /// Only this thread (prefer it when you know the thread).
     pub thread_id: Option<String>,
@@ -258,11 +261,14 @@ fn parse(body: &[u8]) -> Result<DecisionPage, String> {
                 thread_id: item.thread_id,
                 sequence: item.sequence,
                 decided_at,
-                signal: HumanSignal {
-                    is_approved: item.signal.is_approved,
-                    reviewer_token: item.signal.reviewer_token.unwrap_or_default(),
-                    field_overrides: item.signal.field_overrides.unwrap_or_default(),
-                    overrides: item.signal.overrides.unwrap_or_default(),
+                signal: {
+                    let mut signal = HumanSignal::new(
+                        item.signal.is_approved,
+                        item.signal.reviewer_token.unwrap_or_default(),
+                    );
+                    signal.field_overrides = item.signal.field_overrides.unwrap_or_default();
+                    signal.overrides = item.signal.overrides.unwrap_or_default();
+                    signal
                 },
                 decided_by: item.decided_by,
                 decided_by_email: item.decided_by_email,

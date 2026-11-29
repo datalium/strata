@@ -16,7 +16,7 @@ use datalium_strata::checkpoint::{
 };
 use datalium_strata::context::RunConfig;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
-use datalium_strata::schema::{Checkpoint, CheckpointStatus, SCHEMA_VERSION};
+use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::{BoxFuture, CancellationToken};
 use datalium_strata_host::{
     Host, HostError, MAX_BACKOFF, PROBE_THREAD_ID, ROUNDS_METRIC, RecoveryDriver, RetentionDriver,
@@ -136,28 +136,20 @@ async fn log(store: &impl CheckpointQuery, thread_id: &str) -> Vec<Checkpoint> {
 }
 
 fn finished(thread_id: &str, created_at: &str) -> Checkpoint {
-    Checkpoint {
-        status: CheckpointStatus::Completed,
-        ..waiting(thread_id, created_at)
-    }
+    let mut finished = waiting(thread_id, created_at);
+    finished.status = CheckpointStatus::Completed;
+    finished
 }
 
 fn waiting(thread_id: &str, created_at: &str) -> Checkpoint {
-    Checkpoint {
-        schema_version: SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
-        status: CheckpointStatus::Interrupted,
-        suspended_node: Some("Review".to_string()),
-        next_node: Some("Send".to_string()),
-        frozen_state: json!({ "ticks": 0, "done": false }),
-        metadata: None,
-        created_at: created_at.to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    Checkpoint::new(
+        thread_id.to_string(),
+        CheckpointStatus::Interrupted,
+        json!({ "ticks": 0, "done": false }),
+        created_at.to_string(),
+    )
+    .with_suspended_node("Review")
+    .with_next_node("Send")
 }
 
 /// A counter's name, its labels and a count it reported.
@@ -355,7 +347,7 @@ async fn the_recovery_driver_recovers_a_run_that_died() {
         graph
             .run_with("seed", tick(), store.clone(), leased())
             .await,
-        GraphExecutionResult::Completed(_)
+        GraphExecutionResult::Completed { .. }
     ));
     let mut dead = log(&*store, "seed").await.remove(1);
     dead.thread_id = "dead".to_string();
@@ -767,22 +759,18 @@ async fn the_probe_says_whether_the_store_answers() {
     assert_eq!(store.inner.load(PROBE_THREAD_ID).await.unwrap(), None);
 
     store.failing.store(true, Ordering::SeqCst);
-    assert_eq!(
+    assert!(matches!(
         check_store(&store, timeout).await,
-        StoreHealth::Unhealthy {
-            error: UNREACHABLE.to_string()
-        }
-    );
+        StoreHealth::Unhealthy { error, .. } if error == UNREACHABLE
+    ));
 
     // So is a store that doesn't answer.
     store.failing.store(false, Ordering::SeqCst);
     store.hanging.store(true, Ordering::SeqCst);
-    assert_eq!(
+    assert!(matches!(
         check_store(&store, timeout).await,
-        StoreHealth::Unhealthy {
-            error: "no answer within 200ms".to_string()
-        }
-    );
+        StoreHealth::Unhealthy { error, .. } if error == "no answer within 200ms"
+    ));
 }
 
 // --- The run scheduler (design/40-Run-Scheduler.md) ---

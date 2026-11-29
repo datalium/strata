@@ -177,7 +177,7 @@ async fn typed_overrides() -> Result<(), Box<dyn Error>> {
         .await;
     // docs:end guides/human-in-the-loop/typed-human-signals/typed-overrides
 
-    let GraphExecutionResult::Completed(applied) = result else {
+    let GraphExecutionResult::Completed { state: applied, .. } = result else {
         panic!("expected the approval to complete the run");
     };
     assert_eq!(applied.status, "applied, approved by alice@example.com");
@@ -211,12 +211,11 @@ async fn refuse_then_fail_then_correct() -> Result<(), Box<dyn Error>> {
         .with_override("note", "b");
 
     for signal in [wrong_type, as_string, in_both_maps] {
-        if let GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) =
-            graph.resume("scale-search", signal, store.clone()).await
-        {
+        let result = graph.resume("scale-search", signal, store.clone()).await;
+        if let Some(StrataError::ExecutionAborted(message)) = result.error() {
             println!("Refused: {message}");
             // docs:hide
-            messages.push(message);
+            messages.push(message.clone());
             // docs:show
         }
     }
@@ -245,7 +244,10 @@ async fn refuse_then_fail_then_correct() -> Result<(), Box<dyn Error>> {
     // The approval form posts 50 replicas, and apply fails the thread.
     let body = r#"{ "approve": true, "replicas": 50, "note": "peak traffic" }"#;
     match resume_from_request(&graph, store.clone(), body, "alice@example.com").await? {
-        GraphExecutionResult::Failed(StrataError::NodeFailed { node, message, .. }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { node, message, .. },
+            ..
+        } => {
             assert_eq!(node, "Apply");
             assert!(
                 message.contains("replicas must be between 1 and 20, got 50"),
@@ -296,7 +298,7 @@ async fn refuse_then_fail_then_correct() -> Result<(), Box<dyn Error>> {
     let mut corrected = None;
     // docs:begin guides/human-in-the-loop/typed-human-signals/correction
     let correction = HumanSignal::approve("bob@example.com").with_override("replicas", 12);
-    if let GraphExecutionResult::Completed(done) = graph
+    if let GraphExecutionResult::Completed { state: done, .. } = graph
         .resume("scale-search", correction, store.clone())
         .await
     {
@@ -366,7 +368,7 @@ async fn read_override_in_node() -> Result<(), Box<dyn Error>> {
     let result = graph
         .resume("scale-read-plan", approval, store.clone())
         .await;
-    assert!(matches!(result, GraphExecutionResult::Completed(_)));
+    assert!(matches!(result, GraphExecutionResult::Completed { .. }));
     assert_eq!(*seen.lock().unwrap(), Some(2));
     Ok(())
 }

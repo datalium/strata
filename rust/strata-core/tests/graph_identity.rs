@@ -81,9 +81,8 @@ impl CheckpointStore for LogStore {
         thread_id: &'a str,
     ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
         let log = self.log(thread_id);
-        let latest = log.last().map(|checkpoint| LatestCheckpoint {
-            checkpoint: checkpoint.clone(),
-            sequence: Some(log.len() as i64 - 1),
+        let latest = log.last().map(|checkpoint| {
+            LatestCheckpoint::new(checkpoint.clone(), Some(log.len() as i64 - 1))
         });
         Box::pin(std::future::ready(Ok(latest)))
     }
@@ -130,13 +129,13 @@ impl CheckpointQuery for LogStore {
                 .then(|| latest.last())
                 .flatten()
                 .map(|(_, c)| ThreadCursor::new(updated_at_text(c), &c.thread_id).encode());
-            Ok(ThreadPage {
-                threads: latest
+            Ok(ThreadPage::new(
+                latest
                     .iter()
                     .map(|(sequence, checkpoint)| ThreadSummary::of(*sequence, checkpoint))
                     .collect::<Result<_, _>>()?,
                 next_cursor,
-            })
+            ))
         })();
         Box::pin(std::future::ready(page))
     }
@@ -378,16 +377,21 @@ fn identity(id: &str, version: Option<&str>) -> Option<GraphIdentity> {
 
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => message,
-        GraphExecutionResult::Failed(other) => panic!("expected a refusal, got {other:?}"),
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error: other, .. } => {
+            panic!("expected a refusal, got {other:?}")
+        }
         _ => panic!("expected a refusal"),
     }
 }
 
 fn completed<S>(result: GraphExecutionResult<S>) -> S {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(error) => {
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => {
             panic!("expected the run to complete, got {error:?}")
         }
         _ => panic!("expected the run to complete"),
@@ -499,13 +503,16 @@ async fn failed_cancelled_and_hop_limited_checkpoints_carry_it() {
         .unwrap();
     assert!(matches!(
         limited.run("limited", wire_transfer(), store.clone()).await,
-        GraphExecutionResult::Failed(StrataError::HopLimitExceeded { .. })
+        GraphExecutionResult::Failed {
+            error: StrataError::HopLimitExceeded { .. },
+            ..
+        }
     ));
     assert_eq!(store.latest("limited").graph, payments);
 }
 
 fn refused_or_failed<S>(result: GraphExecutionResult<S>) {
-    assert!(matches!(result, GraphExecutionResult::Failed(_)));
+    assert!(matches!(result, GraphExecutionResult::Failed { .. }));
 }
 
 #[tokio::test]

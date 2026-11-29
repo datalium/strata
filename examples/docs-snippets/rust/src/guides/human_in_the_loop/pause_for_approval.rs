@@ -210,7 +210,7 @@ async fn approve_and_reject() -> Result<(), Box<dyn std::error::Error>> {
     let mut approved = false;
     // docs:begin guides/human-in-the-loop/pause-for-approval/approve
     let approval = HumanSignal::approve("jdoe@acme.io").with_override("amount", 4150.25);
-    if let GraphExecutionResult::Completed(done) = graph
+    if let GraphExecutionResult::Completed { state: done, .. } = graph
         .resume("wire-acme-corp", approval, store.clone())
         .await
     {
@@ -235,8 +235,10 @@ async fn approve_and_reject() -> Result<(), Box<dyn std::error::Error>> {
     // docs:begin guides/human-in-the-loop/pause-for-approval/reject
     let rejection = HumanSignal::reject("mlee@acme.io")
         .with_override("note", "beneficiary not on the vendor list");
-    if let GraphExecutionResult::Completed(cancelled) =
-        graph.resume("wire-globex", rejection, store.clone()).await
+    let result = graph.resume("wire-globex", rejection, store.clone()).await;
+    if let GraphExecutionResult::Completed {
+        state: cancelled, ..
+    } = result
     {
         println!(
             "{}: {}",
@@ -259,9 +261,8 @@ async fn approve_and_reject() -> Result<(), Box<dyn std::error::Error>> {
     let mut refused = false;
     // docs:begin guides/human-in-the-loop/pause-for-approval/refused
     let again = HumanSignal::approve("jdoe@acme.io");
-    if let GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) =
-        graph.resume("wire-acme-corp", again, store.clone()).await
-    {
+    let result = graph.resume("wire-acme-corp", again, store.clone()).await;
+    if let Some(StrataError::ExecutionAborted(message)) = result.error() {
         println!("Refused: {message}");
         // docs:hide
         assert_eq!(
@@ -285,7 +286,7 @@ async fn approve_and_reject() -> Result<(), Box<dyn std::error::Error>> {
         .await;
     let too_much = HumanSignal::approve("jdoe@acme.io").with_override("amount", 25_000.0);
     match graph.resume("wire-initech", too_much, store.clone()).await {
-        GraphExecutionResult::Completed(held) => {
+        GraphExecutionResult::Completed { state: held, .. } => {
             assert_eq!(held.status, "held: amount outside the limit");
         }
         _ => panic!("expected the held transfer to complete"),
@@ -305,7 +306,10 @@ async fn approve_and_reject() -> Result<(), Box<dyn std::error::Error>> {
         .resume("wire-umbrella", wrong_type, store.clone())
         .await
     {
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             assert!(
                 message.starts_with("failed to rehydrate state for thread"),
                 "{message}"
@@ -408,7 +412,7 @@ async fn approval_timeout() {
     assert_eq!(woken.thread_id, "wire-timeout");
     assert_eq!(woken.reason, WakeReason::Timeout);
     match &woken.result {
-        GraphExecutionResult::Completed(state) => {
+        GraphExecutionResult::Completed { state, .. } => {
             assert_eq!(state.status, "escalated: no answer within 24 h");
         }
         _ => panic!("expected the timeout route to complete the run"),

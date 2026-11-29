@@ -154,6 +154,7 @@ fn result_name(result: ToolCallResult) -> &'static str {
         ToolCallResult::Failed => "failed",
         ToolCallResult::Cancelled => "cancelled",
         ToolCallResult::Refused => "refused",
+        _ => panic!("unexpected result"),
     }
 }
 
@@ -165,6 +166,7 @@ fn describe(event: &RunEvent) -> Option<String> {
             tool,
             call_id,
             caller_id,
+            ..
         } => format!(
             "ToolCallStarted {tool} {call_id} {}",
             caller_id.as_deref().unwrap_or_default()
@@ -324,7 +326,7 @@ where
 
     let failure = failed.lock().unwrap().take();
     let result = produced.lock().unwrap().take().map(|result| {
-        assert!(matches!(run, GraphExecutionResult::Completed(_)));
+        assert!(matches!(run, GraphExecutionResult::Completed { .. }));
         let tool_calls = result
             .tool_calls
             .iter()
@@ -339,7 +341,7 @@ where
                         .content
                         .iter()
                         .filter_map(|content| match content {
-                            Content::ToolResult { call_id, content } => Some((call_id.clone(), content.clone())),
+                            Content::ToolResult { call_id, content, .. } => Some((call_id.clone(), content.clone())),
                             _ => None,
                         })
                         .collect(),
@@ -362,7 +364,7 @@ where
     });
     if failure.is_some() {
         assert!(
-            matches!(run, GraphExecutionResult::Failed(_)),
+            matches!(run, GraphExecutionResult::Failed { .. }),
             "the node's failure fails the run"
         );
     }

@@ -103,18 +103,24 @@ async fn item_fails() {
     let store = Arc::new(InMemoryCheckpointStore::new());
 
     match graph.run("map-fan-out-3a", invoice, store).await {
-        GraphExecutionResult::Failed(StrataError::NodeFailed {
-            node,
-            attempts,
-            message,
-        }) => {
+        GraphExecutionResult::Failed {
+            error:
+                StrataError::NodeFailed {
+                    node,
+                    attempts,
+                    message,
+                },
+            ..
+        } => {
             assert_eq!((node.as_str(), attempts), ("AuditLines", 1));
             assert_eq!(
                 message,
                 "item 'L03': failed at 'CheckPrice' after 1 attempt(s): unknown SKU 'INK-X9'"
             );
         }
-        GraphExecutionResult::Failed(other) => panic!("expected NodeFailed, got {other:?}"),
+        GraphExecutionResult::Failed { error: other, .. } => {
+            panic!("expected NodeFailed, got {other:?}")
+        }
         _ => panic!("expected NodeFailed"),
     }
 }
@@ -308,8 +314,8 @@ fn decide(invoice: Invoice) -> Invoice {
 
 fn expect_completed(result: GraphExecutionResult<Invoice>) -> Invoice {
     match result {
-        GraphExecutionResult::Completed(state) => state,
-        GraphExecutionResult::Failed(error) => panic!("expected Completed, got {error:?}"),
+        GraphExecutionResult::Completed { state, .. } => state,
+        GraphExecutionResult::Failed { error, .. } => panic!("expected Completed, got {error:?}"),
         _ => panic!("expected Completed"),
     }
 }

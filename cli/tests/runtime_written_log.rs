@@ -12,7 +12,6 @@
 //! layout against the same fixtures this crate's `checkpoint_log_layout.rs`
 //! uses.
 
-use std::collections::HashMap;
 use std::process::Command;
 use std::sync::Arc;
 
@@ -79,15 +78,10 @@ async fn cli_reads_the_log_a_rust_runtime_store_wrote_across_freeze_and_resume()
             graph.run("wire-1", initial, store.clone()).await,
             GraphExecutionResult::Interrupted { .. }
         ));
-        let signal = HumanSignal {
-            is_approved: true,
-            reviewer_token: "t".to_string(),
-            field_overrides: HashMap::from([("approved_by".to_string(), "admin".to_string())]),
-            ..Default::default()
-        };
+        let signal = HumanSignal::approve("t").with_field_override("approved_by", "admin");
         assert!(matches!(
             graph.resume("wire-1", signal, store.clone()).await,
-            GraphExecutionResult::Completed(_)
+            GraphExecutionResult::Completed { .. }
         ));
         // `store` is dropped here (the engine keeps no clone once a run returns),
         // so the CLI below reads only what is on disk.

@@ -584,10 +584,7 @@ impl PostgresMemoryStore {
                     if search.min_similarity.is_some_and(|min| similarity < min) {
                         break;
                     }
-                    matches.push(MemoryMatch {
-                        record: read_record(row)?,
-                        similarity,
-                    });
+                    matches.push(MemoryMatch::new(read_record(row)?, similarity));
                 }
                 Ok(matches)
             }),

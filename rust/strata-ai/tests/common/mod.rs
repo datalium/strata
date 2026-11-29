@@ -170,10 +170,7 @@ impl ChatClient for ScriptedChatClient {
             }
             updates.push(ChatUpdate::Usage(step.usage));
             updates.push(ChatUpdate::Finish(step.finish_reason));
-            updates.push(ChatUpdate::Meta {
-                model: Some(model),
-                id: Some("resp-1".to_string()),
-            });
+            updates.push(ChatUpdate::meta(Some(model), Some("resp-1".to_string())));
             updates.finish()
         })
     }
@@ -190,10 +187,10 @@ impl ChatClient for ScriptedChatClient {
             {
                 return Err(failure);
             }
-            let mut items: Vec<Result<ChatUpdate, ChatError>> = vec![Ok(ChatUpdate::Meta {
-                model: Some(model),
-                id: Some("resp-1".to_string()),
-            })];
+            let mut items: Vec<Result<ChatUpdate, ChatError>> = vec![Ok(ChatUpdate::meta(
+                Some(model),
+                Some("resp-1".to_string()),
+            ))];
             for (i, chunk) in step.chunks.iter().enumerate() {
                 if step.failure.is_some() && i == step.fail_after {
                     break;
@@ -323,18 +320,18 @@ fn tool_call_updates(calls: &[(String, String, String)]) -> Vec<ChatUpdate> {
             .char_indices()
             .nth(arguments.chars().count() / 2)
             .map_or(arguments.len(), |(i, _)| i);
-        updates.push(ChatUpdate::ToolCall {
+        updates.push(ChatUpdate::tool_call(
             index,
-            id: Some(id.clone()),
-            name: Some(name.clone()),
-            arguments: arguments[..split].to_string(),
-        });
-        updates.push(ChatUpdate::ToolCall {
+            Some(id.clone()),
+            Some(name.clone()),
+            arguments[..split].to_string(),
+        ));
+        updates.push(ChatUpdate::tool_call(
             index,
-            id: None,
-            name: None,
-            arguments: arguments[split..].to_string(),
-        });
+            None,
+            None,
+            arguments[split..].to_string(),
+        ));
     }
     updates
 }

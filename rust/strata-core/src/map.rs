@@ -286,7 +286,7 @@ where
             let result = child.execute_from(run, entry, child_state, None, 0).await;
             let captured = capture.last.lock().unwrap().take();
             match result {
-                GraphExecutionResult::Completed(state) => Ok(state),
+                GraphExecutionResult::Completed { state, .. } => Ok(state),
                 // Only the item's token stops its child; the runner sees
                 // it fired and reports the item cancelled or timed out.
                 GraphExecutionResult::Cancelled { node, .. } => {
@@ -297,7 +297,7 @@ where
                 GraphExecutionResult::Interrupted { suspended_node, .. } => Err(NodeError::Fatal(
                     format!("froze at '{suspended_node}', which a map item can't do"),
                 )),
-                GraphExecutionResult::Failed(error) => {
+                GraphExecutionResult::Failed { error, .. } => {
                     Err(child_failure(None, error, captured).error)
                 }
             }

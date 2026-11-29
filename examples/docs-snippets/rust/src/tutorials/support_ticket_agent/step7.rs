@@ -103,11 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (MessageRole::User, state.subject.as_str()),
                     (MessageRole::Assistant, draft.as_str()),
                 ] {
-                    let message = ChatMessage {
-                        role,
-                        content: Arc::from(content),
-                        timestamp: now,
-                    };
+                    let message = ChatMessage::new(role, content).with_timestamp(now);
                     history
                         .append(ctx.thread_id(), message)
                         .await
@@ -183,7 +179,7 @@ fn draft_tokens(category: &str) -> Vec<String> {
 
 fn describe(result: &GraphExecutionResult<Ticket>) -> String {
     match result {
-        GraphExecutionResult::Completed(state) => format!(
+        GraphExecutionResult::Completed { state, .. } => format!(
             "Completed: category {}, status {}",
             state.category.as_deref().unwrap_or("-"),
             state.status
@@ -195,10 +191,13 @@ fn describe(result: &GraphExecutionResult<Ticket>) -> String {
         } => {
             format!("Paused after {suspended_node}, before {next_node}.")
         }
-        GraphExecutionResult::Failed(StrataError::ExecutionAborted(message)) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => {
             format!("Failed: {message}")
         }
-        GraphExecutionResult::Failed(error) => format!("Failed: {error:?}"),
+        GraphExecutionResult::Failed { error, .. } => format!("Failed: {error:?}"),
         _ => "The run ended early.".to_string(),
     }
 }

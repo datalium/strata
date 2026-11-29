@@ -64,11 +64,13 @@ impl LeaseRow {
     /// The lease the thread is held under at `now`, if it is.
     fn held_at(&self, thread_id: &str, now: DateTime<Utc>) -> Option<ThreadLease> {
         let (owner, expires_at) = self.holder.as_ref()?;
-        (*expires_at > now).then(|| ThreadLease {
-            thread_id: thread_id.to_string(),
-            owner: owner.clone(),
-            token: self.token,
-            expires_at: *expires_at,
+        (*expires_at > now).then(|| {
+            ThreadLease::new(
+                thread_id.to_string(),
+                owner.clone(),
+                self.token,
+                *expires_at,
+            )
         })
     }
 }
@@ -113,12 +115,12 @@ impl InMemoryCheckpointStore {
         if let Some(held) = row.and_then(|row| row.held_at(thread_id, now)) {
             return Ok(LeaseAttempt::Held(held));
         }
-        let lease = ThreadLease {
-            thread_id: thread_id.to_string(),
-            owner: owner.to_string(),
-            token: row.map_or(0, |row| row.token) + 1,
-            expires_at: expiry(now, ttl),
-        };
+        let lease = ThreadLease::new(
+            thread_id.to_string(),
+            owner.to_string(),
+            row.map_or(0, |row| row.token) + 1,
+            expiry(now, ttl),
+        );
         leases.insert(
             thread_id.to_string(),
             LeaseRow {
@@ -142,10 +144,8 @@ impl InMemoryCheckpointStore {
         else {
             return Ok(None);
         };
-        let renewed = ThreadLease {
-            expires_at: expiry((self.clock)(), ttl),
-            ..lease.clone()
-        };
+        let mut renewed = lease.clone();
+        renewed.expires_at = expiry((self.clock)(), ttl);
         row.holder = Some((renewed.owner.clone(), renewed.expires_at));
         Ok(Some(renewed))
     }
@@ -208,9 +208,8 @@ impl InMemoryCheckpointStore {
     ) -> Result<Option<LatestCheckpoint>, CheckpointStoreError> {
         let logs = self.logs.lock().map_err(|_| poisoned())?;
         Ok(logs.get(thread_id).and_then(|log| {
-            log.last().map(|checkpoint| LatestCheckpoint {
-                checkpoint: checkpoint.clone(),
-                sequence: Some(log.len() as i64 - 1),
+            log.last().map(|checkpoint| {
+                LatestCheckpoint::new(checkpoint.clone(), Some(log.len() as i64 - 1))
             })
         }))
     }
@@ -375,9 +374,8 @@ impl CheckpointQuery for InMemoryCheckpointStore {
                         .enumerate()
                         .skip(start)
                         .take(limit)
-                        .map(|(sequence, checkpoint)| CheckpointLogEntry {
-                            sequence: sequence as i64,
-                            checkpoint: checkpoint.clone(),
+                        .map(|(sequence, checkpoint)| {
+                            CheckpointLogEntry::new(sequence as i64, checkpoint.clone())
                         })
                         .collect()
                 })
@@ -1212,39 +1210,41 @@ struct RawCheckpoint {
 
 impl RawCheckpoint {
     fn parse(self) -> Result<Checkpoint, CheckpointStoreError> {
-        Ok(Checkpoint {
-            schema_version: self.schema_version,
-            thread_id: self.thread_id,
-            status: parse_status(&self.status)?,
-            suspended_node: self.suspended_node,
-            next_node: self.next_node,
-            frozen_state: serde_json::from_str(&self.frozen_state).map_err(json_err)?,
-            metadata: self
-                .metadata
-                .map(|json| serde_json::from_str(&json))
-                .transpose()
-                .map_err(json_err)?,
-            created_at: self.created_at,
-            resumed_at: self.resumed_at,
-            nested: self
-                .nested
-                .map(|json| serde_json::from_str(&json))
-                .transpose()
-                .map_err(json_err)?,
-            decision: self
-                .decision
-                .map(|json| serde_json::from_str(&json))
-                .transpose()
-                .map_err(json_err)?,
-            wait: self
-                .wait
-                .map(|json| serde_json::from_str(&json))
-                .transpose()
-                .map_err(json_err)?,
-            graph: self
-                .graph_id
-                .map(|id| GraphIdentity::new(id, self.graph_version)),
-        })
+        let mut checkpoint = Checkpoint::new(
+            self.thread_id,
+            parse_status(&self.status)?,
+            serde_json::from_str(&self.frozen_state).map_err(json_err)?,
+            self.created_at,
+        );
+        checkpoint.suspended_node = self.suspended_node;
+        checkpoint.next_node = self.next_node;
+        checkpoint.metadata = self
+            .metadata
+            .map(|json| serde_json::from_str(&json))
+            .transpose()
+            .map_err(json_err)?;
+        checkpoint.resumed_at = self.resumed_at;
+        checkpoint.nested = self
+            .nested
+            .map(|json| serde_json::from_str(&json))
+            .transpose()
+            .map_err(json_err)?;
+        checkpoint.decision = self
+            .decision
+            .map(|json| serde_json::from_str(&json))
+            .transpose()
+            .map_err(json_err)?;
+        checkpoint.wait = self
+            .wait
+            .map(|json| serde_json::from_str(&json))
+            .transpose()
+            .map_err(json_err)?;
+        checkpoint.graph = self
+            .graph_id
+            .map(|id| GraphIdentity::new(id, self.graph_version));
+        // The stored version, whatever the content would need now.
+        checkpoint.schema_version = self.schema_version;
+        Ok(checkpoint)
     }
 }
 
@@ -1618,12 +1618,12 @@ fn held_lease_row(
     .optional()
     .map_err(sqlite_err)?
     .map(|(owner, token, expires_at)| {
-        Ok(ThreadLease {
-            thread_id: thread_id.to_string(),
+        Ok(ThreadLease::new(
+            thread_id.to_string(),
             owner,
             token,
-            expires_at: from_millis(expires_at)?,
-        })
+            from_millis(expires_at)?,
+        ))
     })
     .transpose()
 }
@@ -1654,12 +1654,12 @@ fn acquire_lease_row(
             .optional()
             .map_err(sqlite_err)?;
         if let Some(token) = token {
-            return Ok(LeaseAttempt::Acquired(ThreadLease {
-                thread_id: thread_id.to_string(),
-                owner: owner.to_string(),
+            return Ok(LeaseAttempt::Acquired(ThreadLease::new(
+                thread_id.to_string(),
+                owner.to_string(),
                 token,
-                expires_at: from_millis(expires_at)?,
-            }));
+                from_millis(expires_at)?,
+            )));
         }
         if let Some(held) = held_lease_row(conn, thread_id, now)? {
             return Ok(LeaseAttempt::Held(held));
@@ -1686,10 +1686,9 @@ fn renew_lease_row(
     if renewed == 0 {
         return Ok(None);
     }
-    Ok(Some(ThreadLease {
-        expires_at: from_millis(expires_at)?,
-        ..lease.clone()
-    }))
+    let mut renewed = lease.clone();
+    renewed.expires_at = from_millis(expires_at)?;
+    Ok(Some(renewed))
 }
 
 fn release_lease_row(
@@ -1807,10 +1806,7 @@ fn list_rows(
         }
         threads.push(ThreadSummary::of(sequence, &checkpoint)?);
     }
-    Ok(ThreadPage {
-        threads,
-        next_cursor,
-    })
+    Ok(ThreadPage::new(threads, next_cursor))
 }
 
 /// A page of `thread_id`'s log, decoded; with `own_blobs`, its offloaded
@@ -1904,10 +1900,7 @@ impl CheckpointStore for SqliteCheckpointStore {
             Ok(self
                 .latest(thread_id)
                 .await?
-                .map(|(sequence, checkpoint)| LatestCheckpoint {
-                    checkpoint,
-                    sequence: Some(sequence),
-                }))
+                .map(|(sequence, checkpoint)| LatestCheckpoint::new(checkpoint, Some(sequence))))
         })
     }
 
@@ -2129,10 +2122,7 @@ impl CheckpointQuery for SqliteCheckpointStore {
                 .resolve(thread_id, decoded)
                 .await?
                 .into_iter()
-                .map(|row| CheckpointLogEntry {
-                    sequence: row.sequence,
-                    checkpoint: row.checkpoint,
-                })
+                .map(|row| CheckpointLogEntry::new(row.sequence, row.checkpoint))
                 .collect();
             Ok(CheckpointLogPage::new(entries, limit))
         })
@@ -2151,21 +2141,15 @@ mod tests {
     use std::sync::Arc;
 
     fn sample_checkpoint(thread_id: &str) -> Checkpoint {
-        Checkpoint {
-            schema_version: datalium_strata::schema::SCHEMA_VERSION.to_string(),
-            thread_id: thread_id.to_string(),
-            status: CheckpointStatus::Interrupted,
-            suspended_node: Some("PrepareWireTransfer".to_string()),
-            next_node: Some("ExecuteWireTransfer".to_string()),
-            frozen_state: json!({ "invoice_generated": true }),
-            metadata: None,
-            created_at: "2026-09-16T00:00:00Z".to_string(),
-            resumed_at: None,
-            nested: None,
-            decision: None,
-            wait: None,
-            graph: None,
-        }
+        Checkpoint::new(
+            thread_id.to_string(),
+            CheckpointStatus::Interrupted,
+            json!({ "invoice_generated": true }),
+            "2026-09-16T00:00:00Z",
+        )
+        .with_suspended_node("PrepareWireTransfer")
+        .with_next_node("ExecuteWireTransfer")
+        .with_schema_version(datalium_strata::schema::SCHEMA_VERSION)
     }
 
     #[tokio::test]
@@ -2280,19 +2264,13 @@ mod tests {
         let thread_id = fixture.thread_id.clone();
         store.save(fixture).await.unwrap();
 
-        let mut overrides = HashMap::new();
-        overrides.insert("approved_by".to_string(), "admin_01".to_string());
-        let signal = HumanSignal {
-            is_approved: true,
-            reviewer_token: "token-abc".to_string(),
-            field_overrides: overrides,
-            ..Default::default()
-        };
+        let signal =
+            HumanSignal::approve("token-abc").with_field_override("approved_by", "admin_01");
 
         let result = graph.resume(&thread_id, signal, store.clone()).await;
 
         match result {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert_eq!(
                     state,
                     WireTransferState {
@@ -2362,7 +2340,7 @@ mod tests {
         let result = payment_graph()
             .run("thread_recovery_demo", initial, store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Failed(_)));
+        assert!(matches!(result, GraphExecutionResult::Failed { .. }));
 
         let persisted = store.load("thread_recovery_demo").await.unwrap().unwrap();
         let fixture = load_failed_fixture();
@@ -2406,7 +2384,7 @@ mod tests {
             .resume(&thread_id, HumanSignal::default(), store.clone())
             .await
         {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 // `Prepare` did not run again: the fixture's state is the one
                 // it had when `Charge` failed.
                 assert!(state.prepared && state.charged);
@@ -2485,19 +2463,13 @@ mod tests {
         let thread_id = fixture.thread_id.clone();
         store.save(fixture).await.unwrap();
 
-        let mut overrides = HashMap::new();
-        overrides.insert("approved_by".to_string(), "admin_01".to_string());
-        let signal = HumanSignal {
-            is_approved: true,
-            reviewer_token: "token-abc".to_string(),
-            field_overrides: overrides,
-            ..Default::default()
-        };
+        let signal =
+            HumanSignal::approve("token-abc").with_field_override("approved_by", "admin_01");
 
         let result = graph.resume(&thread_id, signal, store.clone()).await;
 
         match result {
-            GraphExecutionResult::Completed(state) => {
+            GraphExecutionResult::Completed { state, .. } => {
                 assert_eq!(
                     state,
                     WireTransferState {

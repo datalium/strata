@@ -168,7 +168,9 @@ where
     };
     let captured = capture.last.lock().unwrap().take();
     match result {
-        GraphExecutionResult::Completed(result) => Ok(Step::Done(output(&state, result))),
+        GraphExecutionResult::Completed { state: result, .. } => {
+            Ok(Step::Done(output(&state, result)))
+        }
         GraphExecutionResult::Interrupted { suspended_node, .. } => match captured {
             Some(frozen) if frozen.status == CheckpointStatus::Interrupted => {
                 Ok(Step::Interrupted(Box::new(frozen)))
@@ -187,7 +189,9 @@ where
             ))
             .into()),
         },
-        GraphExecutionResult::Failed(error) => Err(child_failure(Some(name), error, captured)),
+        GraphExecutionResult::Failed { error, .. } => {
+            Err(child_failure(Some(name), error, captured))
+        }
     }
 }
 

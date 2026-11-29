@@ -73,6 +73,7 @@ pub(crate) fn status_str(status: CheckpointStatus) -> &'static str {
         CheckpointStatus::Cancelled => "cancelled",
         CheckpointStatus::Ended => "ended",
         CheckpointStatus::Running => "running",
+        _ => unreachable!("a checkpoint status this store has no name for"),
     }
 }
 
@@ -123,8 +124,5 @@ pub(crate) fn page_from_latest(
         .iter()
         .map(|(sequence, checkpoint)| ThreadSummary::of(*sequence, checkpoint))
         .collect::<Result<_, _>>()?;
-    Ok(ThreadPage {
-        threads,
-        next_cursor,
-    })
+    Ok(ThreadPage::new(threads, next_cursor))
 }

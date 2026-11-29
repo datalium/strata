@@ -73,16 +73,19 @@ async fn go_on(
         ..Default::default()
     };
     match graph.run("essay-1", essay, store.clone()).await {
-        GraphExecutionResult::Completed(essay) => {
+        GraphExecutionResult::Completed { state: essay, .. } => {
             println!("Published after {} revisions", essay.revision);
         }
-        GraphExecutionResult::Failed(StrataError::HopLimitExceeded { node, hops, limit }) => {
+        GraphExecutionResult::Failed {
+            error: StrataError::HopLimitExceeded { node, hops, limit },
+            ..
+        } => {
             println!("Stopped: node = {node}, hops = {hops}, limit = {limit}");
             // docs:hide
             tripped = Some((node, hops, limit));
             // docs:show
         }
-        GraphExecutionResult::Failed(other) => println!("Failed: {other:?}"),
+        GraphExecutionResult::Failed { error, .. } => println!("Failed: {error:?}"),
         _ => {}
     }
     // docs:end guides/graphs/loop-circuit-breaker/detect
@@ -123,18 +126,17 @@ async fn go_on(
     let again = graph
         .resume("essay-1", HumanSignal::approve("editor"), store.clone())
         .await;
-    if let GraphExecutionResult::Failed(StrataError::HopLimitExceeded { node, hops, limit }) = again
-    {
+    if let Some(StrataError::HopLimitExceeded { node, hops, limit }) = again.error() {
         println!("Tripped again: node = {node}, hops = {hops}, limit = {limit}");
         // docs:hide
-        assert_eq!((node.as_str(), hops, limit), ("Draft", 20, 20));
+        assert_eq!((node.as_str(), *hops, *limit), ("Draft", 20, 20));
         // docs:show
     }
 
     // Lower the bar, and allow ten more hops for this resume.
     let signal = HumanSignal::approve("editor").with_override("min_score", json!(7));
     let config = RunConfig::new().with_max_node_hops(30);
-    if let GraphExecutionResult::Completed(essay) = graph
+    if let GraphExecutionResult::Completed { state: essay, .. } = graph
         .resume_with("essay-1", signal, store.clone(), config)
         .await
     {

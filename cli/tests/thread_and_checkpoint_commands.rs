@@ -30,21 +30,15 @@ fn checkpoint(
     next_node: &str,
     state: serde_json::Value,
 ) -> Checkpoint {
-    Checkpoint {
-        schema_version: datalium_strata::schema::SCHEMA_VERSION.to_string(),
-        thread_id: thread_id.to_string(),
-        status: CheckpointStatus::Interrupted,
-        suspended_node: Some(suspended_node.to_string()),
-        next_node: Some(next_node.to_string()),
-        frozen_state: state,
-        metadata: None,
-        created_at: "2026-09-16T00:00:00Z".to_string(),
-        resumed_at: None,
-        nested: None,
-        decision: None,
-        wait: None,
-        graph: None,
-    }
+    Checkpoint::new(
+        thread_id.to_string(),
+        CheckpointStatus::Interrupted,
+        state,
+        "2026-09-16T00:00:00Z",
+    )
+    .with_suspended_node(suspended_node.to_string())
+    .with_next_node(next_node.to_string())
+    .with_schema_version(datalium_strata::schema::SCHEMA_VERSION)
 }
 
 #[tokio::test]

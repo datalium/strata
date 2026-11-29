@@ -37,6 +37,7 @@ use crate::host::{MemoryRetentionDriver, RecoveryDriver, RetentionDriver, WakeDr
 /// source need only say what differs.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct StrataSettings {
     pub postgres: PostgresSettings,
     pub redis: RedisSettings,
@@ -59,6 +60,7 @@ pub struct StrataSettings {
 /// [`StoreRetry`]'s.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct RetrySettings {
     /// How many times a call is made at most, the first included.
     pub max_attempts: u32,
@@ -94,6 +96,7 @@ impl RetrySettings {
 /// off unless `enabled`; the other defaults are [`GroupCommit`]'s.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct GroupCommitSettings {
     /// Whether the checkpoint store flushes concurrent saves together.
     pub enabled: bool,
@@ -130,6 +133,7 @@ impl GroupCommitSettings {
 /// the other defaults are [`Deltas`]'.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct DeltaSettings {
     /// Whether the checkpoint store stores running checkpoints as the changes
     /// to the row before.
@@ -168,6 +172,7 @@ impl DeltaSettings {
 /// blob store is given in code, with the store's options.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct OffloadSettings {
     /// Whether the checkpoint store stores large values once, in a blob store,
     /// and refers to them.
@@ -205,6 +210,7 @@ impl OffloadSettings {
 /// The Postgres stores' settings.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct PostgresSettings {
     /// `postgres://user:pass@host:port/db`.
     pub url: Option<String>,
@@ -305,6 +311,7 @@ impl PostgresSettings {
 /// The Redis stores' settings.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct RedisSettings {
     /// `redis://[:password@]host[:port][/db]`.
     pub url: Option<String>,
@@ -401,6 +408,7 @@ impl RedisSettings {
 /// The SQLite stores' settings.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct SqliteSettings {
     /// The database file. The checkpoint and the history store share it.
     pub path: Option<String>,
@@ -466,6 +474,7 @@ impl SqliteSettings {
 /// over the store, with `with_model` and `with_tenant_key`).
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct MemorySettings {
     /// The vectors' length. Required to open a store: it must match the
     /// embedding model's.
@@ -512,6 +521,7 @@ impl MemorySettings {
 /// the in-memory store always search exactly.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct MemoryIndexSettings {
     pub kind: String,
     pub m: u32,
@@ -534,10 +544,7 @@ impl MemoryIndexSettings {
     pub fn index(&self) -> Result<MemoryIndex, MemoryStoreError> {
         match self.kind.to_ascii_lowercase().as_str() {
             "none" => Ok(MemoryIndex::None),
-            "hnsw" => Ok(MemoryIndex::Hnsw {
-                m: self.m,
-                ef_construction: self.ef_construction,
-            }),
+            "hnsw" => MemoryIndex::hnsw_with(self.m, self.ef_construction),
             other => Err(MemoryStoreError(format!(
                 "Strata's memory index kind '{other}' is unknown: use none or hnsw"
             ))),
@@ -548,6 +555,7 @@ impl MemoryIndexSettings {
 /// The defaults of every run the host starts.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct RunSettings {
     /// The lease every run holds its thread under
     /// (`design/32-Thread-Leases.md`), when it has a ttl.
@@ -577,6 +585,7 @@ impl RunSettings {
 /// [`SchedulerOptions`] as settings can say them. The defaults are its.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct SchedulerSettings {
     /// Names the scheduler on its metrics.
     pub name: String,
@@ -601,6 +610,7 @@ pub struct SchedulerSettings {
 
 /// A reservation of slots for a priority and above, as settings can say it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[non_exhaustive]
 pub struct ReservationSettings {
     pub min_priority: i32,
     pub slots: u32,
@@ -656,6 +666,7 @@ impl SchedulerSettings {
 /// A run's lease, as settings can say it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct LeaseSettings {
     /// Who holds the threads this process runs. The host name and the
     /// process id by default.
