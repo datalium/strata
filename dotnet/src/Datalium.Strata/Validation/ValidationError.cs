@@ -19,13 +19,6 @@ public enum ValidationErrorKind
     DuplicateBranch,
 
     /// <summary>
-    /// A node's or a branch's name contains <c>/</c>, which separates the names in a node's path and its
-    /// idempotency key (<c>design/22-Graph-Structure-In-Definitions.md</c>,
-    /// <c>design/Arch-Specs/STRATA-SPEC-005.md</c>, section 10.2).
-    /// </summary>
-    InvalidName,
-
-    /// <summary>
     /// A parallel group's quorum join is missing its count, or it is below 1 or above the branch count
     /// (<c>design/26-Parallel-Group-Controls-And-Joins.md</c>); or a map's is missing or below 1
     /// (<c>design/27-Map-Fan-Out.md</c>).
@@ -49,6 +42,16 @@ public enum ValidationErrorKind
     /// (<c>design/Arch-Specs/STRATA-SPEC-004.md</c>): every path from it loops back.
     /// </summary>
     NoTerminal,
+
+    // A new kind goes last. Each member's number is compiled into the code that uses it, so inserting one
+    // renumbers those after it, a binary break that package validation reports (CP0011).
+
+    /// <summary>
+    /// A node's or a branch's name contains <c>/</c>, which separates the names in a node's path and its
+    /// idempotency key (<c>design/22-Graph-Structure-In-Definitions.md</c>,
+    /// <c>design/Arch-Specs/STRATA-SPEC-005.md</c>, section 10.2).
+    /// </summary>
+    InvalidName,
 }
 
 public sealed record ValidationError(

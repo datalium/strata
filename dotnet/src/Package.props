@@ -19,6 +19,14 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- API compatibility (design/36, "Checking API compatibility"): packing compares each package with its
+         version on nuget.org at StrataApiBaseline (Directory.Build.props) and fails on a break. A break made on
+         purpose is listed in the project's CompatibilitySuppressions.xml, which its pull request shows. A
+         package not yet on nuget.org at the baseline (Datalium.Strata.Mcp, first published in 1.0.0-rc.1) is
+         validated on its own, with no baseline. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion Condition="'$(MSBuildProjectName)' != 'Datalium.Strata.Mcp'">$(StrataApiBaseline)</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
