@@ -414,6 +414,41 @@ fn graph_validate_rejects_a_name_with_a_slash() {
 }
 
 #[test]
+fn graph_validate_rejects_a_blank_name() {
+    // STRATA-SPEC-005, section 10.2: a name is a segment of a node's path.
+    let path = fixture_path("graph-validation/blank-name.json");
+    let (code, json) = validate_json(&path);
+    assert_eq!(code, Some(1));
+    let errors: Vec<(&str, &str, Option<&str>)> = json["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["code"].as_str().unwrap(),
+                e["node"].as_str().unwrap(),
+                e["related_node"].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        errors,
+        [
+            ("STRATA_ERR_INVALID_NAME", "", None),
+            ("STRATA_ERR_INVALID_NAME", "Investigate", Some("")),
+            ("STRATA_ERR_INVALID_NAME", "Investigate", Some("  ")),
+            ("STRATA_ERR_DUPLICATE_BRANCH", "Investigate", Some("")),
+            ("STRATA_ERR_INVALID_NAME", "Remediate/ ", None),
+            ("STRATA_ERR_INVALID_NAME", "Fan/*/\t", None),
+        ]
+    );
+    assert_eq!(
+        json["errors"][0]["message"],
+        "Node name '' is blank; a name in a node's path needs a character other than whitespace."
+    );
+}
+
+#[test]
 fn graph_validate_reads_joins_and_rejects_an_invalid_quorum_at_every_level() {
     // design/26-Parallel-Group-Controls-And-Joins.md
     let (code, json) = validate_json(&fixture_path("graph-export/joins.json"));

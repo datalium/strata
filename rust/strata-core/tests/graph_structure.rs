@@ -550,6 +550,43 @@ fn compile_validates_the_whole_hierarchy_and_its_verdicts_match_the_export() {
 }
 
 #[test]
+fn a_blank_node_or_branch_name_is_refused_before_the_graph_runs() {
+    // STRATA-SPEC-005, section 10.2: a name is a segment of a node's path and
+    // its key. Rust refuses it at compile, with the shared validator's code;
+    // .NET as it is added.
+    let invalid = |graph: StateGraph<i32>| match graph.compile() {
+        Err(StrataError::GraphInvalid(result)) => result
+            .errors
+            .iter()
+            .map(|e| (e.code, e.node.clone(), e.related_node.clone()))
+            .collect::<Vec<_>>(),
+        Err(other) => panic!("expected GraphInvalid, got {other:?}"),
+        Ok(_) => panic!("expected compile to fail"),
+    };
+
+    assert_eq!(
+        invalid(StateGraph::<i32>::new().add_node("", noop)),
+        [("STRATA_ERR_INVALID_NAME", String::new(), None)]
+    );
+    assert_eq!(
+        invalid(StateGraph::<i32>::new().add_node(" \t", noop)),
+        [("STRATA_ERR_INVALID_NAME", " \t".to_string(), None)]
+    );
+    assert_eq!(
+        invalid(StateGraph::<i32>::new().add_parallel_group(
+            "G",
+            ParallelBranches::new().branch("", ok).branch("B", ok),
+            |s: &i32, _| *s,
+        )),
+        [(
+            "STRATA_ERR_INVALID_NAME",
+            "G".to_string(),
+            Some(String::new())
+        )]
+    );
+}
+
+#[test]
 fn a_child_error_in_an_exported_file_is_reported_with_its_qualified_name() {
     // An edited file: the child's `Abort` loses the reject route into it.
     let mut definition = incident().to_definition();

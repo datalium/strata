@@ -47,8 +47,8 @@ public enum ValidationErrorKind
     // renumbers those after it, a binary break that package validation reports (CP0011).
 
     /// <summary>
-    /// A node's or a branch's name contains <c>/</c>, which separates the names in a node's path and its
-    /// idempotency key (<c>design/22-Graph-Structure-In-Definitions.md</c>,
+    /// A node's or a branch's name is blank (empty or only whitespace), or contains <c>/</c>, which separates
+    /// the names in a node's path and its idempotency key (<c>design/22-Graph-Structure-In-Definitions.md</c>,
     /// <c>design/Arch-Specs/STRATA-SPEC-005.md</c>, section 10.2).
     /// </summary>
     InvalidName,

@@ -473,6 +473,17 @@ public class GraphStructureTests
     }
 
     [Fact]
+    public void A_Blank_Node_Or_Branch_Name_Is_Refused_Before_The_Graph_Runs()
+    {
+        // STRATA-SPEC-005, section 10.2: a name is a segment of a node's path and its key. .NET refuses it as it
+        // is added; Rust at compile, with the shared validator's code, which refuses one in a definition here
+        // too (GraphValidationParityTests, blank-name.json).
+        Assert.Throws<ArgumentException>(() => new StateGraph<int>().AddNode("", Noop));
+        Assert.Throws<ArgumentException>(() => new StateGraph<int>().AddNode(" \t", Noop));
+        Assert.Throws<ArgumentException>(() => new ParallelBranches<int>().Branch("", Noop));
+    }
+
+    [Fact]
     public void A_Child_Error_In_An_Exported_File_Is_Reported_With_Its_Qualified_Name()
     {
         // An edited file: the child's `Abort` loses the reject route into it.
