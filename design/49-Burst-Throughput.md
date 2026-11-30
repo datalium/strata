@@ -315,7 +315,7 @@ The first part built 2026-11-18 (#46), in both engines; the second (#47) and the
 - **No CPU profile of the Rust engine**, for the reason in "How it was measured".
 - **The burst's numbers are from repro programs kept outside the repository.** They're the issue's program and its variants, not part of `strata-bench`.
 - **The second part dropped what it set out to do in Rust**, smaller futures, after measuring them ("Tried and not kept").
-- **The .NET cancelled-run test has no Rust twin yet**, because of the bug in "What is left".
+- **The .NET cancelled-run test had no Rust twin yet**, because of the bug in "What is left". It has one since #48: `a_run_cancelled_while_a_branch_ignores_its_token_ends_at_once_and_ends_the_branch` in `group_controls.rs`.
 
 **Tests of the first part,** with Postgres and Redis from `docker-compose.yml` and `STRATA_REQUIRE_BACKENDS=1`:
 

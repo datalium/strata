@@ -281,7 +281,7 @@ impl<S> StateGraph<S> {
 | `Quorum(n)` | n branches succeeded | fewer than n can still succeed | the first n to succeed |
 
 - **"First" is completion order**, the order the group saw branches settle. The reducer still gets everything in declaration order; `Deciding` keeps the completion order.
-- **The predicate** runs on the branch's result state, on the executor, once per succeeded branch, when the group sees it settle. It must be cheap and must not throw; an exception from it is a bug and propagates like a reducer's.
+- **The predicate** runs on the branch's result state, on the executor, once per succeeded branch, when the group sees it settle. (.NET calls it only until the join is decided; Rust also for a branch it records after: STRATA-SPEC-006, D7.) It must be cheap and must not throw; an exception from it is a bug and propagates like a reducer's.
 - **When the join is met** the branches still running are cancelled (their token, as for a failing sibling today) and reported `cancelled` with reason `LostRace`; branches the concurrency limit hadn't started never start. The group then reduces at once: it doesn't wait for the losers, and a sync loser runs on with its result discarded (`design/14`).
 
 ### Failures and `Partial`
@@ -449,14 +449,14 @@ Built 2026-10-05 in both engines, the shared validator, the schema and the CLI, 
 - **`JoinKind` and `PartialResults` are the definition's types too.** Both engines serialize the runtime enums (`first_success`, `keep_succeeded`, …) instead of mirroring them in the interop types, so the two can't drift.
 - **`described` is ignored except on `FirstMatching`** in Rust, and .NET's `Description` is only settable through `FirstMatching`, so a `condition` is never exported for a policy the schema forbids it on.
 - **A branch's token is its own.** Each branch gets a child of the group's siblings token, cancelled by its own timeout, so `BranchTimeout` stops that branch only. In Rust every branch now runs as a task in the `JoinSet` that races its work against its token and its timeout; a sync branch's work is still on the blocking pool, detached when the group gives up on it. Since `design/49-Burst-Throughput.md`, a group without a `BranchTimeout` gives its branches the siblings token itself, in both engines, and a Rust branch's task then has no timer: only the timeout ever cancelled a branch's own token, and a handler can't reach the siblings' (a .NET token can't be cancelled; a Rust handler's is a child of the branch's).
-- **Losers are reported at the moment the join is decided**, in declaration order; a branch that had already settled when the group looked (a sync branch that finished in the same instant) is reported as what it was, not as a loser.
+- **Losers are reported at the moment the join is decided**, in declaration order (Rust reports the branches that had already settled in the order they settled: STRATA-SPEC-006, D8); a branch that had already settled when the group looked (a sync branch that finished in the same instant) is reported as what it was, not as a loser.
 - **An unknown `schema_version` in the CLI tests moved from `1.2.0` to `1.9.0`**, since `1.2.0` is now known.
 
 **How it was built:**
 
 - **.NET:**
   - `Graph/ParallelGroupOptions.cs` is new: `ParallelGroupOptions<TState>`, `PartialResults`, `JoinKind`, `JoinPolicy<TState>`, `BranchStatus`, `BranchOutcome<TState>`, `BranchOutcomes<TState>`.
-  - `Graph/ParallelBranches.cs`: `ParallelGroupRunner.RunAsync` returns the outcomes; it starts branches up to the limit, settles each through a wrapper task that never throws (succeeded, failed, timed out, cancelled, or a bug), counts them towards the join, and decides when it is met or unreachable. `Failure` builds the group's error. `GroupShape` carries the exported join.
+  - `Graph/ParallelBranches.cs`: `ParallelGroupRunner.RunAsync` (since `27-Map-Fan-Out.md` and `49-Burst-Throughput.md`, `FanOutRunner.RunAsync` in `Graph/FanOutRunner.cs`, with one inbox per fan-out) returns the outcomes; it starts branches up to the limit, settles each through a wrapper task that never throws (succeeded, failed, timed out, cancelled, or a bug), counts them towards the join, and decides when it is met or unreachable. `Failure` builds the group's error. `GroupShape` carries the exported join.
   - `StateGraph.cs`: `AddParallelGroup(…, options)` and `AddParallelGroupWithOutcomes` share `AddGroup`; the original overload passes default options. `GraphTopology.cs`: `GraphJoin` and `GraphNodeDetail.Join`.
   - `Validation`: `ValidationErrorKind.InvalidQuorum` and the check in `AddGroupErrors`.
   - `Observability`: `BranchEndReason`, `BranchCompleted.Reason`, `JoinDecided`, `BranchScope.Completed`'s reason and `RunTelemetry.JoinDecided`.

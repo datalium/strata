@@ -493,11 +493,11 @@ Built 2026-10-04 in both engines, in one change, as specified above. These are t
 - **.NET:**
   - `Interruption/HumanSignal.cs` gains `Overrides`, `Approve`, `Reject`, `WithOverride` and an internal `EffectiveOverrides` (both maps as JSON, sorted, the clash refused). `Interruption/HumanDecision.cs` is new, with `ToWireJson` / `FromWireJson`; `Checkpoint` gains `Decision` and `CheckpointSchema.DecisionVersion`.
   - `LevelScope` gains `Decision`, and `Child(token, path)` resets it for a subgraph's child. `RunScope.ContextFor` copies it onto `NodeContext`, branches included. `LevelSignals` carries the resume's `DecidedAt`.
-  - `CompiledGraph.Interruption.cs`: `ResumeCheckpointAsync` checks the signals, runs `CheckResume` (every level, recursing through the subgraph entry's `CheckResume` delegate), stamps, picks the start node and the decision, applies overrides and runs. `RejectRouteFor` holds the three-rule test. Every checkpoint writer sets `Decision = level.Decision`.
+  - `CompiledGraph.Interruption.cs`: `ResumeCheckpointAsync` checks the signals, runs `CheckResume` (every level, recursing through the subgraph entry's `CheckResume` delegate), stamps, picks the start node and the decision, applies overrides and runs. `RejectRouteFor` held the three-rule test; it is `RouteFor` since `29-Event-Waits-And-Timers.md`, which also picks a timeout route. Every checkpoint writer sets `Decision = level.Decision`.
   - `StateGraph` keeps `_rejectRoutes`; `GraphTopology.WithRejectEdges` adds the `on_reject` edges after `WithFallbackEdges`.
   - Storage: the `decision` column (DDL, upgrade on open, write, both read paths) in `EfCoreCheckpointStore` and `PostgresCheckpointStore`; the interop `Storage.Schema.Checkpoint` gains `Decision`. Redis already writes the wire JSON.
 - **Rust:**
-  - `checkpoint.rs`: `HumanSignal` gains `overrides` and the builders; `resume_checkpoint`, `check_resume`, `reject_route_for`, `answers_boundary` and `versioned` mirror .NET. `HumanDecision` lives in `schema.rs` with `Checkpoint::decision`.
+  - `checkpoint.rs`: `HumanSignal` gains `overrides` and the builders; `resume_checkpoint`, `check_resume`, `reject_route_for` (now `route_for`), `answers_boundary` and `versioned` mirror .NET. `HumanDecision` lives in `schema.rs` with `Checkpoint::decision`.
   - `context.rs`: `LevelScope` holds an `Arc<HumanDecision>`; `NodeContext` gains `decision()` and `with_decision`. `node.rs`: `NodeEntry::check_resume`, `ResumeChecker`, `ResumeCheck`.
   - `graph.rs`: `add_interrupt_boundary_with_reject`, `reject_routes`, `with_reject_edges`.
   - `observability.rs`: `RunEventKind::Resumed` gains `is_approved`, `reviewer`, `rejected_to`.

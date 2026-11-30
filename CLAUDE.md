@@ -39,12 +39,13 @@ strata/
 ├── design/                 # Design docs, one per feature
 ├── examples/               # dotnet-agent (+ tests), rust-agent, docs-snippets (the strata.datalium.dev code samples)
 ├── .github/scripts/        # versions.sh (the one version, checked), pack-smoke.sh (pack and prove the NuGet packages)
+├── TESTING.md              # How Strata is tested: twin tests, fixtures, cross-engine, live stores, CI
 └── CHANGELOG.md            # One entry per version, with the wire formats it writes and reads
 ```
 
 ## Build & Test Commands
 
-These match CI. The Rust commands run separately in `rust/`, `cli/`, `examples/rust-agent/` and `examples/docs-snippets/rust/` (four independent Cargo projects).
+These match CI; `TESTING.md` has the full testing strategy. The Rust commands run separately in `rust/`, `cli/`, `examples/rust-agent/` and `examples/docs-snippets/rust/` (four independent Cargo projects).
 
 **Rust / CLI**
 ```bash

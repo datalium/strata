@@ -215,7 +215,7 @@ One checkpoint, appended to the thread's log like any other:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `1.4.0` |
+| `schema_version` | `1.4.0`, or the version a later field needs (a `graph` identity: `1.6.0`): the lowest that can say what it holds, STRATA-SPEC-005 section 4 |
 | `status` | `ended`, at every level |
 | `suspended_node` | unchanged at every level: where the thread stood |
 | `next_node` | `null` at every level: there is nothing to continue at |
