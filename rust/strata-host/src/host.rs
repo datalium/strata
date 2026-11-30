@@ -180,11 +180,17 @@ impl WakeDriver {
         self
     }
 
-    /// The config of every run the driver starts: its lease, services,
+    /// The options of every run the driver starts: its lease, services,
     /// observer, metadata and scheduler.
-    pub fn with_config(mut self, config: RunOptions) -> Self {
-        self.config = config;
+    pub fn with_run(mut self, run: RunOptions) -> Self {
+        self.config = run;
         self
+    }
+
+    /// Renamed [`Self::with_run`], as on `WakeOptions`.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    pub fn with_config(self, config: RunOptions) -> Self {
+        self.with_run(config)
     }
 
     /// The priority of the runs it wakes, for the run scheduler.
@@ -315,11 +321,17 @@ impl RecoveryDriver {
         self
     }
 
-    /// The config of every recovery: its lease (every worker's, or none's),
+    /// The options of every recovery: its lease (every worker's, or none's),
     /// services, observer, metadata and scheduler.
-    pub fn with_config(mut self, config: RunOptions) -> Self {
-        self.config = config;
+    pub fn with_run(mut self, run: RunOptions) -> Self {
+        self.config = run;
         self
+    }
+
+    /// Renamed [`Self::with_run`], as on `RecoverOptions`.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    pub fn with_config(self, config: RunOptions) -> Self {
+        self.with_run(config)
     }
 
     /// The priority of the runs it recovers, for the run scheduler.

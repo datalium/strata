@@ -131,7 +131,7 @@ Construction names follow one rule in both engines: **a file's store opens, a se
 - **`datalium-strata`:**
   - `context::RunConfig` → `RunOptions` (in the prelude now, in its place).
   - `graph::Jitter` → `BackoffJitter`, `graph::Backoff` → `RetryBackoff`, `parallel::Join` → `JoinPolicy`, `scheduler::SchedulerOptions` → `RunSchedulerOptions`.
-  - `recovery::RecoverOptions::with_config` and `wait::WakeOptions::with_config` → `with_run`, as .NET's `Run`.
+  - `recovery::RecoverOptions::with_config` and `wait::WakeOptions::with_config` → `with_run`, as .NET's `Run`. So are `datalium-strata-host`'s `WakeDriver::with_config` and `RecoveryDriver::with_config`, the options of the runs a driver starts.
   - `schema::GraphNodeDef`, `GraphEdgeDef`, `GraphJoinDef`, `GraphWaitDef`, `GraphInterruptDef` and `GraphBranchDef` → `GraphNodeDefinition`, `GraphEdgeDefinition`, `GraphJoinDefinition`, `GraphWaitDefinition`, `GraphInterruptDefinition` and `GraphBranchDefinition`, as the whole (`GraphDefinition`) and .NET's records are named.
   - `memory::MemoryClock` → `datalium_strata::Clock`, the one clock type every `with_clock` takes. `datalium_strata_memory::Clock` is the same type, re-exported.
   - `observability::ModelCallInfo::with_route_candidate` → `with_candidate`, as .NET's `Candidate`.

@@ -92,12 +92,12 @@ async fn main() {
         .wake(
             graph.clone(),
             store.clone(),
-            settings.wake.clone().with_config(config.clone()),
+            settings.wake.clone().with_run(config.clone()),
         )
         .recover(
             graph.clone(),
             store.clone(),
-            settings.recovery.clone().with_config(config.clone()),
+            settings.recovery.clone().with_run(config.clone()),
         )
         .retain(store.clone(), settings.retention.clone());
     let status = host.status(); // take it before run() consumes the host

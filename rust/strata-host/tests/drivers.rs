@@ -359,7 +359,7 @@ async fn the_recovery_driver_recovers_a_run_that_died() {
             .recover(
                 graph,
                 store.clone(),
-                RecoveryDriver::new().with_config(leased()),
+                RecoveryDriver::new().with_run(leased()),
             )
             .run(shutdown.clone()),
     );
@@ -800,7 +800,7 @@ async fn the_wake_drivers_runs_wait_for_the_scheduler_at_the_drivers_priority() 
     let low = Host::new().with_clock(clock.clock()).wake(
         graph.clone(),
         store.clone(),
-        WakeDriver::new().with_config(config.clone()),
+        WakeDriver::new().with_run(config.clone()),
     );
     let running = tokio::spawn(low.run(shutdown.clone()));
     pass(30).await;
@@ -813,7 +813,7 @@ async fn the_wake_drivers_runs_wait_for_the_scheduler_at_the_drivers_priority() 
     let high = Host::new().with_clock(clock.clock()).wake(
         graph,
         store.clone(),
-        WakeDriver::new().with_config(config).with_priority(5),
+        WakeDriver::new().with_run(config).with_priority(5),
     );
     let running = tokio::spawn(high.run(shutdown.clone()));
     until("the due timer was woken", async || {
