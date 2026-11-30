@@ -13,7 +13,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
+use datalium_strata::checkpoint::{
+    CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
+};
 use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{
     CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph,
@@ -1000,6 +1002,320 @@ async fn an_item_whose_child_fails_other_than_at_a_node_is_named_with_the_childs
             "item 'a': no outgoing edge condition matched for node 'assess'".to_string()
         )
     );
+}
+
+// --- A map as a node, at run time (STRATA-SPEC-006, section 8, rules 1 to 6) ---
+
+/// An assess step that never finishes by itself: it stops when told.
+fn hangs() -> Handler {
+    Box::new(|probe, _| {
+        Box::pin(async move {
+            std::future::pending::<()>().await;
+            Ok(probe)
+        })
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_maps_own_timeout_winds_its_items_down_and_fails_it_transiently() {
+    let store = Arc::new(TestStore::default());
+    let graph = mapping(child(hangs()), MapOptions::new(), None)
+        .set_timeout("Investigate", Duration::from_secs(30))
+        .compile()
+        .unwrap();
+
+    let (result, events) =
+        run_with(&graph, case(&["a", "b"]), store.clone(), RunOptions::new()).await;
+
+    assert_eq!(
+        node_failed(result),
+        (
+            "Investigate".to_string(),
+            1,
+            "node 'Investigate' timed out after 30000 ms".to_string()
+        )
+    );
+    let checkpoint = store.latest("t");
+    assert_eq!(checkpoint.status, CheckpointStatus::Failed);
+    assert!(checkpoint.nested.is_none());
+    assert_eq!(checkpoint.metadata.unwrap()["error_kind"], "transient");
+    let story = story(&events);
+    for item in ["a", "b"] {
+        let child_stopped = index_of(
+            &story,
+            &format!("node done Investigate/{item}/assess Cancelled"),
+        );
+        let item_stopped = index_of(&story, &format!("item done Investigate/{item} Cancelled"));
+        assert!(child_stopped < item_stopped, "{}", story.join("\n"));
+        assert!(item_stopped < index_of(&story, "node done Investigate Failed"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_map_that_is_an_interrupt_boundary_freezes_after_its_items_and_resumes_past_them() {
+    let store = Arc::new(TestStore::default());
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counter = runs.clone();
+    let assess: Handler = Box::new(move |probe, _| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move { Ok(passed(probe, "assess")) })
+    });
+    let graph = mapping(child(assess), MapOptions::new(), None)
+        .add_node("Report", |mut c: Case| {
+            c.found.push("reported".to_string());
+            c
+        })
+        .add_edge("Investigate", "Report")
+        .add_interrupt_boundary("Investigate")
+        .compile()
+        .unwrap();
+
+    let (result, _) = run_with(&graph, case(&["a", "b"]), store.clone(), RunOptions::new()).await;
+
+    match result {
+        GraphExecutionResult::Interrupted {
+            suspended_node,
+            next_node,
+            frozen_state,
+            ..
+        } => {
+            assert_eq!(
+                (suspended_node.as_str(), next_node.as_str()),
+                ("Investigate", "Report")
+            );
+            assert_eq!(
+                frozen_state.found,
+                ["a:assess+summarize", "b:assess+summarize"]
+            );
+        }
+        _ => panic!("expected the run to freeze at the map"),
+    }
+    let frozen = store.latest("t");
+    assert_eq!(
+        (frozen.status, frozen.suspended_node.as_deref()),
+        (CheckpointStatus::Interrupted, Some("Investigate"))
+    );
+
+    let resumed = graph
+        .resume("t", HumanSignal::approve("alice"), store.clone())
+        .await;
+
+    assert_eq!(
+        completed(resumed).found,
+        ["a:assess+summarize", "b:assess+summarize", "reported"]
+    );
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_map_that_fails_goes_to_its_fallback_with_the_state_from_before_it() {
+    let failures = Arc::new(Mutex::new(Vec::new()));
+    let seen_failures = failures.clone();
+    let assess: Handler = Box::new(|probe, _| {
+        Box::pin(async move {
+            if probe.item == "b" {
+                Err(NodeError::Fatal("boom".to_string()))
+            } else {
+                Ok(passed(probe, "assess"))
+            }
+        })
+    });
+    let graph = mapping(child(assess), MapOptions::new(), None)
+        .add_async_node("Fallback", move |mut c: Case, ctx: NodeContext| {
+            let failures = seen_failures.clone();
+            async move {
+                let failure = ctx.last_failure().expect("why the map failed");
+                failures.lock().unwrap().push((
+                    failure.node.clone(),
+                    failure.attempts,
+                    failure.error.message().to_string(),
+                    c.found.clone(),
+                ));
+                c.found.push("fallback".to_string());
+                c
+            }
+        })
+        .set_recovery_policy(
+            "Investigate",
+            RecoveryPolicy::retry(2).with_fallback("Fallback"),
+        )
+        .compile()
+        .unwrap();
+
+    let (result, events) = run(&graph, case(&["a", "b"])).await;
+
+    assert_eq!(completed(result).found, ["fallback"]);
+    assert_eq!(
+        *failures.lock().unwrap(),
+        [(
+            "Investigate".to_string(),
+            1,
+            "item 'b': failed at 'assess' after 1 attempt(s): boom".to_string(),
+            Vec::<String>::new()
+        )]
+    );
+    let story = story(&events);
+    assert!(
+        index_of(&story, "node done Investigate Failed") < index_of(&story, "node Fallback"),
+        "{}",
+        story.join("\n")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quorum_above_the_item_count_is_decided_before_any_item_starts() {
+    // Fail the map: nothing starts, and the failure is fatal, so the policy
+    // doesn't retry it.
+    let graph = mapping(
+        child(assessed()),
+        MapOptions::new().with_join(JoinPolicy::quorum(3)),
+        None,
+    )
+    .set_recovery_policy("Investigate", RecoveryPolicy::retry(3))
+    .compile()
+    .unwrap();
+
+    let (result, events) = run(&graph, case(&["a", "b"])).await;
+
+    assert_eq!(
+        node_failed(result),
+        (
+            "Investigate".to_string(),
+            1,
+            "quorum of 3 not reached: 0 of 2 items succeeded".to_string()
+        )
+    );
+    assert_eq!(
+        story(&events),
+        [
+            "node Investigate",
+            "expanded Investigate [a, b]",
+            "decided Investigate quorum unmet []",
+            "node done Investigate Failed"
+        ]
+    );
+
+    // Keep what succeeded: every item runs, and the map reduces, unmet.
+    let seen: Seen = Arc::default();
+    let graph = mapping(
+        child(assessed()),
+        MapOptions::new()
+            .with_join(JoinPolicy::quorum(3))
+            .keep_succeeded(),
+        Some(seen.clone()),
+    )
+    .compile()
+    .unwrap();
+
+    let (result, _) = run(&graph, case(&["a", "b"])).await;
+
+    assert_eq!(
+        completed(result).found,
+        ["a:assess+summarize", "b:assess+summarize"]
+    );
+    assert!(!seen.lock().unwrap()[0].join_met());
+}
+
+#[tokio::test(start_paused = true)]
+async fn first_matching_on_a_map_is_decided_by_the_first_item_that_matches_and_winds_the_rest_down()
+{
+    let seen: Seen = Arc::default();
+    let assess: Handler = Box::new(|probe, _| {
+        Box::pin(async move {
+            match probe.item.as_str() {
+                "strong" => tokio::time::sleep(Duration::from_millis(10)).await,
+                "slow" => std::future::pending::<()>().await,
+                _ => {}
+            }
+            Ok(passed(probe, "assess"))
+        })
+    });
+    let graph = mapping(
+        child(assess),
+        MapOptions::new().with_join(JoinPolicy::first_matching(|p: &Probe| p.item == "strong")),
+        Some(seen.clone()),
+    )
+    .compile()
+    .unwrap();
+
+    let (result, events) = run(&graph, case(&["weak", "strong", "slow"])).await;
+
+    assert_eq!(
+        completed(result).found,
+        ["weak:assess+summarize", "strong:assess+summarize"]
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].deciding(), ["strong"]);
+    assert_eq!(
+        seen[0]
+            .outcomes()
+            .iter()
+            .map(|o| o.status)
+            .collect::<Vec<_>>(),
+        [
+            BranchStatus::Succeeded,
+            BranchStatus::Succeeded,
+            BranchStatus::Cancelled
+        ]
+    );
+    let story = story(&events);
+    let decided = index_of(&story, "decided Investigate first_matching met [strong]");
+    assert!(index_of(&story, "item done Investigate/weak Succeeded") < decided);
+    let child_stopped = index_of(&story, "node done Investigate/slow/assess Cancelled");
+    let loser = index_of(&story, "item done Investigate/slow Cancelled LostRace");
+    assert!(
+        decided < child_stopped && child_stopped < loser,
+        "{}",
+        story.join("\n")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_cancelling_siblings_a_failed_map_lets_its_running_items_finish_and_starts_no_more()
+{
+    let assess: Handler = Box::new(|probe, _| {
+        Box::pin(async move {
+            match probe.item.as_str() {
+                "bad" => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    Err(NodeError::Fatal("boom".to_string()))
+                }
+                _ => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    Ok(passed(probe, "assess"))
+                }
+            }
+        })
+    });
+    let graph = mapping(
+        child(assess),
+        MapOptions::new()
+            .with_max_concurrency(2)
+            .with_cancel_siblings_on_failure(false),
+        None,
+    )
+    .compile()
+    .unwrap();
+
+    let (result, events) = run(&graph, case(&["bad", "good", "later"])).await;
+
+    assert_eq!(
+        node_failed(result).2,
+        "item 'bad': failed at 'assess' after 1 attempt(s): boom"
+    );
+    let story = story(&events);
+    assert!(
+        index_of(&story, "item done Investigate/bad Failed")
+            < index_of(&story, "item done Investigate/good Succeeded"),
+        "{}",
+        story.join("\n")
+    );
+    assert!(
+        index_of(&story, "item done Investigate/good Succeeded")
+            < index_of(&story, "node done Investigate Failed")
+    );
+    assert!(!story.contains(&"item Investigate/later".to_string()));
+    assert!(!story.iter().any(|line| line.contains("Cancelled")));
 }
 
 // --- Compile-time checks -----------------------------------------------------------
