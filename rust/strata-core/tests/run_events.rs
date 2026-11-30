@@ -16,9 +16,12 @@ use datalium_strata::BoxFuture;
 
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
+    ThreadEnd,
 };
 use datalium_strata::context::{NodeContext, RunOptions};
-use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
+use datalium_strata::graph::{
+    CheckpointPolicy, CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph,
+};
 use datalium_strata::observability::{
     BranchResult, RunEvent, RunEventChannel, RunEventKind, RunObserver,
 };
@@ -765,6 +768,52 @@ async fn an_empty_run_id_is_refused() {
         GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
             if message == "a run id can't be empty"
     ));
+}
+
+#[tokio::test]
+async fn a_thread_with_no_checkpoint_is_refused_with_its_message_once_by_resume_end_and_recover() {
+    // STRATA-SPEC-006, section 15: a refusal with the same message in both
+    // engines, which the run's last event carries as it is.
+    const MESSAGE: &str = "no checkpoint found for thread 'nobody'";
+    let graph = StateGraph::<Job>::new()
+        .add_node("Only", step("only"))
+        .compile_with(CompileOptions::new().with_checkpointing(CheckpointPolicy::EveryNode))
+        .unwrap();
+
+    for mode in ["resume", "end", "recover"] {
+        let (config, events) = observed();
+        let result = match mode {
+            "resume" => {
+                graph
+                    .resume_with("nobody", no_signal(), store(), config)
+                    .await
+            }
+            "end" => {
+                graph
+                    .end_with("nobody", ThreadEnd::new(), store(), config)
+                    .await
+            }
+            _ => graph.recover_with("nobody", store(), config).await,
+        };
+
+        let GraphExecutionResult::Failed { error, .. } = result else {
+            panic!("{mode}: expected Failed");
+        };
+        assert!(
+            matches!(&error, StrataError::ExecutionAborted(message) if message == MESSAGE),
+            "{mode}: {error:?}"
+        );
+        assert_eq!(error.to_string(), MESSAGE, "{mode}");
+        let errors: Vec<Option<String>> = drain(events)
+            .await
+            .into_iter()
+            .filter_map(|event| match event.kind {
+                RunEventKind::RunCompleted { error, .. } => Some(error),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(errors, [Some(MESSAGE.to_string())], "{mode}");
+    }
 }
 
 // --- Tool calls (design/20-Tool-Dispatch-And-Registry.md) ------------------

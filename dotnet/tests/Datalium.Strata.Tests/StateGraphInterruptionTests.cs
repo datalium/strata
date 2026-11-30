@@ -94,7 +94,9 @@ public class StateGraphInterruptionTests
         var store = new InMemoryCheckpointStore();
 
         var result = await graph.ResumeAsync("does-not-exist", HumanSignal.Reject(""), store);
-        Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result);
+        Assert.Equal(
+            "no checkpoint found for thread 'does-not-exist'",
+            Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result).Message);
     }
 
     [Fact]

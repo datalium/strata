@@ -329,7 +329,9 @@ public class EndThreadTests
 
     [Fact]
     public async Task An_Unknown_Thread_Is_Refused() =>
-        Assert.Contains("no checkpoint found", Refused(await OrderGraph().EndAsync("nobody", new InMemoryCheckpointStore())));
+        Assert.Equal(
+            "no checkpoint found for thread 'nobody'",
+            Assert.IsType<GraphExecutionResult<Order>.Failed>(await OrderGraph().EndAsync("nobody", new InMemoryCheckpointStore())).Message);
 
     [Fact]
     public async Task A_Resumed_Thread_Is_Refused_And_Nothing_Is_Written()

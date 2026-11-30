@@ -486,10 +486,6 @@ fn refused<S>(result: GraphExecutionResult<S>) -> String {
             error: StrataError::ExecutionAborted(message),
             ..
         } => message,
-        GraphExecutionResult::Failed {
-            error: StrataError::NodeNotFound(message),
-            ..
-        } => message,
         GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
         _ => panic!("expected a refusal"),
     }

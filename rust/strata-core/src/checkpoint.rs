@@ -1605,7 +1605,7 @@ where
         let latest = match loaded {
             Ok(Some(latest)) => latest,
             Ok(None) => {
-                return GraphExecutionResult::failed(StrataError::NodeNotFound(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
@@ -3317,7 +3317,7 @@ async fn end_from_store<S: DeserializeOwned>(
         let latest = match loaded {
             Ok(Some(latest)) => latest,
             Ok(None) => {
-                return GraphExecutionResult::failed(StrataError::NodeNotFound(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
@@ -3542,7 +3542,7 @@ where
         let latest = match loaded {
             Ok(Some(latest)) => latest,
             Ok(None) => {
-                return GraphExecutionResult::failed(StrataError::NodeNotFound(format!(
+                return GraphExecutionResult::failed(StrataError::ExecutionAborted(format!(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
@@ -4589,7 +4589,15 @@ mod tests {
         let result = graph
             .resume("does-not-exist", HumanSignal::default(), store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Failed { .. }));
+        assert!(
+            matches!(
+                &result,
+                GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
+                    if message == "no checkpoint found for thread 'does-not-exist'"
+            ),
+            "{:?}",
+            result.error()
+        );
     }
 
     #[tokio::test]
