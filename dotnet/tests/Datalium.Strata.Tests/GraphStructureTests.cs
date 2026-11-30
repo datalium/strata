@@ -484,6 +484,46 @@ public class GraphStructureTests
     }
 
     [Fact]
+    public void A_Repeated_Branch_Is_Named_Where_It_First_Repeats()
+    {
+        // STRATA-SPEC-006, section 3, rule 4: for `a, b, b, a`, `b`.
+        var graph = new StateGraph<int>().AddParallelGroup(
+            "G",
+            new ParallelBranches<int>().Branch("a", Noop).Branch("b", Noop).Branch("b", Noop).Branch("a", Noop),
+            (s, _) => s);
+        Assert.Equal("parallel group 'G' has more than one branch named 'b'", CompileError(graph));
+    }
+
+    [Fact]
+    public void Of_Two_Errors_Of_One_Kind_Compile_Names_The_First_Declared_Every_Time()
+    {
+        // STRATA-SPEC-006, section 3, rule 4.
+        string[] groups = ["Zeta", "Eta", "Theta", "Alpha", "Kappa", "Beta", "Iota", "Gamma"];
+        for (var i = 0; i < 20; i++)
+        {
+            var graph = groups.Aggregate(
+                new StateGraph<int>(), (built, name) => built.AddParallelGroup(name, new ParallelBranches<int>(), (s, _) => s));
+            Assert.Equal("parallel group 'Zeta' has no branches", CompileError(graph));
+        }
+
+        // Recovery policies in node order, whatever order they were set in.
+        var policies = new StateGraph<int>()
+            .AddNode("Zeta", Noop)
+            .AddNode("Alpha", Noop)
+            .AddEdge("Zeta", "Alpha")
+            .SetRecoveryPolicy("Alpha", RecoveryPolicy.Retry(1))
+            .SetRecoveryPolicy("Zeta", RecoveryPolicy.Retry(1));
+        Assert.Equal("recovery policy set for 'Zeta', which is not a fallible node", CompileError(policies));
+
+        // Names that aren't nodes after them, in ordinal order.
+        var timeouts = new StateGraph<int>()
+            .AddNode("A", Noop)
+            .SetTimeout("Ghost2", TimeSpan.FromSeconds(1))
+            .SetTimeout("Ghost1", TimeSpan.FromSeconds(1));
+        Assert.Equal("timeout set for 'Ghost1', which does not exist", CompileError(timeouts));
+    }
+
+    [Fact]
     public void A_Child_Error_In_An_Exported_File_Is_Reported_With_Its_Qualified_Name()
     {
         // An edited file: the child's `Abort` loses the reject route into it.

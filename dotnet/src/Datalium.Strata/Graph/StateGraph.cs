@@ -855,18 +855,22 @@ public sealed class StateGraph<TState>
 
         var identity = IdentityOf(options);
 
-        foreach (var (group, shape) in _parallelGroups)
+        // Groups, policies and timeouts in node order, so with two errors of one kind the first declared is
+        // named, as in Rust.
+        foreach (var group in InNodeOrder(_parallelGroups.Keys))
         {
-            var branches = shape.Branches;
+            var branches = _parallelGroups[group].Branches;
             if (branches.Count == 0)
             {
                 throw new InvalidOperationException($"parallel group '{group}' has no branches");
             }
 
-            if (branches.GroupBy(b => b).FirstOrDefault(g => g.Count() > 1) is { } duplicate)
+            // The first repeat, in declaration order: for `a, b, b, a`, `b`.
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (branches.FirstOrDefault(branch => !seen.Add(branch)) is { } duplicate)
             {
                 throw new InvalidOperationException(
-                    $"parallel group '{group}' has more than one branch named '{duplicate.Key}'");
+                    $"parallel group '{group}' has more than one branch named '{duplicate}'");
             }
         }
 
@@ -885,8 +889,9 @@ public sealed class StateGraph<TState>
             }
         }
 
-        foreach (var (node, policy) in _recoveryPolicies)
+        foreach (var node in InNodeOrder(_recoveryPolicies.Keys))
         {
+            var policy = _recoveryPolicies[node];
             if (!_nodes.TryGetValue(node, out var entry) || entry.Kind != NodeKind.Fallible)
             {
                 throw new InvalidOperationException(
@@ -900,7 +905,7 @@ public sealed class StateGraph<TState>
             }
         }
 
-        foreach (var node in _timeouts.Keys)
+        foreach (var node in InNodeOrder(_timeouts.Keys))
         {
             if (!_nodes.ContainsKey(node))
             {
@@ -937,6 +942,17 @@ public sealed class StateGraph<TState>
             BoundaryTimeouts = new Dictionary<string, TimeSpan>(_boundaryTimeouts),
             TimeoutRoutes = new Dictionary<string, string>(_timeoutRoutes),
         };
+    }
+
+    /// <summary>
+    /// <paramref name="names"/> in node declaration order, then any that aren't nodes, in ordinal order: the
+    /// order <see cref="Compile(CompilationOptions)"/> checks configuration in, as Rust's does
+    /// (STRATA-SPEC-006, section 3, rule 4).
+    /// </summary>
+    private List<string> InNodeOrder(IEnumerable<string> names)
+    {
+        var named = names.ToHashSet(StringComparer.Ordinal);
+        return [.. _nodeOrder.Where(named.Contains), .. named.Where(name => !_nodeOrder.Contains(name)).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>The identity <paramref name="options"/> give the graph, refusing a blank one or parts without an id.</summary>
