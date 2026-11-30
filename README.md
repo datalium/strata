@@ -134,7 +134,7 @@ Most run without an API key. The ones that need a model say so at the top of the
 
 **The wire formats:** from `0.9.0` until `1.0.0-rc.1`, no version changes one.
 
-`1.0.0-rc.1`, planned for 2026-12-14, adds a review of the public API in both engines, with checks in CI that catch a breaking change, a written stability promise and a support statement. It also brings the MCP client and read-only store opening. 1.0 follows once a team outside Datalium runs Strata in production, someone outside Datalium has reproduced the [benchmarks](benchmarks/RESULTS.md), and the checkpoint schema has stayed stable through a release. It doesn't wait for Strata Cloud.
+`1.0.0-rc.1`, planned for 2026-12-14, adds a review of the public API in both engines, with checks in CI that catch a breaking change, a written stability promise and a support statement ([STABILITY.md](STABILITY.md)). It also brings the MCP client and read-only store opening. 1.0 follows once a team outside Datalium runs Strata in production, someone outside Datalium has reproduced the [benchmarks](benchmarks/RESULTS.md), and the checkpoint schema has stayed stable through a release. It doesn't wait for Strata Cloud.
 
 The [Known limitations](https://strata.datalium.dev/reference/known-limitations/) page lists what isn't built yet, and what to do in the meantime.
 
@@ -155,6 +155,7 @@ The [Known limitations](https://strata.datalium.dev/reference/known-limitations/
 - **Questions and ideas:** [GitHub Discussions](https://github.com/datalium/strata/discussions)
 - **Bugs and feature requests:** [GitHub Issues](https://github.com/datalium/strata/issues)
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md). Every commit is signed off under the DCO
+- **Stability and support:** [STABILITY.md](STABILITY.md): what 1.x promises, how an API is retired, what's supported, and paid support
 - **Security issues:** [SECURITY.md](SECURITY.md). Please don't open a public issue
 - **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
