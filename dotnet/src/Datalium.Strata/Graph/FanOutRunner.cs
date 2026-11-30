@@ -70,7 +70,9 @@ internal static class FanOutRunner
     /// The fan-out fails transiently if a retry could meet the join (each transient failure counting
     /// as a branch that might succeed), carrying the longest retry hint among its failures
     /// (<c>design/25-Retry-Backoff.md</c>); the message names each failure in declaration order. A
-    /// branch that throws anything but a <see cref="NodeException"/> is a bug, rethrown as it is.
+    /// branch (or a join predicate) that throws anything but a <see cref="NodeException"/> is a bug,
+    /// rethrown as it is once every branch that started is completed, even if it had settled as the
+    /// join was decided.
     ///
     /// The attempt's token cancels every branch too; the fan-out then throws
     /// <see cref="OperationCanceledException"/> and the executor decides whether that was the run being
@@ -250,14 +252,14 @@ internal static class FanOutRunner
             new Branch<TResult>(inbox, index, names[index], task, token, timer, siblings.Token, settings).Watch();
         }
 
-        // Counts a settled branch towards the join and ends its scope.
+        // Counts a settled branch towards the join and ends its scope. A bug is rethrown once every other
+        // branch that started is completed.
         void Record(int index, Settled<TResult> settled)
         {
             if (settled.Bug is { } bug)
             {
                 scopes[index]!.Completed(BranchResult.Failed, bug);
-                GiveUp(reason: null);
-                ExceptionDispatchInfo.Capture(bug).Throw();
+                Raise(bug);
             }
 
             outcomes[index] = new BranchOutcome<TResult>
@@ -304,10 +306,9 @@ internal static class FanOutRunner
             {
                 return predicate(state);
             }
-            catch
+            catch (Exception ex)
             {
-                decided = true;
-                GiveUp(reason: null);
+                Raise(ex);
                 throw;
             }
         }
@@ -332,7 +333,11 @@ internal static class FanOutRunner
         async Task GiveUpAsync(BranchEndReason? reason)
         {
             startMore = false;
-            RecordSettled();
+            if (RecordSettled() is { } bug)
+            {
+                RaiseSettled(bug);
+            }
+
             siblings.Cancel();
             if (settings.WindsDown)
             {
@@ -351,18 +356,33 @@ internal static class FanOutRunner
             ReportCancelled(reason);
         }
 
-        // GiveUpAsync without waiting: for a bug, which propagates at once.
-        void GiveUp(BranchEndReason? reason)
+        // Ends the fan-out for an exception that propagates (a bug, or a predicate's NodeException): the
+        // branches that had settled count as what they were, the rest are told to stop and reported cancelled
+        // with no reason, and then the exception is rethrown. The join's predicate isn't asked again.
+        void Raise(Exception exception)
         {
+            decided = true;
             startMore = false;
-            RecordSettled();
+
+            // A settled branch's bug is reported on its branch; this one is rethrown.
+            _ = RecordSettled();
+            RaiseSettled(exception);
+        }
+
+        // Raise once the settled branches are recorded.
+        void RaiseSettled(Exception exception)
+        {
+            decided = true;
             siblings.Cancel();
-            ReportCancelled(reason);
+            ReportCancelled(reason: null);
+            ExceptionDispatchInfo.Capture(exception).Throw();
         }
 
         // The branches that had settled when the fan-out looked count as what they were, recorded in
-        // declaration order whatever order they settled in; a bug among them is left unreported.
-        void RecordSettled()
+        // declaration order whatever order they settled in. A bug among them is reported as its branch's
+        // failure, and the first in declaration order returned, for the caller to rethrow once every branch is
+        // completed.
+        Exception? RecordSettled()
         {
             List<(int Index, Settled<TResult> Settled)>? settled = null;
             while (inbox.TryTake(out var index, out var outcome))
@@ -372,19 +392,27 @@ internal static class FanOutRunner
 
             if (settled is null)
             {
-                return;
+                return null;
             }
 
             settled.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+            Exception? first = null;
             foreach (var (index, outcome) in settled)
             {
                 running[index] = false;
                 inFlight--;
-                if (outcome.Bug is null)
+                if (outcome.Bug is { } bug)
+                {
+                    scopes[index]!.Completed(BranchResult.Failed, bug);
+                    first ??= bug;
+                }
+                else
                 {
                     Record(index, outcome);
                 }
             }
+
+            return first;
         }
 
         void ReportCancelled(BranchEndReason? reason)

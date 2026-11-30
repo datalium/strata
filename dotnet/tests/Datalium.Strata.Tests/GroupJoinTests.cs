@@ -399,6 +399,86 @@ public class GroupJoinTests
             Story(events));
     }
 
+    // Branches that had settled when the group gave up (STRATA-SPEC-006, section 8, rules 9 and 11).
+
+    [Fact]
+    public async Task A_Bug_In_A_Branch_That_Settled_As_The_Group_Gave_Up_Propagates_After_Every_Branch_Completes()
+    {
+        var cancelled = new ConcurrentQueue<string>();
+
+        // `first` and `second` have both settled when the group looks: it sees `first`, whose success decides
+        // the join, and gives up with `second`'s bug among the branches that had settled.
+        var graph = Race(
+            new ParallelBranches<Job>()
+                .Branch("first", Answers("first", 80))
+                .Branch("second", (_, _, _) => throw new InvalidOperationException("the branch has a bug"))
+                .Branch("third", Hangs("third", cancelled)),
+            new ParallelGroupOptions<Job> { Join = JoinPolicy<Job>.FirstSuccess },
+            new ConcurrentQueue<BranchOutcomes<Job>>());
+
+        var (bug, events) = await RunToBug(graph);
+
+        Assert.Equal("the branch has a bug", Assert.IsType<InvalidOperationException>(bug).Message);
+        Assert.Equal(
+            [
+                "started Race/first",
+                "started Race/second",
+                "started Race/third",
+                "completed Race/first Succeeded",
+                "decided Race first_success met [first]",
+                "completed Race/second Failed",
+                "completed Race/third Cancelled",
+            ],
+            Story(events));
+    }
+
+    [Fact]
+    public async Task Branches_That_Settled_As_The_Group_Gave_Up_Are_Reported_In_Declaration_Order()
+    {
+        var gates = new[] { new TaskCompletionSource(), new TaskCompletionSource() };
+        Func<Job, NodeContext, CancellationToken, ValueTask<Job>> WaitsThenFails(string name, TaskCompletionSource gate) =>
+            async (_, _, _) =>
+            {
+                await gate.Task.ConfigureAwait(false);
+                throw NodeException.Fatal($"{name} failed");
+            };
+        var seen = new ConcurrentQueue<BranchOutcomes<Job>>();
+
+        // The group asks the predicate about `c` before it decides; the predicate lets `b` and then `a` go, and
+        // they settle there and then, in the reverse of their order, before the group gives up.
+        var graph = Race(
+            new ParallelBranches<Job>()
+                .Branch("a", WaitsThenFails("a", gates[0]))
+                .Branch("b", WaitsThenFails("b", gates[1]))
+                .Branch("c", Answers("c", 95)),
+            new ParallelGroupOptions<Job>
+            {
+                Join = JoinPolicy<Job>.FirstMatching(j =>
+                {
+                    gates[1].TrySetResult();
+                    gates[0].TrySetResult();
+                    return j.N >= 90;
+                }),
+            },
+            seen);
+
+        // Off the test's synchronization context, so a gate's continuation runs inline where it is released.
+        var (result, events) = await Task.Run(() => Run(graph));
+
+        Assert.Equal(["c"], Completed(result).Trail);
+        Assert.Equal(
+            [
+                "completed Race/c Succeeded",
+                "decided Race first_matching met [c]",
+                "completed Race/a Failed",
+                "completed Race/b Failed",
+            ],
+            Story(events).Where(line => !line.StartsWith("started", StringComparison.Ordinal)));
+        Assert.Equal(
+            [BranchStatus.Failed, BranchStatus.Failed, BranchStatus.Succeeded],
+            Assert.Single(seen).Select(o => o.Status));
+    }
+
     /// <summary>Runs <paramref name="graph"/>, which must throw: the exception, and the run's events.</summary>
     private static async Task<(Exception Bug, List<RunEvent> Events)> RunToBug(CompiledGraph<Job> graph)
     {
