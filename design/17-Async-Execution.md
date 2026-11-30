@@ -418,6 +418,8 @@ Built 2026-10-01 in both engines, in one change, as specified above. These are t
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `RunConfig` is `RunOptions`, .NET's name, and the prelude has it; `RunConfig` is a deprecated alias of it, so code written against it compiles with a warning. The snippets above keep the old name.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** a streaming run returns a named type, chunks first, in both engines (`design/52`, S4), not the `(JoinHandle, Receiver)` and `(Reader, Completion)` pairs above. Rust's `run_streaming`, `resume_streaming`, `recover_streaming` and their `_with` forms return `checkpoint::StreamingRun<S>`: `recv()` for the next chunk, `result()` for the run's result (a panic in the run resumes there, as from `run`'s own `await`; a task the runtime cancelled is `Failed` with `ExecutionAborted`; chunks not yet received are read and dropped), and `into_parts()` for tokio's receiver and handle. .NET's return `StreamingRun<TState>`, a sealed class with `Chunks`, `Completion` and a `Deconstruct`, so `var (reader, completion) = …` still compiles. The snippets above keep the pairs; `StreamingRun`'s docs and `CHANGELOG.md` ("Upgrading") have the new shape.
+
 ## Not built (deliberately out of scope)
 
 - **An async checkpoint store and an async Rust history store** (SG-11). Stores are called synchronously, through `spawn_blocking` in Rust. Since built: `design/19-Async-Queryable-Store.md`.

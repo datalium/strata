@@ -74,11 +74,12 @@ public sealed class StoreMemoryIndexOptions
 /// The memory retention driver's settings, from <c>Strata:Memory:Retention</c> (<c>design/45-Long-Term-Memory.md</c>,
 /// "Retention"): a round purges memories last written more than <see cref="OlderThan"/> ago, batch after batch.
 /// </summary>
-public sealed class MemoryRetentionOptions
+public sealed class MemoryRetentionDriverOptions
 {
     internal const string Section = "Memory:Retention";
 
     /// <summary>The wait between two rounds.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan Interval { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>The most records one purge deletes: 1 to <see cref="MemoryRecords.MaxLimit"/>. A round purges until one comes back short.</summary>
@@ -88,6 +89,7 @@ public sealed class MemoryRetentionOptions
     /// How long a memory is kept after it was last written. No default: an application says how long it keeps
     /// its memories, and the host doesn't start without it.
     /// </summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan? OlderThan { get; set; }
 
     /// <summary>Only this namespace; every namespace when <see langword="null"/>.</summary>

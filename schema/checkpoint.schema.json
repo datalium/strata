@@ -78,7 +78,7 @@
         },
         "reviewer": {
           "type": "string",
-          "description": "Who answered: the signal's reviewer_token, an identity (never a credential)."
+          "description": "Who answered: the signal's reviewer, an identity (never a credential)."
         },
         "overrides": {
           "type": "object",

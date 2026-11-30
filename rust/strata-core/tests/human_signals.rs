@@ -339,7 +339,7 @@ async fn a_string_override_still_writes_a_json_string() {
     };
     interrupted(graph.run("t", start, store.clone()).await);
 
-    let signal = approve("alice").with_field_override("note", "42");
+    let signal = approve("alice").with_override("note", "42");
     let state = completed(graph.resume("t", signal, store.clone()).await);
 
     assert_eq!(state.note.as_deref(), Some("42"));
@@ -381,6 +381,9 @@ async fn a_key_in_both_maps_is_refused_before_the_stamp() {
     let store = Arc::new(TestStore::default());
     interrupted(graph.run("t", fresh(), store.clone()).await);
 
+    // The deprecated string overrides still work until 2.0
+    // (`design/52-API-Review-1.0.md`, S5): the one test that uses them.
+    #[allow(deprecated)]
     let twice = approve("alice")
         .with_field_override("outcome", "x")
         .with_override("outcome", "y");

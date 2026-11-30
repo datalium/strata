@@ -114,6 +114,23 @@ public class HumanSignalTests
             .WithOverride("replicas", 3)
             .WithOverride("plan", JsonSerializer.SerializeToNode(new Plan(["drain", "rollback"])));
 
+    // --- The signal's shape -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_Signal_Built_With_An_Initializer_Records_Its_Reviewer()
+    {
+        var graph = Remediate(new Seen()).Compile();
+        var store = new InMemoryCheckpointStore();
+        Interrupted(await graph.RunAsync("t", Fresh(), store));
+
+        var signal = new HumanSignal { IsApproved = false, Reviewer = "bob@acme.io" };
+        Assert.Equal(Reject("bob@acme.io"), signal);
+        Assert.Equal(string.Empty, new HumanSignal().Reviewer);
+
+        var state = Completed(await graph.ResumeAsync("t", signal, store));
+        Assert.Equal("aborted by bob@acme.io", state.Outcome);
+    }
+
     // --- Typed overrides ----------------------------------------------------------------------------
 
     [Fact]
@@ -164,7 +181,7 @@ public class HumanSignalTests
         Interrupted(await graph.RunAsync("t", new Settings(1, DryRun: false, Note: null), store));
 
         var state = Completed(await graph.ResumeAsync(
-            "t", new HumanSignal(true, "alice", new Dictionary<string, string> { ["note"] = "42" }), store));
+            "t", HumanSignal.Approve("alice").WithOverride("note", "42"), store));
 
         Assert.Equal("42", state.Note);
     }
@@ -192,8 +209,11 @@ public class HumanSignalTests
         var store = new InMemoryCheckpointStore();
         Interrupted(await graph.RunAsync("t", Fresh(), store));
 
-        var twice = new HumanSignal(true, "alice", new Dictionary<string, string> { ["outcome"] = "x" })
-            .WithOverride("outcome", "y");
+        // The obsolete string map still works until 2.0 (design/52, S5): the one test that uses it.
+#pragma warning disable CS0618
+        var twice = Approve("alice") with { FieldOverrides = new Dictionary<string, string> { ["outcome"] = "x" } };
+#pragma warning restore CS0618
+        twice = twice.WithOverride("outcome", "y");
         var message = Refused(await graph.ResumeAsync("t", twice, store));
 
         Assert.Contains("override 'outcome' is set as both a string and a typed value", message);

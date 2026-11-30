@@ -1274,7 +1274,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     {
         Writable(ReadOnlyStores.Purge);
         ThreadQuery.CheckLimit(limit);
-        states ??= CheckpointRetention.Finished;
+        states ??= PurgeStates.Finished;
         if (states.Count == 0)
         {
             return 0;

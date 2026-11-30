@@ -88,7 +88,7 @@ public class FailedCheckpointFixtureParityTests
         store.Save(fixture);
 
         var result = await graph.ResumeAsync(
-            fixture.ThreadId, new HumanSignal(IsApproved: true, ReviewerToken: "x", FieldOverrides: null), store);
+            fixture.ThreadId, HumanSignal.Approve("x"), store);
 
         // `Prepare` did not run again: the fixture's state is the one it had when `Charge` failed.
         var state = Assert.IsType<GraphExecutionResult<StateGraphRecoveryTests.PaymentState>.Completed>(result).State;

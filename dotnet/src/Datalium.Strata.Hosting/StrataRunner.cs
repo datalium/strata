@@ -31,6 +31,7 @@ public sealed class StrataLeaseOptions
     /// How long a lease lasts unless renewed; a run renews it every third of this. Not set (the default):
     /// runs take no lease. Every worker on a thread uses leases, or none does.
     /// </summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan? Ttl { get; set; }
 }
 

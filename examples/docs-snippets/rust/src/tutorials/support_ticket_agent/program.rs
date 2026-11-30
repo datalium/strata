@@ -171,9 +171,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let ticket = Ticket::new(TICKET_ID, "My invoice total looks wrong this month");
-    let (handle, mut chunks) =
-        graph.run_streaming_with(TICKET_ID, ticket, checkpoints.clone(), config);
-    while let Some(chunk) = chunks.recv().await {
+    let mut run = graph.run_streaming_with(TICKET_ID, ticket, checkpoints.clone(), config);
+    while let Some(chunk) = run.recv().await {
         match chunk.chunk_type {
             StreamChunkType::NodeStart => println!("-> {}", chunk.node_name),
             StreamChunkType::Token => {
@@ -184,7 +183,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     println!();
-    println!("{}", describe(&handle.await?));
+    println!("{}", describe(&run.result().await));
     Ok(())
 }
 

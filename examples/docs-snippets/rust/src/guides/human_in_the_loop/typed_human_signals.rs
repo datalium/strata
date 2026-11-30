@@ -205,12 +205,9 @@ async fn refuse_then_fail_then_correct() -> Result<(), Box<dyn Error>> {
     use datalium_strata::store::CheckpointStore;
 
     let wrong_type = HumanSignal::approve("alice@example.com").with_override("replicas", "six");
-    let as_string = HumanSignal::approve("alice@example.com").with_field_override("replicas", "6");
-    let in_both_maps = HumanSignal::approve("alice@example.com")
-        .with_field_override("note", "a")
-        .with_override("note", "b");
+    let as_string = HumanSignal::approve("alice@example.com").with_override("replicas", "6");
 
-    for signal in [wrong_type, as_string, in_both_maps] {
+    for signal in [wrong_type, as_string] {
         let result = graph.resume("scale-search", signal, store.clone()).await;
         if let Some(StrataError::ExecutionAborted(message)) = result.error() {
             println!("Refused: {message}");
@@ -235,7 +232,6 @@ async fn refuse_then_fail_then_correct() -> Result<(), Box<dyn Error>> {
         [
             "failed to rehydrate state for thread 'scale-search': invalid type: string \"six\", expected u32",
             "failed to rehydrate state for thread 'scale-search': invalid type: string \"6\", expected u32",
-            "cannot resume thread 'scale-search': override 'note' is set as both a string and a typed value",
         ]
     );
     assert_eq!(waiting.status, CheckpointStatus::Interrupted);

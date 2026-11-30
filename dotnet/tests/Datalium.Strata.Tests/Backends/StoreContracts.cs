@@ -224,10 +224,7 @@ internal static class StoreContracts
         Assert.Equal(CheckpointStatus.Interrupted, persisted?.Status);
         Assert.Equal("ExecuteWireTransfer", persisted?.NextNode);
 
-        var signal = new HumanSignal(
-            IsApproved: true,
-            ReviewerToken: "token-abc",
-            FieldOverrides: new Dictionary<string, string> { ["approved_by"] = "admin_01" });
+        var signal = HumanSignal.Approve("token-abc").WithOverride("approved_by", "admin_01");
         var resumed = await StateGraphInterruptionTests.WireTransferGraph().ResumeAsync("wire-1", signal, store);
 
         var completed = Assert.IsType<GraphExecutionResult<StateGraphInterruptionTests.WireTransferState>.Completed>(resumed);

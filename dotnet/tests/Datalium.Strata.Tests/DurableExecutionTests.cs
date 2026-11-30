@@ -1007,7 +1007,7 @@ public class DurableExecutionTests(ITestOutputHelper output)
         CompiledGraph<Job> Named(string id) => Chain(journal, "A", "B", "C").Compile(
             new CompilationOptions { Checkpointing = CheckpointPolicy.EveryNode, GraphId = id });
         var billing = Named("billing");
-        static RunOptions Tenant(string tenant) => new() { Metadata = { ["tenant"] = tenant } };
+        static RunOptions Tenant(string tenant) => new() { Metadata = new Dictionary<string, string> { ["tenant"] = tenant } };
         await Crash(billing, journal, store, "acme-1", "B", Tenant("acme"));
         await Crash(billing, journal, store, "acme-2", "B", Tenant("acme"));
         await Crash(billing, journal, store, "other", "B", Tenant("other"));

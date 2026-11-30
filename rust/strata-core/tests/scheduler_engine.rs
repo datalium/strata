@@ -272,7 +272,7 @@ async fn every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_beh
             .recover_with("waiting", as_store.clone(), config.clone())
             .await,
     ];
-    for (handle, mut chunks) in [
+    for mut run in [
         graph
             .clone()
             .run_streaming_with("fresh", work(&[]), as_store.clone(), config.clone()),
@@ -286,8 +286,8 @@ async fn every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_beh
             .clone()
             .recover_streaming_with("waiting", as_store.clone(), config.clone()),
     ] {
-        results.push(handle.await.unwrap());
-        assert!(chunks.recv().await.is_none(), "a stream with no chunks");
+        assert!(run.recv().await.is_none(), "a stream with no chunks");
+        results.push(run.result().await);
     }
 
     for result in results {

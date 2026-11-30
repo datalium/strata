@@ -95,7 +95,7 @@ public class TelemetryTests
 
         await graph.RunAsync(
             "span-tree", new Job(1), new InMemoryCheckpointStore(),
-            new RunOptions { Metadata = { ["tenant"] = "acme" }, RunId = "exec-1" });
+            new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" }, RunId = "exec-1" });
         var run = spans.OfRun("span-tree");
 
         var root = Named(run, "strata.run");
@@ -431,7 +431,7 @@ public class TelemetryTests
         var store = new InMemoryCheckpointStore();
 
         await graph.RunAsync("metrics", new Job(1), store);
-        await graph.ResumeAsync("metrics", new HumanSignal(true, "x"), store);
+        await graph.ResumeAsync("metrics", HumanSignal.Approve("x"), store);
 
         var transitions = metrics.Of("strata.graph.transition", "strata.node.path", "MetricsClassify");
         Assert.Equal("MetricsApprove", Assert.Single(transitions).Tags["strata.next_node.path"]);

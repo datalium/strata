@@ -78,7 +78,7 @@ async fn cli_reads_the_log_a_rust_runtime_store_wrote_across_freeze_and_resume()
             graph.run("wire-1", initial, store.clone()).await,
             GraphExecutionResult::Interrupted { .. }
         ));
-        let signal = HumanSignal::approve("t").with_field_override("approved_by", "admin");
+        let signal = HumanSignal::approve("t").with_override("approved_by", "admin");
         assert!(matches!(
             graph.resume("wire-1", signal, store.clone()).await,
             GraphExecutionResult::Completed { .. }

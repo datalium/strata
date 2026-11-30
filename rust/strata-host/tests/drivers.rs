@@ -686,18 +686,12 @@ async fn a_driver_without_what_it_needs_stops_the_host_from_starting() {
             .await
             .starts_with("the retention driver needs an older_than")
     );
-    let mut unknown = RetentionDriver::new().with_older_than(month);
-    unknown.states = vec!["finished".to_string()];
-    assert_eq!(
-        refusal(Host::new().retain(store.clone(), unknown)).await,
-        "the retention driver doesn't know the thread state 'finished'"
-    );
 
-    // Named states are taken by name.
+    // Named states are kept as they are.
     let named = RetentionDriver::new()
         .with_older_than(month)
         .with_states([ThreadState::Failed]);
-    assert_eq!(named.states, ["failed"]);
+    assert_eq!(named.states, [ThreadState::Failed]);
 }
 
 #[tokio::test(start_paused = true)]

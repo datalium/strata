@@ -35,10 +35,10 @@ public class RunMetadataTests
     private static RunOptions With(params (string Key, string Value)[] metadata) =>
         new() { Metadata = metadata.ToDictionary(m => m.Key, m => m.Value) };
 
-    private static HumanSignal NoSignal() => new(IsApproved: true, ReviewerToken: "x");
+    private static HumanSignal NoSignal() => HumanSignal.Approve("x");
 
     private static HumanSignal ApproveAs(string who) =>
-        new(true, "token", new Dictionary<string, string> { ["approved_by"] = who });
+        HumanSignal.Approve("token").WithOverride("approved_by", who);
 
     /// <summary>
     /// <c>Draft</c> (n * 2) -> <c>Approve</c> (a boundary) -> <c>Send</c> (n + 1), which records the
@@ -113,6 +113,32 @@ public class RunMetadataTests
         await graph.RunAsync("t", new Job(1, [], null), store, With(("tenant", "acme")));
 
         Assert.Equal(new Dictionary<string, string> { ["tenant"] = "acme" }, store.Load("t")!.Metadata);
+    }
+
+    [Fact]
+    public async Task Neither_The_Run_Options_Nor_A_Stored_Checkpoint_Hand_Out_A_Map_That_Changes_It()
+    {
+        var graph = new StateGraph<Job>()
+            .AddNode("Approve", job => job)
+            .AddInterruptBoundary("Approve")
+            .AddNode("Send", job => job)
+            .AddEdge("Approve", "Send")
+            .Compile();
+        var store = new InMemoryCheckpointStore();
+        var mine = new Dictionary<string, string> { ["tenant"] = "acme" };
+
+        await graph.RunAsync("t", new Job(1, [], null), store, new RunOptions { Metadata = mine });
+        mine["tenant"] = "globex";
+
+        var stored = store.Load("t")!;
+        Assert.Equal("acme", stored.Metadata!["tenant"]);
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)stored.Metadata)["tenant"] = "globex");
+        Assert.Equal("acme", store.Load("t")!.Metadata!["tenant"]);
+
+        // A checkpoint built by hand keeps its own copy too.
+        var built = stored with { Metadata = mine };
+        mine["tenant"] = "initech";
+        Assert.Equal("globex", built.Metadata!["tenant"]);
     }
 
     [Fact]

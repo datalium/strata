@@ -309,7 +309,7 @@ internal sealed class Seen : ILoggerProvider
 
     public RecoveryDriverOptions? Recovery { get; set; }
 
-    public RetentionOptions? Retention { get; set; }
+    public RetentionDriverOptions? Retention { get; set; }
 
     public string? Failure { get; set; }
 
@@ -371,7 +371,7 @@ internal sealed class StopOnceEveryDriverRan(
             seen.LeaseTtl = services.GetRequiredService<StrataRunner<Refund>>().CreateOptions().Lease?.Ttl;
             seen.Wake = services.GetRequiredService<IOptionsMonitor<WakeDriverOptions>>().Get(graph);
             seen.Recovery = services.GetRequiredService<IOptionsMonitor<RecoveryDriverOptions>>().Get(graph);
-            seen.Retention = services.GetRequiredService<IOptions<RetentionOptions>>().Value;
+            seen.Retention = services.GetRequiredService<IOptions<RetentionDriverOptions>>().Value;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

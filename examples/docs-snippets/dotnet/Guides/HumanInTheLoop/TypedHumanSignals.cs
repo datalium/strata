@@ -137,11 +137,9 @@ public partial class TypedHumanSignalsSamples
         var messages = new List<string>();
         // docs:begin guides/human-in-the-loop/typed-human-signals/refused
         var wrongType = HumanSignal.Approve("alice@example.com").WithOverride("Replicas", "six");
-        var asString = new HumanSignal(true, "alice@example.com", new Dictionary<string, string> { ["Replicas"] = "6" });
-        var inBothMaps = new HumanSignal(true, "alice@example.com", new Dictionary<string, string> { ["Note"] = "a" })
-            .WithOverride("Note", "b");
+        var asString = HumanSignal.Approve("alice@example.com").WithOverride("Replicas", "6");
 
-        foreach (var signal in new[] { wrongType, asString, inBothMaps })
+        foreach (var signal in new[] { wrongType, asString })
         {
             if (await graph.ResumeAsync("scale-search", signal, store) is GraphExecutionResult<ScaleChange>.Failed refused)
             {
@@ -156,15 +154,13 @@ public partial class TypedHumanSignalsSamples
         Console.WriteLine($"Still {waiting!.Status}, resumed at: {waiting.ResumedAt ?? "-"}");
         // docs:end guides/human-in-the-loop/typed-human-signals/refused
 
-        Assert.Equal(3, messages.Count);
+        Assert.Equal(2, messages.Count);
         Assert.StartsWith(
             "failed to rehydrate state for thread 'scale-search': The JSON value could not be converted to ", messages[0]);
         Assert.Contains("Path: $.Replicas", messages[0]);
         Assert.StartsWith(
             "failed to rehydrate state for thread 'scale-search': The JSON value could not be converted to ", messages[1]);
         Assert.Contains("Path: $.Replicas", messages[1]);
-        Assert.Equal(
-            "cannot resume thread 'scale-search': override 'Note' is set as both a string and a typed value", messages[2]);
         Assert.Equal(CheckpointStatus.Interrupted, waiting.Status);
         Assert.Null(waiting.ResumedAt);
 

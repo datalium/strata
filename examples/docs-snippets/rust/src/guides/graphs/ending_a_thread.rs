@@ -87,15 +87,12 @@ fn show(result: &GraphExecutionResult<Transfer>) -> String {
 
 mod end {
     // docs:begin guides/graphs/ending-a-thread/end
-    use datalium_strata::checkpoint::{
-        CancelReason, END_REASON_KEY, ENDED_BY_KEY, GraphExecutionResult, ThreadEnd,
-    };
+    use datalium_strata::checkpoint::{CancelReason, GraphExecutionResult, ThreadEnd};
     use datalium_strata::context::RunOptions;
 
     // docs:hide
     use super::*;
     use datalium_strata::StrataError;
-    use datalium_strata::checkpoint::END_REQUESTED;
     use datalium_strata::schema::CheckpointStatus;
 
     #[tokio::test]
@@ -130,11 +127,13 @@ mod end {
             .expect("a checkpoint");
         let metadata = checkpoint.metadata.clone().unwrap_or_default();
         println!(
-            "checkpoint: status {:?}, next {:?}, {END_REASON_KEY}={}, {ENDED_BY_KEY}={}, ticket={}",
+            "checkpoint: status {:?}, next {:?}, {}={}, {}={}, ticket={}",
             checkpoint.status,
             checkpoint.next_node,
-            metadata[END_REASON_KEY],
-            metadata[ENDED_BY_KEY],
+            ThreadEnd::REASON_KEY,
+            metadata[ThreadEnd::REASON_KEY],
+            ThreadEnd::ENDED_BY_KEY,
+            metadata[ThreadEnd::ENDED_BY_KEY],
             metadata["ticket"]
         );
         // docs:end guides/graphs/ending-a-thread/end
@@ -145,8 +144,8 @@ mod end {
         );
         assert_eq!(checkpoint.status, CheckpointStatus::Ended);
         assert_eq!(checkpoint.next_node, None);
-        assert_eq!(metadata[END_REASON_KEY], END_REQUESTED);
-        assert_eq!(metadata[ENDED_BY_KEY], "oncall");
+        assert_eq!(metadata[ThreadEnd::REASON_KEY], ThreadEnd::REQUESTED);
+        assert_eq!(metadata[ThreadEnd::ENDED_BY_KEY], "oncall");
         assert_eq!(metadata["ticket"], "OPS-7");
 
         // An answer that arrives after the end is refused, and writes nothing.
@@ -174,7 +173,10 @@ mod end {
             .await;
         assert_eq!(show(&again), show(&result));
         let checkpoint = store.load("transfer-acme").await.unwrap().unwrap();
-        assert_eq!(checkpoint.metadata.unwrap()[ENDED_BY_KEY], "oncall");
+        assert_eq!(
+            checkpoint.metadata.unwrap()[ThreadEnd::ENDED_BY_KEY],
+            "oncall"
+        );
     }
 }
 

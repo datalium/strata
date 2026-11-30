@@ -22,7 +22,7 @@ public sealed record HumanDecision
     /// <summary>The signal's <see cref="HumanSignal.IsApproved"/>.</summary>
     public required bool IsApproved { get; init; }
 
-    /// <summary>The signal's <see cref="HumanSignal.ReviewerToken"/>: who answered.</summary>
+    /// <summary>The signal's <see cref="HumanSignal.Reviewer"/>: who answered.</summary>
     public required string Reviewer { get; init; }
 
     /// <summary>
@@ -39,7 +39,7 @@ public sealed record HumanDecision
     {
         Boundary = boundary,
         IsApproved = signal.IsApproved,
-        Reviewer = signal.ReviewerToken,
+        Reviewer = signal.Reviewer,
         Overrides = Freeze(signal.EffectiveOverrides(out _)),
         DecidedAt = decidedAt,
     };

@@ -121,7 +121,7 @@ public class CloudLiveTests
 
         Assert.NotNull(handled);
         Assert.Equal(DecisionOutcome.Resumed, handled.Outcome);
-        Assert.Equal("sg18-live-reviewer", handled.Decision.Signal.ReviewerToken);
+        Assert.Equal("sg18-live-reviewer", handled.Decision.Signal.Reviewer);
 
         // Who decided is the console's verified identity, not the reviewer token (contract §5, SG-38).
         Assert.Equal("dev-console", handled.Decision.DecidedBy);

@@ -13,6 +13,7 @@ use std::time::Duration;
 use datalium_strata::checkpoint::{CheckpointQuery, CheckpointStore, ThreadQuery};
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
+use datalium_strata::store::ThreadState;
 use datalium_strata_host::{
     DeltaSettings, GroupCommitSettings, LeaseSettings, OffloadSettings, PostgresSettings,
     RedisSettings, RetrySettings, SqliteSettings, StrataSettings,
@@ -91,7 +92,7 @@ fn settings_come_from_any_serde_source() {
         "runs": { "lease": { "owner": "worker-7", "ttl": 30 } },
         "wake": { "interval": "2s", "batch_size": 10, "metadata": { "graph": "investigation" }, "match_graph": false },
         "recovery": { "interval": 15, "stale_after": "10m", "max_recoveries": 3, "max_concurrency": 4 },
-        "retention": { "interval": "10m", "older_than": "30d", "states": ["completed", "failed"] }
+        "retention": { "interval": "10m", "older_than": "30d", "states": ["completed", "Failed"] }
     }))
     .unwrap();
 
@@ -157,7 +158,70 @@ fn settings_come_from_any_serde_source() {
         settings.retention.older_than,
         Some(Duration::from_secs(30 * 86_400))
     );
-    assert_eq!(settings.retention.states, ["completed", "failed"]);
+    assert_eq!(
+        settings.retention.states,
+        [ThreadState::Completed, ThreadState::Failed]
+    );
+}
+
+/// A duration may be written as .NET writes a `TimeSpan`, so one value reads
+/// the same in both engines; a bare number is seconds here (days in .NET).
+/// Retention states are read in any case, as .NET binds them, and an unknown
+/// one fails when the settings are read (`design/52-API-Review-1.0.md`, S8).
+#[test]
+fn durations_take_dotnet_s_form_and_names_are_read_in_any_case() {
+    let settings: StrataSettings = serde_json::from_value(json!({
+        "redis": { "finished_thread_ttl": "30.00:00:00", "retry": { "initial_delay": "00:00:00.1" } },
+        "runs": { "lease": { "ttl": "00:00:30" } },
+        "recovery": { "interval": 30, "stale_after": "00:10:00" },
+        "retention": { "older_than": "1.02:03:04", "states": ["COMPLETED", "ended", "Cancelled"] }
+    }))
+    .unwrap();
+    assert_eq!(
+        settings.redis.finished_thread_ttl,
+        Some(Duration::from_secs(30 * 86_400))
+    );
+    assert_eq!(
+        settings.redis.retry.initial_delay,
+        Duration::from_millis(100)
+    );
+    assert_eq!(settings.runs.lease.ttl, Some(Duration::from_secs(30)));
+    assert_eq!(settings.recovery.interval, Duration::from_secs(30));
+    assert_eq!(
+        settings.recovery.stale_after,
+        Some(Duration::from_secs(600))
+    );
+    assert_eq!(
+        settings.retention.older_than,
+        Some(Duration::from_secs(86_400 + 2 * 3600 + 3 * 60 + 4))
+    );
+    assert_eq!(
+        settings.retention.states,
+        [
+            ThreadState::Completed,
+            ThreadState::Ended,
+            ThreadState::Cancelled
+        ]
+    );
+
+    let unknown = serde_json::from_value::<StrataSettings>(
+        json!({ "retention": { "states": ["finished"] } }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert_eq!(
+        unknown,
+        "retention.states: 'finished' is not a thread state: use interrupted, failed, cancelled, resumed, completed, ended, running"
+    );
+    let malformed = serde_json::from_value::<StrataSettings>(
+        json!({ "runs": { "lease": { "ttl": "24:00:00" } } }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert_eq!(
+        malformed,
+        "'24:00:00' is not a duration: .NET's form is [d.]hh:mm:ss[.fffffff], with hours below 24 and minutes and seconds below 60"
+    );
 }
 
 #[test]
@@ -232,11 +296,9 @@ fn a_duration_that_makes_no_sense_is_refused_with_what_to_write() {
         serde_json::from_value::<StrataSettings>(json!({ "wake": { "interval": "soon" } }))
             .unwrap_err()
             .to_string();
-    assert!(
-        refused.starts_with(
-            "'soon' is not a duration: use a number of seconds, or a number with ms, s, m, h or d"
-        ),
-        "{refused}"
+    assert_eq!(
+        refused,
+        "'soon' is not a duration: use a number of seconds, a number with ms, s, m, h or d, or [d.]hh:mm:ss"
     );
     let fractional: StrataSettings =
         serde_json::from_value(json!({ "wake": { "interval": 0.25 } })).unwrap();
@@ -526,7 +588,7 @@ async fn redis_settings_open_stores_with_the_prefix_and_the_ttl() {
 /// none, and `config_with` gives every run its slots.
 #[test]
 fn the_scheduler_section_opens_a_scheduler() {
-    use datalium_strata_host::{ReservationSettings, SchedulerSettings};
+    use datalium_strata_host::{SchedulerSettings, SlotReservationSettings};
 
     let settings: StrataSettings = serde_json::from_value(json!({
         "scheduler": {
@@ -546,7 +608,7 @@ fn the_scheduler_section_opens_a_scheduler() {
     assert_eq!(
         scheduler.reservations,
         [{
-            let mut reservation_settings = ReservationSettings::default();
+            let mut reservation_settings = SlotReservationSettings::default();
             reservation_settings.min_priority = 3;
             reservation_settings.slots = 4;
             reservation_settings

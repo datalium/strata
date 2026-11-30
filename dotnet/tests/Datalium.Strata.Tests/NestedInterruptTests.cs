@@ -67,10 +67,10 @@ public class NestedInterruptTests
     private static GraphExecutionResult<Order>.Interrupted Interrupted(GraphExecutionResult<Order> result) =>
         Assert.IsType<GraphExecutionResult<Order>.Interrupted>(result);
 
-    private static HumanSignal NoSignal() => new(IsApproved: true, ReviewerToken: "x", FieldOverrides: null);
+    private static HumanSignal NoSignal() => HumanSignal.Approve("x");
 
     private static HumanSignal ApproveAs(string who) =>
-        new(IsApproved: true, ReviewerToken: "token", FieldOverrides: new Dictionary<string, string> { ["approved_by"] = who });
+        HumanSignal.Approve("token").WithOverride("approved_by", who);
 
     [Fact]
     public async Task A_Child_Boundary_Freezes_The_Whole_Run_At_The_Subgraph_Node()
@@ -184,15 +184,10 @@ public class NestedInterruptTests
         var graph = ParentAround(ReviewChild()).Compile();
         var store = new InMemoryCheckpointStore();
         Interrupted(await graph.RunAsync("t", NewOrder(5), store));
-        var signal = new HumanSignal(
-            IsApproved: true,
-            ReviewerToken: "token",
-            FieldOverrides: new Dictionary<string, string>
-            {
-                ["approved_by"] = "admin_01",
-                // Only the parent has a `log`, and it is not what was reviewed.
-                ["log"] = "tampered",
-            });
+        var signal = HumanSignal.Approve("token")
+            .WithOverride("approved_by", "admin_01")
+            // Only the parent has a `log`, and it is not what was reviewed.
+            .WithOverride("log", "tampered");
 
         var state = Completed(await graph.ResumeAsync("t", signal, store));
 
@@ -600,7 +595,7 @@ public class NestedInterruptTests
     private static Desk NewDesk() => new(5, [], null, null);
 
     private static HumanSignal EscalateAs(string who) =>
-        new(IsApproved: true, ReviewerToken: "token", FieldOverrides: new Dictionary<string, string> { ["escalated_by"] = who });
+        HumanSignal.Approve("token").WithOverride("escalated_by", who);
 
     [Fact]
     public async Task One_Resume_Can_Send_Different_Overrides_To_The_Parent_And_The_Child()

@@ -88,12 +88,12 @@ fn graph_around(
 /// Runs `graph` under `run_streaming` and collects every chunk it emits.
 async fn stream(graph: CompiledGraph<Report>) -> (Vec<StreamChunk>, GraphExecutionResult<Report>) {
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
-    let (handle, mut receiver) = Arc::new(graph).run_streaming("t", report(), store);
+    let mut run = Arc::new(graph).run_streaming("t", report(), store);
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
-    (chunks, handle.await.unwrap())
+    (chunks, run.result().await)
 }
 
 fn completed(result: GraphExecutionResult<Report>) -> Report {
@@ -228,17 +228,14 @@ async fn concurrent_producers_overrun_the_bounded_channel_and_nothing_is_dropped
     let graph = Arc::new(graph_around(branches, None).unwrap());
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
 
-    let (handle, mut receiver) = graph.run_streaming("t", report(), store);
+    let mut run = graph.run_streaming("t", report(), store);
     sleep(Duration::from_millis(200));
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
 
-    assert_eq!(
-        completed(handle.await.unwrap()).results,
-        vec!["a", "b", "c"]
-    );
+    assert_eq!(completed(run.result().await).results, vec!["a", "b", "c"]);
     for label in ["a", "b", "c"] {
         let expected: Vec<String> = (0..PER_BRANCH).map(|i| format!("{label}{i}")).collect();
         assert_eq!(tokens_from(&chunks, &format!("Gather/{label}")), expected);

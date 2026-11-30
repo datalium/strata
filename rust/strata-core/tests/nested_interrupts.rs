@@ -173,7 +173,7 @@ fn interrupted<S>(result: GraphExecutionResult<S>) -> (String, String, S) {
 }
 
 fn approve_as(who: &str) -> HumanSignal {
-    HumanSignal::approve("token").with_field_override("approved_by", who)
+    HumanSignal::approve("token").with_override("approved_by", who)
 }
 
 #[tokio::test]
@@ -313,9 +313,9 @@ async fn field_overrides_reach_the_childs_state_and_not_the_parents() {
     let store = Arc::new(TestStore::default());
     interrupted(graph.run("t", order(5), store.clone()).await);
     let signal = HumanSignal::approve("token")
-        .with_field_override("approved_by", "admin_01")
+        .with_override("approved_by", "admin_01")
         // Only the parent has a `log`, and it is not what was reviewed.
-        .with_field_override("log", "tampered");
+        .with_override("log", "tampered");
 
     let state = completed(graph.resume("t", signal, store.clone()).await);
 
@@ -680,13 +680,13 @@ async fn run_streaming_starts_the_subgraph_node_but_does_not_end_it_when_its_chi
     let graph = Arc::new(parent_around(review_child()).compile().unwrap());
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
 
-    let (handle, mut receiver) = graph.run_streaming("t", order(5), store);
+    let mut run = graph.run_streaming("t", order(5), store);
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push((chunk.chunk_type, chunk.node_name.to_string()));
     }
 
-    let (suspended, _, _) = interrupted(handle.await.unwrap());
+    let (suspended, _, _) = interrupted(run.result().await);
     assert_eq!(suspended, "Work");
     assert!(chunks.contains(&(StreamChunkType::NodeStart, "Work".to_string())));
     assert!(!chunks.contains(&(StreamChunkType::NodeEnd, "Work".to_string())));
@@ -920,7 +920,7 @@ fn a_desk() -> Desk {
 }
 
 fn escalate_as(who: &str) -> HumanSignal {
-    HumanSignal::approve("token").with_field_override("escalated_by", who)
+    HumanSignal::approve("token").with_override("escalated_by", who)
 }
 
 #[tokio::test]

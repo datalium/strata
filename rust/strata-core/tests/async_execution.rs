@@ -13,7 +13,7 @@ use datalium_strata::BoxFuture;
 
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{
-    CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
+    CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal, StreamingRun,
 };
 use datalium_strata::graph::{NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
@@ -85,9 +85,9 @@ fn completed(result: GraphExecutionResult<Doc>) -> Doc {
     }
 }
 
-async fn drain(mut receiver: tokio::sync::mpsc::Receiver<StreamChunk>) -> Vec<StreamChunk> {
+async fn drain<S>(run: &mut StreamingRun<S>) -> Vec<StreamChunk> {
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
     chunks
@@ -176,10 +176,10 @@ async fn an_async_streaming_node_emits_through_its_context() {
             .unwrap(),
     );
 
-    let (handle, receiver) = graph.run_streaming("t", doc(), Arc::new(TestStore::default()));
-    let chunks = drain(receiver).await;
+    let mut run = graph.run_streaming("t", doc(), Arc::new(TestStore::default()));
+    let chunks = drain(&mut run).await;
 
-    assert_eq!(completed(handle.await.unwrap()).text, "hello world");
+    assert_eq!(completed(run.result().await).text, "hello world");
     let shape: Vec<(StreamChunkType, String, String)> = chunks
         .iter()
         .map(|c| (c.chunk_type, c.node_name.to_string(), c.content.to_string()))
@@ -309,15 +309,15 @@ async fn an_async_streaming_branch_streams_as_group_slash_branch() {
             .unwrap(),
     );
 
-    let (handle, receiver) = graph.run_streaming("t", doc(), Arc::new(TestStore::default()));
-    let tokens: Vec<(String, String)> = drain(receiver)
+    let mut run = graph.run_streaming("t", doc(), Arc::new(TestStore::default()));
+    let tokens: Vec<(String, String)> = drain(&mut run)
         .await
         .into_iter()
         .filter(|c| c.chunk_type == StreamChunkType::Token)
         .map(|c| (c.node_name.to_string(), c.content.to_string()))
         .collect();
 
-    completed(handle.await.unwrap());
+    completed(run.result().await);
     assert_eq!(
         tokens,
         vec![("Gather/Acme".to_string(), "quote".to_string())]

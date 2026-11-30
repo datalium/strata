@@ -177,7 +177,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
 
                 using (var host = builder.Build())
                 {
-                    var retention = host.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
+                    var retention = host.Services.GetRequiredService<IOptions<RetentionDriverOptions>>().Value;
                     Assert.Equal((TimeSpan.FromHours(1), TimeSpan.FromDays(30), 1000), (retention.Interval, retention.OlderThan, retention.BatchSize));
                     Assert.IsType<SqliteCheckpointStore>(host.Services.GetRequiredService<ICheckpointStore>());
                     await host.StartAsync();
@@ -221,7 +221,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
                 var sqlite = host.Services.GetRequiredService<IOptions<StrataSqliteOptions>>().Value;
                 Assert.True(sqlite.Deltas.Enabled);
                 Assert.True(sqlite.Offload.Enabled);
-                Assert.Equal(TimeSpan.FromDays(30), host.Services.GetRequiredService<IOptions<RetentionOptions>>().Value.OlderThan);
+                Assert.Equal(TimeSpan.FromDays(30), host.Services.GetRequiredService<IOptions<RetentionDriverOptions>>().Value.OlderThan);
 
                 // The store offloads a large value into the folder.
                 await host.StartAsync();

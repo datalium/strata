@@ -25,7 +25,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::duration;
+use crate::{duration, named};
 
 /// The counter of driver rounds, by `strata.driver` (`wake`, `recovery`,
 /// `retention`, `memory-retention`, or a task's name) and `strata.outcome`
@@ -395,9 +395,11 @@ pub struct RetentionDriver {
     /// start without it.
     #[serde(deserialize_with = "duration::optional")]
     pub older_than: Option<Duration>,
-    /// The thread states purged, by name. Empty (the default): `completed`
+    /// The thread states purged, named in any case in settings (`completed`,
+    /// `Completed`), as .NET binds them. Empty (the default): `completed`
     /// and `ended`.
-    pub states: Vec<String>,
+    #[serde(deserialize_with = "named::thread_states")]
+    pub states: Vec<ThreadState>,
 }
 
 impl Default for RetentionDriver {
@@ -432,33 +434,22 @@ impl RetentionDriver {
     }
 
     pub fn with_states(mut self, states: impl IntoIterator<Item = ThreadState>) -> Self {
-        self.states = states
-            .into_iter()
-            .map(|state| state.as_str().to_string())
-            .collect();
+        self.states = states.into_iter().collect();
         self
     }
 
-    fn purge_states(&self) -> Result<PurgeStates, String> {
+    fn purge_states(&self) -> PurgeStates {
         if self.states.is_empty() {
-            return Ok(PurgeStates::finished());
+            PurgeStates::finished()
+        } else {
+            PurgeStates::of(self.states.iter().copied())
         }
-        let states = self
-            .states
-            .iter()
-            .map(|name| {
-                ThreadState::parse(name).ok_or_else(|| {
-                    format!("the retention driver doesn't know the thread state '{name}'")
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(PurgeStates::of(states))
     }
 }
 
 /// The memory retention driver's settings (`design/45-Long-Term-Memory.md`,
 /// "Hosting"): how often it purges long-term memory, and what. Mirrors the
-/// .NET `MemoryRetentionOptions`.
+/// .NET `MemoryRetentionDriverOptions`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -789,13 +780,7 @@ impl Host {
                     .to_string(),
             );
         }
-        let states = match driver.purge_states() {
-            Ok(states) => states,
-            Err(refusal) => {
-                self.refusals.push(refusal);
-                PurgeStates::finished()
-            }
-        };
+        let states = driver.purge_states();
         let (interval, batch_size) = (driver.interval, driver.batch_size);
         let older_than = driver.older_than.unwrap_or_default();
         self.add("retention", "retention".to_string(), interval, {

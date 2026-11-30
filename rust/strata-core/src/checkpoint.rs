@@ -70,8 +70,9 @@ pub use crate::store::{
 
 /// Human approval data injected on resume (STRATA-SPEC-002's `HumanSignal`).
 /// Its overrides are merged into the frozen state's JSON object before it's
-/// rehydrated back into `S`: `field_overrides` as JSON strings, `overrides`
-/// with their JSON type (`design/21-Typed-Human-Signals.md`).
+/// rehydrated back into `S`, with their JSON type
+/// (`design/21-Typed-Human-Signals.md`). Build one with [`Self::approve`],
+/// [`Self::reject`] or [`Self::new`], then [`Self::with_override`].
 ///
 /// A resume that answers an interrupt boundary records the signal as the
 /// level's [`HumanDecision`], which every node after it sees
@@ -83,7 +84,7 @@ pub use crate::store::{
 /// Resuming a `failed` or `cancelled` thread takes a signal too, but uses
 /// only its overrides: no decision is recorded, no reject route is taken,
 /// and the level keeps the decision it already had, so a retry keeps the
-/// original approver. `is_approved` and `reviewer_token` mean nothing there.
+/// original approver. `is_approved` and `reviewer` mean nothing there.
 /// By convention, pass `HumanSignal::approve(who)` with the overrides. An
 /// outer level's entry in `LevelSignals` is the same
 /// (`design/16-Nested-Interrupts.md`, "Resuming a failed thread").
@@ -96,8 +97,14 @@ pub struct HumanSignal {
     /// Who answered: an identity such as a user id or an email address, never
     /// a credential. The engine persists it in checkpoints and shows it to
     /// every node and observer.
-    pub reviewer_token: String,
+    pub reviewer: String,
     /// Overrides written as JSON strings, whatever the field's type.
+    /// Deprecated: [`Self::with_override`]`(key, "text")` writes the same JSON
+    /// string.
+    #[deprecated(
+        since = "1.0.0-rc.1",
+        note = "use `with_override(key, \"text\")` or `overrides`, which write the same JSON string"
+    )]
     pub field_overrides: HashMap<String, String>,
     /// Overrides written with their JSON type: `3`, `true`,
     /// `serde_json::to_value(&plan)?`. A JSON null sets the field to null.
@@ -113,7 +120,7 @@ impl HumanSignal {
     pub fn new(is_approved: bool, reviewer: impl Into<String>) -> Self {
         Self {
             is_approved,
-            reviewer_token: reviewer.into(),
+            reviewer: reviewer.into(),
             ..Self::default()
         }
     }
@@ -122,7 +129,7 @@ impl HumanSignal {
     pub fn approve(reviewer: impl Into<String>) -> Self {
         Self {
             is_approved: true,
-            reviewer_token: reviewer.into(),
+            reviewer: reviewer.into(),
             ..Self::default()
         }
     }
@@ -131,7 +138,7 @@ impl HumanSignal {
     pub fn reject(reviewer: impl Into<String>) -> Self {
         Self {
             is_approved: false,
-            reviewer_token: reviewer.into(),
+            reviewer: reviewer.into(),
             ..Self::default()
         }
     }
@@ -144,7 +151,13 @@ impl HumanSignal {
         self
     }
 
-    /// This signal with one more override written as a JSON string.
+    /// This signal with one more override written as a JSON string. Deprecated:
+    /// [`Self::with_override`] with a string writes the same JSON string.
+    #[deprecated(
+        since = "1.0.0-rc.1",
+        note = "use `with_override(key, \"text\")`, which writes the same JSON string"
+    )]
+    #[allow(deprecated)]
     pub fn with_field_override(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.field_overrides.insert(key.into(), value.into());
         self
@@ -153,6 +166,8 @@ impl HumanSignal {
     /// Every override as a JSON value, sorted by key: the string ones as JSON
     /// strings, the typed ones as they are. A key set in both maps is an
     /// error.
+    // The engine applies the deprecated string overrides until 2.0 removes them.
+    #[allow(deprecated)]
     pub(crate) fn effective_overrides(&self) -> Result<serde_json::Map<String, Value>, String> {
         let mut effective: serde_json::Map<String, Value> = self
             .field_overrides
@@ -177,7 +192,7 @@ impl HumanSignal {
         HumanDecision {
             boundary: boundary.to_string(),
             is_approved: self.is_approved,
-            reviewer: self.reviewer_token.clone(),
+            reviewer: self.reviewer.clone(),
             overrides: self.effective_overrides().unwrap_or_default(),
             decided_at: decided_at.to_string(),
         }
@@ -192,7 +207,7 @@ impl HumanSignal {
 /// A level is addressed by the names of the subgraph nodes leading to it from
 /// the graph `resume` is called on: `&[]` is that graph itself, `&["Work"]` the
 /// child running inside its `Work` node, `&["Work", "Inner"]` that child's
-/// child. A signal for an outer level applies its `field_overrides` to the state
+/// child. A signal for an outer level applies its overrides to the state
 /// the level's subgraph node started with, before the node re-enters its child,
 /// so they reach the `output` mapper that folds the child's result back. Only
 /// its overrides are used there: an outer level isn't waiting at a boundary of
@@ -661,9 +676,9 @@ pub enum CancelReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadEnd {
     /// Who ended it, when known: an operator, a service, a reviewer. Recorded
-    /// as [`ENDED_BY_KEY`].
+    /// as [`ThreadEnd::ENDED_BY_KEY`].
     pub ended_by: Option<String>,
-    /// Why: [`END_REQUESTED`] for every caller's end, [`END_TIMED_OUT`] for
+    /// Why: [`ThreadEnd::REQUESTED`] for every caller's end, [`ThreadEnd::TIMED_OUT`] for
     /// the engine's.
     pub(crate) reason: &'static str,
 }
@@ -672,12 +687,29 @@ impl Default for ThreadEnd {
     fn default() -> Self {
         Self {
             ended_by: None,
-            reason: END_REQUESTED,
+            reason: ThreadEnd::REQUESTED,
         }
     }
 }
 
 impl ThreadEnd {
+    /// The checkpoint `metadata` key an end's reason is recorded under
+    /// (`design/28-Ending-A-Thread.md`). .NET's `ThreadEnd.ReasonKey`.
+    pub const REASON_KEY: &'static str = "strata.end_reason";
+
+    /// The checkpoint `metadata` key [`ThreadEnd::ended_by`] is recorded
+    /// under. .NET's `ThreadEnd.EndedByKey`.
+    pub const ENDED_BY_KEY: &'static str = "strata.ended_by";
+
+    /// The reason a caller's end records: it was asked for. .NET's
+    /// `ThreadEnd.Requested`.
+    pub const REQUESTED: &'static str = "requested";
+
+    /// The reason an end records when a wait timed out with no timeout route
+    /// (`design/29-Event-Waits-And-Timers.md`). Only the engine ends a thread
+    /// with it. .NET's `ThreadEnd.TimedOut`.
+    pub const TIMED_OUT: &'static str = "timed_out";
+
     /// An end by nobody in particular.
     pub fn new() -> Self {
         Self::default()
@@ -692,21 +724,21 @@ impl ThreadEnd {
     }
 }
 
-/// The checkpoint `metadata` key an end's reason is recorded under
-/// (`design/28-Ending-A-Thread.md`). Mirrors .NET's `ThreadEnd.ReasonKey`.
-pub const END_REASON_KEY: &str = "strata.end_reason";
+/// Moved to [`ThreadEnd::REASON_KEY`], as .NET's `ThreadEnd.ReasonKey`.
+#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::REASON_KEY`")]
+pub const END_REASON_KEY: &str = ThreadEnd::REASON_KEY;
 
-/// The checkpoint `metadata` key [`ThreadEnd::ended_by`] is recorded under.
-/// Mirrors .NET's `ThreadEnd.EndedByKey`.
-pub const ENDED_BY_KEY: &str = "strata.ended_by";
+/// Moved to [`ThreadEnd::ENDED_BY_KEY`], as .NET's `ThreadEnd.EndedByKey`.
+#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::ENDED_BY_KEY`")]
+pub const ENDED_BY_KEY: &str = ThreadEnd::ENDED_BY_KEY;
 
-/// The reason a caller's end records: it was asked for.
-pub const END_REQUESTED: &str = "requested";
+/// Moved to [`ThreadEnd::REQUESTED`], as .NET's `ThreadEnd.Requested`.
+#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::REQUESTED`")]
+pub const END_REQUESTED: &str = ThreadEnd::REQUESTED;
 
-/// The reason an end records when a wait timed out with no timeout route
-/// (`design/29-Event-Waits-And-Timers.md`). Only the engine ends a thread with
-/// it. Mirrors .NET's `ThreadEnd.TimedOut`.
-pub const END_TIMED_OUT: &str = "timed_out";
+/// Moved to [`ThreadEnd::TIMED_OUT`], as .NET's `ThreadEnd.TimedOut`.
+#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::TIMED_OUT`")]
+pub const END_TIMED_OUT: &str = ThreadEnd::TIMED_OUT;
 
 /// How many times an end reloads a thread that changed under it before giving
 /// up.
@@ -1228,10 +1260,91 @@ impl Drop for CloseOnDrop {
     }
 }
 
-type StreamingRun<S> = (
-    JoinHandle<GraphExecutionResult<S>>,
-    tokio::sync::mpsc::Receiver<StreamChunk>,
-);
+/// A run driven on a tokio task that streams its chunks as it goes: what
+/// [`CompiledGraph::run_streaming`], [`CompiledGraph::resume_streaming`] and
+/// [`CompiledGraph::recover_streaming`] (and their `_with` forms) return.
+/// Receive its chunks with [`Self::recv`] until it says `None`, which it does
+/// however the run ends, then await [`Self::result`]. .NET's
+/// `StreamingRun<TState>` has the same two parts in the same order: `Chunks`,
+/// then `Completion`.
+///
+/// ```no_run
+/// # use std::sync::Arc;
+/// # use datalium_strata::graph::CompiledGraph;
+/// # use datalium_strata::store::CheckpointStore;
+/// # async fn example(graph: Arc<CompiledGraph<String>>, store: Arc<dyn CheckpointStore>) {
+/// let mut run = graph.run_streaming("t", "draft".to_string(), store);
+/// while let Some(chunk) = run.recv().await {
+///     print!("{}", chunk.content);
+/// }
+/// let result = run.result().await;
+/// # }
+/// ```
+///
+/// Its fields are private, so a later 1.x can give it more (the run's id, a
+/// way to cancel only this run) without a break
+/// (`design/52-API-Review-1.0.md`, S4). [`Self::into_parts`] hands out the
+/// channel's receiver and the task's handle, for code that wants the tokio
+/// types themselves (`select!` over several runs, aborting the task).
+///
+/// Dropping it doesn't cancel the run, but the stream then has no reader: a
+/// node's next chunk fails with [`StrataError::ChannelClosed`], as it always
+/// has when the receiver is dropped. A run is cancelled through
+/// [`RunOptions::with_cancellation`].
+#[derive(Debug)]
+#[must_use = "a streaming run's chunks and result are read from it"]
+pub struct StreamingRun<S> {
+    chunks: tokio::sync::mpsc::Receiver<StreamChunk>,
+    result: JoinHandle<GraphExecutionResult<S>>,
+}
+
+impl<S> StreamingRun<S> {
+    fn new(
+        chunks: tokio::sync::mpsc::Receiver<StreamChunk>,
+        result: JoinHandle<GraphExecutionResult<S>>,
+    ) -> Self {
+        Self { chunks, result }
+    }
+
+    /// The run's next chunk, in the order the run emitted them, or `None`
+    /// once the run has ended and every chunk has been received.
+    pub async fn recv(&mut self) -> Option<StreamChunk> {
+        self.chunks.recv().await
+    }
+
+    /// The run's result, once it ends: what `run`, `resume` or `recover`
+    /// would have returned. Chunks not yet received are read and discarded
+    /// until the run ends, so the run never waits for a reader.
+    ///
+    /// A panic in the run (a node that panics) resumes here, on the caller,
+    /// as it would from `run`'s own `await`, and as awaiting a faulted
+    /// `Completion` throws in .NET. A run whose task was cancelled because
+    /// the runtime shut down is `Failed` with
+    /// [`StrataError::ExecutionAborted`].
+    pub async fn result(self) -> GraphExecutionResult<S> {
+        let Self { mut chunks, result } = self;
+        while chunks.recv().await.is_some() {}
+        match result.await {
+            Ok(result) => result,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(_) => GraphExecutionResult::failed(StrataError::ExecutionAborted(
+                "the runtime shut down while the run was running".to_string(),
+            )),
+        }
+    }
+
+    /// The two parts, chunks first: the channel's receiver and the run's
+    /// task. Awaiting the handle gives tokio's `JoinError` for a panic or a
+    /// cancelled task, where [`Self::result`] resumes the panic.
+    pub fn into_parts(
+        self,
+    ) -> (
+        tokio::sync::mpsc::Receiver<StreamChunk>,
+        JoinHandle<GraphExecutionResult<S>>,
+    ) {
+        (self.chunks, self.result)
+    }
+}
 
 impl<S> CompiledGraph<S>
 where
@@ -1327,7 +1440,7 @@ where
     }
 
     /// Rehydrates the frozen state for `thread_id` from `store`, merges in
-    /// `signal.field_overrides`, and continues execution from the
+    /// `signal`'s overrides, and continues execution from the
     /// checkpoint's `next_node`.
     ///
     /// If the checkpoint nests a child's (an interrupt inside a subgraph — see
@@ -1443,7 +1556,7 @@ where
             }
             .in_current_span(),
         );
-        (handle, receiver)
+        StreamingRun::new(receiver, handle)
     }
 
     /// A resume of the outermost graph: loads its checkpoint, settles the
@@ -2162,7 +2275,7 @@ where
             }
             .in_current_span(),
         );
-        (handle, receiver)
+        StreamingRun::new(receiver, handle)
     }
 
     /// The hop limit in effect at `level` of a run of this graph
@@ -3390,7 +3503,7 @@ where
             }
             .in_current_span(),
         );
-        (handle, receiver)
+        StreamingRun::new(receiver, handle)
     }
 
     async fn recover_from_store(&self, run: RunRefs<'_>) -> GraphExecutionResult<S> {
@@ -4061,7 +4174,7 @@ async fn end_on_timeout<S: DeserializeOwned>(
     };
     let end = ThreadEnd {
         ended_by: None,
-        reason: END_TIMED_OUT,
+        reason: ThreadEnd::TIMED_OUT,
     };
     if let Some(held) = acquire_lease(thread_id, store, level).await {
         return held;
@@ -4124,9 +4237,9 @@ fn ended_checkpoint(
     end: &ThreadEnd,
     now: &str,
 ) -> Checkpoint {
-    let mut engine = HashMap::from([(END_REASON_KEY.to_string(), end.reason.to_string())]);
+    let mut engine = HashMap::from([(ThreadEnd::REASON_KEY.to_string(), end.reason.to_string())]);
     if let Some(ended_by) = &end.ended_by {
-        engine.insert(ENDED_BY_KEY.to_string(), ended_by.clone());
+        engine.insert(ThreadEnd::ENDED_BY_KEY.to_string(), ended_by.clone());
     }
     versioned(Checkpoint {
         schema_version: String::new(),
@@ -4287,14 +4400,7 @@ mod tests {
             .run("thread_hitl_demo", initial_state(), store.clone())
             .await;
 
-        let mut overrides = HashMap::new();
-        overrides.insert("approved_by".to_string(), "admin_01".to_string());
-        let signal = HumanSignal {
-            is_approved: true,
-            reviewer_token: "token-abc".to_string(),
-            field_overrides: overrides,
-            ..Default::default()
-        };
+        let signal = HumanSignal::approve("token-abc").with_override("approved_by", "admin_01");
 
         let result = graph
             .resume("thread_hitl_demo", signal, store.clone())
@@ -4496,14 +4602,14 @@ mod tests {
             greeted: false,
         };
 
-        let (handle, mut receiver) = graph.run_streaming("thread_stream", initial, store);
+        let mut run = graph.run_streaming("thread_stream", initial, store);
 
         let mut chunks = Vec::new();
-        while let Some(chunk) = receiver.recv().await {
+        while let Some(chunk) = run.recv().await {
             chunks.push(chunk);
         }
 
-        let result = handle.await.unwrap();
+        let result = run.result().await;
         match result {
             GraphExecutionResult::Completed { state, .. } => {
                 assert!(state.greeted);
@@ -4845,12 +4951,7 @@ mod tests {
         let store = Arc::new(TestStore::default());
         graph.run("t", payment_state(), store.clone()).await;
 
-        let signal = HumanSignal {
-            is_approved: true,
-            reviewer_token: "op".to_string(),
-            field_overrides: HashMap::from([("prepared".to_string(), "not-a-bool".to_string())]),
-            ..Default::default()
-        };
+        let signal = HumanSignal::approve("op").with_override("prepared", "not-a-bool");
         // The override is a string in a bool field, so rehydrating refuses it:
         // proof the override reached the failed node's state.
         match graph.resume("t", signal, store.clone()).await {
@@ -5034,16 +5135,16 @@ mod tests {
         );
         let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
 
-        let (handle, mut receiver) = graph.run_streaming("t", payment_state(), store);
+        let mut run = graph.run_streaming("t", payment_state(), store);
         let mut errors = Vec::new();
-        while let Some(chunk) = receiver.recv().await {
+        while let Some(chunk) = run.recv().await {
             if chunk.chunk_type == StreamChunkType::Error {
                 errors.push((chunk.node_name.to_string(), chunk.content.to_string()));
             }
         }
 
         assert!(matches!(
-            handle.await.unwrap(),
+            run.result().await,
             GraphExecutionResult::Completed { .. }
         ));
         assert_eq!(

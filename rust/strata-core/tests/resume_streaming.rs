@@ -13,7 +13,7 @@ use datalium_strata::BoxFuture;
 
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{
-    CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
+    CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal, StreamingRun,
 };
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
@@ -99,9 +99,9 @@ fn store() -> Arc<dyn CheckpointStore> {
     Arc::new(TestStore::default())
 }
 
-async fn drain(mut receiver: tokio::sync::mpsc::Receiver<StreamChunk>) -> Vec<StreamChunk> {
+async fn drain<S>(run: &mut StreamingRun<S>) -> Vec<StreamChunk> {
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
     chunks
@@ -109,13 +109,10 @@ async fn drain(mut receiver: tokio::sync::mpsc::Receiver<StreamChunk>) -> Vec<St
 
 /// Runs `graph` under `run_streaming` up to its first interrupt.
 async fn freeze(graph: &Arc<CompiledGraph<Job>>, store: &Arc<dyn CheckpointStore>) {
-    let (handle, receiver) = graph.clone().run_streaming("t", job(), store.clone());
-    drain(receiver).await;
+    let mut run = graph.clone().run_streaming("t", job(), store.clone());
+    drain(&mut run).await;
     assert!(
-        matches!(
-            handle.await.unwrap(),
-            GraphExecutionResult::Interrupted { .. }
-        ),
+        matches!(run.result().await, GraphExecutionResult::Interrupted { .. }),
         "expected the run to freeze"
     );
 }
@@ -130,8 +127,8 @@ async fn resume(
     store: &Arc<dyn CheckpointStore>,
     signal: HumanSignal,
 ) -> (Vec<StreamChunk>, GraphExecutionResult<Job>) {
-    let (handle, receiver) = graph.clone().resume_streaming("t", signal, store.clone());
-    (drain(receiver).await, handle.await.unwrap())
+    let mut run = graph.clone().resume_streaming("t", signal, store.clone());
+    (drain(&mut run).await, run.result().await)
 }
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
@@ -237,7 +234,7 @@ async fn the_humans_field_overrides_are_applied_before_the_streaming_node_runs()
     );
     let store = store();
     freeze(&graph, &store).await;
-    let signal = approve().with_field_override("who", "alice");
+    let signal = approve().with_override("who", "alice");
 
     let (chunks, result) = resume(&graph, &store, signal).await;
 
@@ -346,13 +343,13 @@ async fn a_resumed_streaming_node_past_the_channel_bound_loses_no_tokens() {
     let store = store();
     freeze(&graph, &store).await;
 
-    let (handle, receiver) = graph
+    let mut run = graph
         .clone()
         .resume_streaming("t", approve(), store.clone());
     sleep(Duration::from_millis(200));
-    let chunks = drain(receiver).await;
+    let chunks = drain(&mut run).await;
 
-    completed(handle.await.unwrap());
+    completed(run.result().await);
     let expected: Vec<String> = (0..TOKENS).map(|i| i.to_string()).collect();
     assert_eq!(tokens_from(&chunks, "Talk"), expected);
 }
@@ -464,7 +461,7 @@ async fn the_humans_overrides_reach_the_childs_state_before_it_streams() {
     let graph = parent_around(child, None);
     let store = store();
     freeze(&graph, &store).await;
-    let signal = approve().with_field_override("who", "alice");
+    let signal = approve().with_override("who", "alice");
 
     let (chunks, result) = resume(&graph, &store, signal).await;
 

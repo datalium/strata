@@ -741,12 +741,12 @@ async fn item_chunks_stream_under_the_item_path() {
             .unwrap(),
     );
 
-    let (handle, mut receiver) =
+    let mut streamed =
         graph
             .clone()
             .run_streaming("t", case(&["a", "b"]), Arc::new(TestStore::default()));
     let mut tokens = Vec::new();
-    while let Some(chunk) = tokio::time::timeout(PATIENCE, receiver.recv())
+    while let Some(chunk) = tokio::time::timeout(PATIENCE, streamed.recv())
         .await
         .unwrap()
     {
@@ -756,7 +756,7 @@ async fn item_chunks_stream_under_the_item_path() {
     }
 
     assert!(matches!(
-        handle.await.unwrap(),
+        streamed.result().await,
         GraphExecutionResult::Completed { .. }
     ));
     assert_eq!(

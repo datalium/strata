@@ -216,16 +216,16 @@ async fn wake_one_thread() {
     let now = Utc::now() + chrono::Duration::hours(5);
 
     // docs:begin guides/graphs/event-waits-and-timers/wake-one
-    let (handle, mut chunks) =
+    let mut run =
         orders
             .clone()
             .resume_streaming("order-1005", LevelSignals::due_at(now), store.clone());
     // docs:end guides/graphs/event-waits-and-timers/wake-one
     let mut nodes = Vec::new();
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         nodes.push(chunk.node_name);
     }
-    let result = handle.await.expect("the woken run");
+    let result = run.result().await;
     assert!(
         matches!(&result, GraphExecutionResult::Completed { state: order, .. } if order.shipped)
     );

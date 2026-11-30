@@ -171,7 +171,7 @@ public class MemoryHostingTests
         Assert.Equal("account", memory.TenantKey);
         Assert.Equal((MemoryIndexKind.Hnsw, 12, 32), (memory.Index.Kind, memory.Index.M, memory.Index.EfConstruction));
         Assert.Equal(MemoryIndex.Hnsw(12, 32), memory.Index.ToIndex());
-        var retention = host.Services.GetRequiredService<IOptions<MemoryRetentionOptions>>().Value;
+        var retention = host.Services.GetRequiredService<IOptions<MemoryRetentionDriverOptions>>().Value;
         Assert.Equal(
             (TimeSpan.FromMinutes(10), 25, TimeSpan.FromDays(365), "incidents", "acme"),
             (retention.Interval, retention.BatchSize, retention.OlderThan, retention.Namespace, retention.Tenant));
@@ -188,7 +188,7 @@ public class MemoryHostingTests
         var memory = provider.GetRequiredService<IOptions<StrataMemoryHostOptions>>().Value;
         Assert.Equal((0, null, null, null, null, "tenant"), (memory.Dimensions, memory.Table, memory.Prefix, memory.Extension, memory.Model, memory.TenantKey));
         Assert.Equal(MemoryIndex.None, memory.Index.ToIndex());
-        var retention = provider.GetRequiredService<IOptions<MemoryRetentionOptions>>().Value;
+        var retention = provider.GetRequiredService<IOptions<MemoryRetentionDriverOptions>>().Value;
         Assert.Equal((TimeSpan.FromHours(1), 1000, null, null, null), (retention.Interval, retention.BatchSize, retention.OlderThan, retention.Namespace, retention.Tenant));
     }
 

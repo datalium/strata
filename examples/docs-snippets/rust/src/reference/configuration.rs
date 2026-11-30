@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use datalium_strata::CancellationToken;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, StateGraph};
-use datalium_strata_host::{Host, StrataSettings};
+use datalium_strata::store::ThreadState;
+use datalium_strata_host::{Host, MemoryIndexKind, StrataSettings};
 use serde::{Deserialize, Serialize};
 
 use crate::child::TempDir;
@@ -75,9 +76,16 @@ fn strata_json_parses() {
         settings.retention.older_than,
         Some(Duration::from_secs(30 * 86_400))
     );
-    assert_eq!(settings.retention.states, ["completed", "ended", "failed"]);
+    assert_eq!(
+        settings.retention.states,
+        [
+            ThreadState::Completed,
+            ThreadState::Ended,
+            ThreadState::Failed
+        ]
+    );
     assert_eq!(settings.memory.dimensions, Some(1536));
-    assert_eq!(settings.memory.index.kind, "hnsw");
+    assert_eq!(settings.memory.index.kind, MemoryIndexKind::Hnsw);
     assert_eq!(
         settings.memory.retention.namespace.as_deref(),
         Some("incidents")

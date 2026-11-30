@@ -215,7 +215,7 @@ public sealed partial class CompiledGraph<TState>
     private static Checkpoint Failing(Checkpoint running, string error, string now)
     {
         var node = running.NextNode ?? running.SuspendedNode;
-        var metadata = new Dictionary<string, string>(running.Metadata ?? [])
+        var metadata = new Dictionary<string, string>(running.Metadata ?? new Dictionary<string, string>())
         {
             ["error"] = error,
             ["error_kind"] = "fatal",
@@ -290,7 +290,7 @@ public sealed partial class CompiledGraph<TState>
     /// <summary>
     /// Like <see cref="ResumeAsync(string, HumanSignal, ICheckpointStore, CancellationToken)"/>, but
     /// drives the resumed run on a background <see cref="Task"/> and streams its
-    /// <c>StreamChunk</c>s to the returned reader, the way <see cref="RunStreaming(string, TState, ICheckpointStore, CancellationToken)"/>
+    /// <c>StreamChunk</c>s to the returned run's <see cref="StreamingRun{TState}.Chunks"/>, the way <see cref="RunStreaming(string, TState, ICheckpointStore, CancellationToken)"/>
     /// does for a fresh run — so a streaming node the run reaches <i>after</i> the interrupt boundary
     /// works.
     ///
@@ -299,20 +299,20 @@ public sealed partial class CompiledGraph<TState>
     /// subgraph node emits a new <c>NodeStart</c> (its first one, from the run that froze, never got a
     /// <c>NodeEnd</c>) and the child's chunks follow, named <c>"&lt;subgraph&gt;/&lt;child node&gt;"</c>.
     /// A checkpoint that can't be resumed (none for the thread, already resumed, unsupported version)
-    /// ends the stream with no chunks and the task yields <c>Failed</c>, exactly as
+    /// ends the stream with no chunks and its <see cref="StreamingRun{TState}.Completion"/> yields <c>Failed</c>, exactly as
     /// <see cref="ResumeAsync(string, HumanSignal, ICheckpointStore, CancellationToken)"/> would return it.
     /// </summary>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) ResumeStreaming(
+    public StreamingRun<TState> ResumeStreaming(
         string threadId, HumanSignal signal, ICheckpointStore store, CancellationToken cancellationToken = default) =>
         ResumeStreaming(threadId, new LevelSignals(signal), store, NoOptions, cancellationToken);
 
     /// <inheritdoc cref="ResumeStreaming(string, HumanSignal, ICheckpointStore, CancellationToken)"/>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) ResumeStreaming(
+    public StreamingRun<TState> ResumeStreaming(
         string threadId, LevelSignals signals, ICheckpointStore store, CancellationToken cancellationToken = default) =>
         ResumeStreaming(threadId, signals, store, NoOptions, cancellationToken);
 
     /// <inheritdoc cref="ResumeStreaming(string, HumanSignal, ICheckpointStore, CancellationToken)"/>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) ResumeStreaming(
+    public StreamingRun<TState> ResumeStreaming(
         string threadId,
         HumanSignal signal,
         ICheckpointStore store,
@@ -321,7 +321,7 @@ public sealed partial class CompiledGraph<TState>
         ResumeStreaming(threadId, new LevelSignals(signal), store, options, cancellationToken);
 
     /// <inheritdoc cref="ResumeStreaming(string, HumanSignal, ICheckpointStore, CancellationToken)"/>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) ResumeStreaming(
+    public StreamingRun<TState> ResumeStreaming(
         string threadId,
         LevelSignals signals,
         ICheckpointStore store,
@@ -785,7 +785,7 @@ public sealed partial class CompiledGraph<TState>
 
     /// <summary>
     /// Like <see cref="RunAsync(string, TState, ICheckpointStore, CancellationToken)"/>, but drives the
-    /// graph on a background <see cref="Task"/> and streams <c>StreamChunk</c>s to the returned reader
+    /// graph on a background <see cref="Task"/> and streams <c>StreamChunk</c>s to the returned <see cref="StreamingRun{TState}"/>'s <see cref="StreamingRun{TState}.Chunks"/>
     /// as nodes run, instead of only handing back a final state once the whole graph finishes. This is
     /// the integration point STRATA-SPEC-001 describes, via
     /// <see cref="Streaming.StreamContext.ForNode"/> (one context per node, sharing a single channel).
@@ -804,14 +804,14 @@ public sealed partial class CompiledGraph<TState>
     /// subgraph node's own <c>NodeStart</c> and <c>NodeEnd</c>.
     ///
     /// The stream ends when the run ends, whatever the outcome. A node stopped by cancellation gets no
-    /// <c>NodeEnd</c>, and the completion says why the stream ended.
+    /// <c>NodeEnd</c>, and its <see cref="StreamingRun{TState}.Completion"/> says why the stream ended.
     /// </summary>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) RunStreaming(
+    public StreamingRun<TState> RunStreaming(
         string threadId, TState initialState, ICheckpointStore store, CancellationToken cancellationToken = default) =>
         RunStreaming(threadId, initialState, store, NoOptions, cancellationToken);
 
     /// <inheritdoc cref="RunStreaming(string, TState, ICheckpointStore, CancellationToken)"/>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) RunStreaming(
+    public StreamingRun<TState> RunStreaming(
         string threadId,
         TState initialState,
         ICheckpointStore store,
@@ -830,7 +830,7 @@ public sealed partial class CompiledGraph<TState>
     /// (<c>design/40-Run-Scheduler.md</c>); a run it refuses ends the stream with no chunks. The run's span is a child of whatever is current
     /// here, which <see cref="Task.Run(Func{Task})"/> carries over.
     /// </summary>
-    private (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) Stream(
+    private StreamingRun<TState> Stream(
         string threadId,
         string channelName,
         ICheckpointStore store,
@@ -859,7 +859,7 @@ public sealed partial class CompiledGraph<TState>
                 context.Complete();
             }
         });
-        return (reader, completion);
+        return new StreamingRun<TState>(reader, completion);
     }
 
     /// <summary>

@@ -31,11 +31,25 @@ use datalium_strata_memory::{
 };
 use serde::Deserialize;
 
-use crate::duration;
 use crate::host::{MemoryRetentionDriver, RecoveryDriver, RetentionDriver, WakeDriver};
+use crate::{duration, named};
 
 /// Everything a host is configured with. Every part has defaults, so a
 /// source need only say what differs.
+///
+/// The keys are .NET's `Strata:` configuration keys in `snake_case`, with a
+/// few exceptions (`postgres.url` for `ConnectionString`, a Rust-only
+/// `postgres.pool_size`, no `cloud` section yet): the map is
+/// `design/35-Hosting-Integration.md`, "Settings keys".
+///
+/// - **A duration** is a number of **seconds** (`30`, `"30"`, `1.5`), a
+///   number with a unit (`"250ms"`, `"30s"`, `"5m"`, `"1h"`, `"30d"`), or
+///   .NET's `TimeSpan` form `[d.]hh:mm:ss[.fffffff]` (`"00:00:30"`,
+///   `"1.02:03:04"`). .NET reads a bare number as **days**: write
+///   `"00:00:30"` for a value both engines read alike.
+/// - **A name of a set** (`retention.states`, `memory.index.kind`) is read in
+///   any case, as .NET binds an enum. An unknown one fails when the settings
+///   are read.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -532,7 +546,10 @@ impl MemorySettings {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MemoryIndexSettings {
-    pub kind: String,
+    /// `none` or `hnsw`, in any case, as .NET's `MemoryIndexKind` binds. Any
+    /// other name fails when the settings are read.
+    #[serde(deserialize_with = "named::memory_index_kind")]
+    pub kind: MemoryIndexKind,
     pub m: u32,
     pub ef_construction: u32,
 }
@@ -540,7 +557,7 @@ pub struct MemoryIndexSettings {
 impl Default for MemoryIndexSettings {
     fn default() -> Self {
         Self {
-            kind: "none".to_string(),
+            kind: MemoryIndexKind::None,
             m: 16,
             ef_construction: 64,
         }
@@ -548,16 +565,43 @@ impl Default for MemoryIndexSettings {
 }
 
 impl MemoryIndexSettings {
-    /// The index, or the refusal of a kind that isn't `none` or `hnsw` (in
-    /// any case, as .NET's enum binds).
+    /// The index: `none`, or `hnsw` with `m` and `ef_construction`, which
+    /// must be within pgvector's limits ([`MemoryIndex::hnsw_with`]).
     pub fn index(&self) -> Result<MemoryIndex, MemoryStoreError> {
-        match self.kind.to_ascii_lowercase().as_str() {
-            "none" => Ok(MemoryIndex::None),
-            "hnsw" => MemoryIndex::hnsw_with(self.m, self.ef_construction),
-            other => Err(MemoryStoreError::new(format!(
-                "Strata's memory index kind '{other}' is unknown: use none or hnsw"
-            ))),
+        match self.kind {
+            MemoryIndexKind::None => Ok(MemoryIndex::None),
+            MemoryIndexKind::Hnsw => MemoryIndex::hnsw_with(self.m, self.ef_construction),
         }
+    }
+}
+
+/// The kind of a memory store's index, as settings name it
+/// ([`MemoryIndexSettings::kind`]): .NET's `MemoryIndexKind`. The index
+/// itself, with its parameters, is the memory crate's [`MemoryIndex`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum MemoryIndexKind {
+    /// No index: every search is exact. The default.
+    #[default]
+    None,
+    /// An HNSW index: approximate, for large stores.
+    Hnsw,
+}
+
+impl MemoryIndexKind {
+    /// The name settings use: `none` or `hnsw`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MemoryIndexKind::None => "none",
+            MemoryIndexKind::Hnsw => "hnsw",
+        }
+    }
+
+    /// The kind `name` names, in any case, or `None`.
+    pub fn parse(name: &str) -> Option<Self> {
+        [MemoryIndexKind::None, MemoryIndexKind::Hnsw]
+            .into_iter()
+            .find(|kind| kind.as_str().eq_ignore_ascii_case(name.trim()))
     }
 }
 
@@ -606,7 +650,7 @@ pub struct SchedulerSettings {
     #[serde(deserialize_with = "duration::optional")]
     pub max_queue_time: Option<Duration>,
     /// Slots kept for higher priorities.
-    pub reservations: Vec<ReservationSettings>,
+    pub reservations: Vec<SlotReservationSettings>,
     /// The metadata key that names a run's tenant.
     pub tenant_key: String,
     /// How many runs of one tenant may hold slots at once. Not set: no limit.
@@ -617,13 +661,19 @@ pub struct SchedulerSettings {
     pub tenant_max_queued: Option<u32>,
 }
 
-/// A reservation of slots for a priority and above, as settings can say it.
+/// A reservation of slots for a priority and above, as settings can say it:
+/// one `RunSchedulerOptions::with_reservation`, .NET's `StrataSlotReservation`
+/// (and its engine's `SlotReservation`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
 #[non_exhaustive]
-pub struct ReservationSettings {
+pub struct SlotReservationSettings {
     pub min_priority: i32,
     pub slots: u32,
 }
+
+/// Renamed [`SlotReservationSettings`], as .NET's `StrataSlotReservation`.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `SlotReservationSettings`")]
+pub type ReservationSettings = SlotReservationSettings;
 
 impl Default for SchedulerSettings {
     fn default() -> Self {

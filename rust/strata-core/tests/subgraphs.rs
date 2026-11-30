@@ -618,13 +618,13 @@ async fn run_streaming_reports_a_plain_childs_nodes_named_under_the_subgraph() {
     let graph = Arc::new(graph_around(arithmetic_child(), None).unwrap());
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
 
-    let (handle, mut receiver) = graph.run_streaming("t", order(5), store);
+    let mut run = graph.run_streaming("t", order(5), store);
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push((chunk.chunk_type, chunk.node_name.to_string()));
     }
 
-    assert_eq!(completed(handle.await.unwrap()).amount, 11);
+    assert_eq!(completed(run.result().await).amount, 11);
     // The child's nodes are visible, qualified by the subgraph node, and sit
     // between its own NodeStart and NodeEnd. `design/15` has the rules.
     let work: Vec<_> = chunks

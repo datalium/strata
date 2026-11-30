@@ -116,12 +116,12 @@ async fn stream_with(
     graph: CompiledGraph<Job>,
     store: Arc<dyn CheckpointStore>,
 ) -> (Vec<StreamChunk>, GraphExecutionResult<Job>) {
-    let (handle, mut receiver) = Arc::new(graph).run_streaming("t", job(), store);
+    let mut run = Arc::new(graph).run_streaming("t", job(), store);
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
-    (chunks, handle.await.unwrap())
+    (chunks, run.result().await)
 }
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
@@ -505,14 +505,14 @@ async fn a_child_streaming_past_the_channel_bound_loses_no_tokens() {
     let graph = Arc::new(parent_around(child, None));
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
 
-    let (handle, mut receiver) = graph.run_streaming("t", job(), store);
+    let mut run = graph.run_streaming("t", job(), store);
     sleep(Duration::from_millis(200));
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
 
-    completed(handle.await.unwrap());
+    completed(run.result().await);
     let expected: Vec<String> = (0..TOKENS).map(|i| i.to_string()).collect();
     assert_eq!(tokens_from(&chunks, "Work/Talk"), expected);
 }
@@ -555,10 +555,10 @@ async fn a_child_that_freezes_has_streamed_up_to_the_boundary_and_the_subgraph_n
 async fn a_streamed_child_that_froze_after_its_streaming_can_be_resumed() {
     let graph = Arc::new(parent_around(reviewed_child(), None));
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
-    let (handle, mut receiver) = graph.clone().run_streaming("t", job(), store.clone());
-    while receiver.recv().await.is_some() {}
+    let mut run = graph.clone().run_streaming("t", job(), store.clone());
+    while run.recv().await.is_some() {}
     assert!(matches!(
-        handle.await.unwrap(),
+        run.result().await,
         GraphExecutionResult::Interrupted { .. }
     ));
 
@@ -585,10 +585,10 @@ async fn a_resume_that_reaches_a_streaming_child_node_fails_there_like_a_flat_gr
         .unwrap();
     let graph = Arc::new(parent_around(child, None));
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
-    let (handle, mut receiver) = graph.clone().run_streaming("t", job(), store.clone());
-    while receiver.recv().await.is_some() {}
+    let mut run = graph.clone().run_streaming("t", job(), store.clone());
+    while run.recv().await.is_some() {}
     assert!(matches!(
-        handle.await.unwrap(),
+        run.result().await,
         GraphExecutionResult::Interrupted { .. }
     ));
 

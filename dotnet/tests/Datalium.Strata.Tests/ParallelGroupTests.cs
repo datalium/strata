@@ -299,7 +299,7 @@ public class ParallelGroupTests
         Assert.Equal(["a", "b"], interrupted.FrozenState.Results);
 
         var resumed = Completed(await graph.ResumeAsync(
-            "t", new HumanSignal(IsApproved: true, ReviewerToken: "x", FieldOverrides: null), store));
+            "t", HumanSignal.Approve("x"), store));
         Assert.Equal(["a", "b"], resumed.Results);
         Assert.Equal(["finished"], resumed.Notes);
     }

@@ -319,7 +319,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.AI.LongTermMemory
                 "inc-201",
                 new Incident("inc-201", "checkout", "Checkout pods out of memory again after this morning's deploy"),
                 new InMemoryCheckpointStore(),
-                new RunOptions { Metadata = { ["tenant"] = "acme" } });
+                new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" } });
             // docs:hide
 
             // Each tenant finds only its own inc-101.
@@ -330,7 +330,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.AI.LongTermMemory
                 "inc-201",
                 new Incident("inc-201", "checkout", "Checkout pods out of memory again after this morning's deploy"),
                 new InMemoryCheckpointStore(),
-                new RunOptions { Metadata = { ["tenant"] = "globex" } })).State;
+                new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "globex" } })).State;
             Assert.Equal(["inc-101 (0.67)"], globex.Similar);
             Assert.Equal("move the pods to another node pool", globex.Action);
 

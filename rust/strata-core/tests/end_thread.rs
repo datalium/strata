@@ -581,13 +581,13 @@ async fn a_resume_of_an_ended_thread_is_refused_and_writes_nothing() {
     );
     assert!(message.contains("was ended"), "{message}");
 
-    let (handle, mut chunks) =
+    let mut run =
         Arc::new(graph).resume_streaming("t", HumanSignal::approve("alice"), store.clone());
+    assert!(run.recv().await.is_none());
     assert!(matches!(
-        handle.await.unwrap(),
+        run.result().await,
         GraphExecutionResult::Failed { .. }
     ));
-    assert!(chunks.recv().await.is_none());
     assert_eq!(store.log("t"), log);
     assert_eq!(executed.load(Ordering::SeqCst), 0);
 }

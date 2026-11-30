@@ -459,6 +459,8 @@ Built 2026-10-02 in both engines, in one change, as specified above. These are t
   - Dropping `NodeCompleted` on the cancellation path fails 1 in each.
   - Stamping metadata only at the top level fails 3 in each (the nested fixtures and the resume-stamp test).
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** .NET's `RunOptions.Metadata` is an `IReadOnlyDictionary<string, string>`, like every other metadata parameter, and `Checkpoint.Metadata` an `IReadOnlyDictionary<string, string>?` that holds a read-only copy of the map it is given (`design/52`, S7's one fix now). `Metadata = { ["tenant"] = "acme" }` initializers become `Metadata = new Dictionary<string, string> { ["tenant"] = "acme" }`.
+
 ## Not built (deliberately out of scope)
 
 - ~~**Graph identity** (SG-13), for `strata.graph.id` / `strata.graph.version`~~ Built with SG-13 (`design/31-Graph-Identity.md`): the run span carries both, and `RunStarted` a `Graph`. A graph label on metrics is still not built.

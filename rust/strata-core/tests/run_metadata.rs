@@ -112,7 +112,7 @@ fn no_signal() -> HumanSignal {
 }
 
 fn approve_as(who: &str) -> HumanSignal {
-    HumanSignal::approve("token").with_field_override("approved_by", who)
+    HumanSignal::approve("token").with_override("approved_by", who)
 }
 
 type Metadata = HashMap<String, String>;
@@ -389,10 +389,9 @@ async fn a_streaming_run_with_a_reserved_key_is_refused() {
     let graph = Arc::new(parent(review_child(false, Seen::default())));
     let store = store();
 
-    let (handle, _chunks) =
-        graph.run_streaming_with("t", order(5), store.clone(), with(&[("attempts", "x")]));
+    let run = graph.run_streaming_with("t", order(5), store.clone(), with(&[("attempts", "x")]));
 
-    failed_message(handle.await.unwrap());
+    failed_message(run.result().await);
     assert!(store.load("t").unwrap().is_none());
 }
 

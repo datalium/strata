@@ -300,7 +300,7 @@ public class AsyncExecutionTests
         var store = new InMemoryCheckpointStore();
 
         Assert.IsType<GraphExecutionResult<Doc>.Interrupted>(await graph.RunAsync("t", NewDoc(), store));
-        var doc = Completed(await graph.ResumeAsync("t", new HumanSignal(true, "x"), store));
+        var doc = Completed(await graph.ResumeAsync("t", HumanSignal.Approve("x"), store));
 
         Assert.Equal(["draft", "send"], doc.Steps);
     }

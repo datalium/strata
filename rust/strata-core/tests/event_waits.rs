@@ -11,8 +11,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointLogPage, CheckpointQuery, CheckpointStore, CheckpointStoreError,
-    END_REASON_KEY, END_TIMED_OUT, EventSignal, GraphExecutionResult, HumanSignal,
-    LatestCheckpoint, ThreadCursor, ThreadPage, ThreadQuery, ThreadSummary, WakeReason,
+    EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, ThreadCursor, ThreadEnd,
+    ThreadPage, ThreadQuery, ThreadSummary, WakeReason,
 };
 use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
@@ -966,13 +966,15 @@ async fn a_wait_that_times_out_with_no_route_ends_the_thread() {
             .metadata
             .as_ref()
             .unwrap()
-            .get(END_REASON_KEY)
+            .get(ThreadEnd::REASON_KEY)
             .map(String::as_str),
-        Some(END_TIMED_OUT)
+        Some(ThreadEnd::TIMED_OUT)
     );
     // The query port finds threads that timed out.
     let timed_out = store
-        .list_threads(&ThreadQuery::default().with_metadata(END_REASON_KEY, END_TIMED_OUT))
+        .list_threads(
+            &ThreadQuery::default().with_metadata(ThreadEnd::REASON_KEY, ThreadEnd::TIMED_OUT),
+        )
         .await
         .unwrap();
     assert_eq!(timed_out.threads.len(), 1);

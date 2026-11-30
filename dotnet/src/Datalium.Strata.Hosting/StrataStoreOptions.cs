@@ -13,9 +13,11 @@ public sealed class StoreRetryOptions
     public int MaxAttempts { get; set; } = 4;
 
     /// <summary>The wait before the first repeat, doubled before each later one.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan InitialDelay { get; set; } = TimeSpan.FromMilliseconds(50);
 
     /// <summary>The longest wait between two attempts.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan MaxDelay { get; set; } = TimeSpan.FromSeconds(2);
 
     internal StoreRetryPolicy ToPolicy() =>
@@ -169,6 +171,7 @@ public sealed class StrataRedisOptions
     /// Lets a thread's keys expire this long after it completes or ends
     /// (<c>design/34-Storage-Hardening.md</c>, "Retention"). Off unless set.
     /// </summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan? FinishedThreadTtl { get; set; }
 
     /// <summary>How a call that failed for a transient reason is repeated.</summary>
@@ -214,8 +217,10 @@ public sealed class StrataCloudHostOptions
     public string? ApiKey { get; set; }
 
     /// <summary>How long a connection attempt may take.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>How long a request may take.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 }

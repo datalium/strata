@@ -15,8 +15,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointLogPage, CheckpointQuery, CheckpointStore, CheckpointStoreError,
-    END_REASON_KEY, END_TIMED_OUT, EventSignal, GraphExecutionResult, HumanSignal,
-    LatestCheckpoint, LeaseOptions, LevelSignals, ThreadPage, ThreadQuery, WakeReason,
+    EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, LeaseOptions, LevelSignals,
+    StreamingRun, ThreadEnd, ThreadPage, ThreadQuery, WakeReason,
 };
 use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{
@@ -223,27 +223,21 @@ impl CheckpointQuery for RacingStore {
     }
 }
 
-async fn drain(mut receiver: tokio::sync::mpsc::Receiver<StreamChunk>) -> Vec<StreamChunk> {
+async fn drain(run: &mut StreamingRun<Job>) -> Vec<StreamChunk> {
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push(chunk);
     }
     chunks
 }
 
-async fn stream(
-    (handle, receiver): (
-        tokio::task::JoinHandle<GraphExecutionResult<Job>>,
-        tokio::sync::mpsc::Receiver<StreamChunk>,
-    ),
-) -> (Vec<StreamChunk>, GraphExecutionResult<Job>) {
-    let chunks = tokio::time::timeout(PATIENCE, drain(receiver))
+async fn stream(mut run: StreamingRun<Job>) -> (Vec<StreamChunk>, GraphExecutionResult<Job>) {
+    let chunks = tokio::time::timeout(PATIENCE, drain(&mut run))
         .await
         .expect("the stream");
-    let result = tokio::time::timeout(PATIENCE, handle)
+    let result = tokio::time::timeout(PATIENCE, run.result())
         .await
-        .expect("the run")
-        .unwrap();
+        .expect("the run");
     (chunks, result)
 }
 
@@ -445,8 +439,8 @@ async fn a_due_timeout_with_no_route_ends_the_thread() {
     let checkpoint = leases.latest("a");
     assert_eq!(checkpoint.status, CheckpointStatus::Ended);
     assert_eq!(
-        checkpoint.metadata.as_ref().unwrap()[END_REASON_KEY],
-        END_TIMED_OUT
+        checkpoint.metadata.as_ref().unwrap()[ThreadEnd::REASON_KEY],
+        ThreadEnd::TIMED_OUT
     );
     assert_eq!(leases.log("a").len(), 2);
     // The run is the resume it was called as, and says it ended the thread.

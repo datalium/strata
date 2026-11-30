@@ -474,15 +474,15 @@ async fn under_run_streaming_every_turn_streams_its_text() {
         AgentOptions::new("a"),
     ));
 
-    let (handle, mut chunks) = agent_node(agent).run_streaming("streamed", Job::default(), store());
+    let mut run = agent_node(agent).run_streaming("streamed", Job::default(), store());
     let mut tokens = Vec::new();
-    while let Some(chunk) = tokio::time::timeout(PATIENCE, chunks.recv()).await.unwrap() {
+    while let Some(chunk) = tokio::time::timeout(PATIENCE, run.recv()).await.unwrap() {
         if chunk.chunk_type == StreamChunkType::Token {
             tokens.push(chunk.content.to_string());
         }
     }
 
-    let GraphExecutionResult::Completed { state: job, .. } = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: job, .. } = run.result().await else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "\"Roll back.\"");

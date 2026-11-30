@@ -162,3 +162,15 @@ fn memory_clock_is_the_clock() {
     let one: Clock = clock;
     let _ = InMemoryMemoryStore::new(2).with_clock(one);
 }
+
+#[test]
+#[allow(deprecated)]
+fn the_free_end_constants_are_thread_end_s() {
+    use datalium_strata::checkpoint::{
+        END_REASON_KEY, END_REQUESTED, END_TIMED_OUT, ENDED_BY_KEY, ThreadEnd,
+    };
+    assert_eq!(END_REASON_KEY, ThreadEnd::REASON_KEY);
+    assert_eq!(ENDED_BY_KEY, ThreadEnd::ENDED_BY_KEY);
+    assert_eq!(END_REQUESTED, ThreadEnd::REQUESTED);
+    assert_eq!(END_TIMED_OUT, ThreadEnd::TIMED_OUT);
+}

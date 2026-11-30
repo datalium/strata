@@ -210,7 +210,46 @@ impl RunSettings      { pub fn config(&self) -> RunConfig; }      // the lease, 
 pub async fn check_store(store: &dyn CheckpointStore, timeout: Duration) -> StoreHealth;   // Healthy { latency } | Unhealthy { error }
 ```
 
-Durations in settings are a number of seconds or a string with a unit (`"250ms"`, `"30s"`, `"5m"`, `"1h"`, `"30d"`).
+Durations in settings are a number of seconds, a string with a unit (`"250ms"`, `"30s"`, `"5m"`, `"1h"`, `"30d"`), or .NET's `TimeSpan` form (`"00:00:30"`, `"1.02:03:04"`): "Settings keys", below.
+
+### Settings keys
+
+The configuration keys are a public contract: renaming one breaks deployments, not compilation (`design/52-API-Review-1.0.md`, S8). One file doesn't configure both engines; each key has one counterpart in the other, **PascalCase under `Strata:` in .NET** (bound by `ConfigurationBinder`, case-insensitive) and **snake_case in Rust's `StrataSettings`** (serde), with the exceptions the table names. Checked against the code on 2026-11-30.
+
+| .NET key (`Strata:` + …) | Rust field | Notes |
+|:--|:--|:--|
+| `Postgres:ConnectionString` | `postgres.url` | **Named differently,** each as its ecosystem names a connection. |
+| `Postgres:ConnectionStringName` (default `strata`), `Postgres:DataSourceKey`, `Postgres:UseRegisteredDataSource` | — | .NET only: the connection can come from the container. |
+| — | `postgres.pool_size` | **Rust only.** .NET sets the pool in the Npgsql connection string (`Maximum Pool Size`). |
+| `Postgres:AutoMigrate` | `postgres.auto_migrate` | |
+| `Postgres:Retry:{MaxAttempts, InitialDelay, MaxDelay}` | `postgres.retry.{max_attempts, initial_delay, max_delay}` | Durations (below). |
+| `Postgres:GroupCommit:{Enabled, MaxBatch, MaxConcurrentFlushes}` | `postgres.group_commit.{enabled, max_batch, max_concurrent_flushes}` | |
+| `Postgres:Deltas:{Enabled, FullEvery, CachedThreads}` | `postgres.deltas.{enabled, full_every, cached_threads}` | |
+| `Postgres:Offload:{Enabled, Threshold, Path}` | `postgres.offload.{enabled, threshold, path}` | |
+| `Redis:ConnectionString` | `redis.url` | **Named differently,** as Postgres's. |
+| `Redis:ConnectionStringName` (default `strata-redis`), `Redis:UseRegisteredMultiplexer` | — | .NET only. |
+| `Redis:Prefix`, `Redis:FinishedThreadTtl` | `redis.prefix`, `redis.finished_thread_ttl` | |
+| `Redis:Retry`, `Redis:Deltas`, `Redis:Offload` | `redis.retry`, `redis.deltas`, `redis.offload` | The keys inside are Postgres's. |
+| `Sqlite:Path`, `Sqlite:GroupCommit`, `Sqlite:Deltas`, `Sqlite:Offload` | `sqlite.path`, `sqlite.group_commit`, `sqlite.deltas`, `sqlite.offload` | |
+| `Cloud:{BaseUrl, ApiKey, ConnectTimeout, RequestTimeout}` | — | **Rust has no Cloud section yet** (after 1.0): build `StrataCloudOptions` in code. Neither engine binds the Cloud client's retry policy or gzip threshold; both are set in code. |
+| `Runs:Lease:{Owner, Ttl}` | `runs.lease.{owner, ttl}` | |
+| `Scheduler:{Name, MaxConcurrent, MaxQueued, MaxQueueTime, TenantKey, TenantLimit, TenantLimits, TenantMaxQueued}` | `scheduler.{name, max_concurrent, max_queued, max_queue_time, tenant_key, tenant_limit, tenant_limits, tenant_max_queued}` | Rust turns the scheduler on when the section is there; .NET when `AddScheduler` is called. |
+| `Scheduler:Reservations:[n]:{MinPriority, Slots}` | `scheduler.reservations[n].{min_priority, slots}` | |
+| `Wake:{Interval, BatchSize, Metadata, MatchGraph, Priority}` | `wake.{interval, batch_size, metadata, match_graph, priority}` | .NET's `Priority` defaults to 0; Rust's none means the run options'. |
+| `Recovery:{Interval, BatchSize, StaleAfter, MaxRecoveries, MaxConcurrency, Metadata, MatchGraph, Priority}` | `recovery.{interval, batch_size, stale_after, max_recoveries, max_concurrency, metadata, match_graph, priority}` | As `Wake`'s `Priority`. |
+| `Retention:{Interval, BatchSize, OlderThan, States}` | `retention.{interval, batch_size, older_than, states}` | `States` by name, in any case, in both. |
+| `Memory:{Dimensions, Table, Prefix}` | `memory.{dimensions, table, prefix}` | |
+| `Memory:Index:{Kind, M, EfConstruction}` | `memory.index.{kind, m, ef_construction}` | `Kind` is `none` or `hnsw`, in any case, in both. |
+| `Memory:{Extension, Model, TenantKey}` | — | .NET only: sqlite-vec is compiled into the Rust store, and Rust's memory helper (`datalium-strata-ai`'s `Memory`) takes its model and tenant key in code. |
+| `Memory:Retention:{Interval, BatchSize, OlderThan, Namespace, Tenant}` | `memory.retention.{interval, batch_size, older_than, namespace, tenant}` | |
+
+**Values.**
+
+- **Durations differ for a bare number.** Rust reads a number as **seconds** (`30`, `"30"`, `1.5`), a number with a unit (`"250ms"`, `"30s"`, `"5m"`, `"1h"`, `"30d"`), or .NET's `TimeSpan` form `[d.]hh:mm:ss[.fffffff]` (`"00:00:30"`, `"1.02:03:04"`, `"00:00:00.5"`; hours 0 to 23, minutes and seconds 0 to 59, a fraction of one to seven digits; not negative). .NET binds a `TimeSpan`, which reads `"30"` as **30 days** and refuses `"30s"`. **Write durations as `"hh:mm:ss"` and one value means the same in both engines.** A unit Rust takes fails loudly in .NET, and the `TimeSpan` form works in both; only a bare number is silently 86,400 times apart.
+- **Names of a set** (`Retention:States`, `Memory:Index:Kind`) are read in any case in both engines. An unknown one fails when the settings are read, naming the field and the names it takes.
+- **Numbers and booleans** read the same.
+
+**Types.** Rust's settings type, then .NET's options type: `StrataSettings`, the `Strata` section; `PostgresSettings`, `StrataPostgresOptions`; `RedisSettings`, `StrataRedisOptions`; `SqliteSettings`, `StrataSqliteOptions`; `RetrySettings`, `StoreRetryOptions`; `GroupCommitSettings`, `StoreGroupCommitOptions`; `DeltaSettings`, `StoreDeltaOptions`; `OffloadSettings`, `StoreOffloadOptions`; `RunSettings`, `StrataRunOptions`; `LeaseSettings`, `StrataLeaseOptions`; `SchedulerSettings`, `StrataSchedulerOptions`; `SlotReservationSettings`, `StrataSlotReservation`; `WakeDriver`, `WakeDriverOptions`; `RecoveryDriver`, `RecoveryDriverOptions`; `RetentionDriver`, `RetentionDriverOptions`; `MemorySettings`, `StrataMemoryHostOptions`; `MemoryIndexSettings`, `StoreMemoryIndexOptions`; `MemoryIndexKind`, `MemoryIndexKind`; `MemoryRetentionDriver`, `MemoryRetentionDriverOptions`. Rust's are `Settings` or, for a driver's, the driver; .NET's are `Options`. The names differ by that suffix on purpose: each follows its engine's pattern.
 
 ---
 
@@ -373,6 +412,13 @@ Built 2026-10-10 in both engines, as specified above. The review questions are s
   - An engine that ignores the stop token fails 3 in each: its own two, and the host's "stopping lets the run in flight finish".
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** Rust `wait_after` and `MAX_BACKOFF` are crate-private, as .NET's `StrataDriver.WaitAfter` is. .NET `IStrataBuilder` and `IStrataDriverStatus` say in their XML docs that they are for consumption, and that a member added in 1.x is a default interface member.
+
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** the settings keys are a documented map ("Settings keys", above), checked row by row against both engines (`design/52`, S8, AR-CH-13).
+
+- **Durations:** Rust also reads .NET's `TimeSpan` form, `[d.]hh:mm:ss[.fffffff]` (`duration.rs`): days of up to eight digits, hours 0 to 23, minutes and seconds 0 to 59 in one or two digits, a fraction of one to seven digits, not negative. `"24:00:00"`, `"00:30"` (no seconds) and `"-00:00:30"` are refused with the form in the message: `TimeSpan.Parse` accepts more (`"00:30"`, and `"24:00:00"` as 24 days), and Rust takes only what the invariant `"c"` format writes. A string without a colon is read as before, so a bare number is still seconds. That a bare number is days in .NET is said in `StrataSettings`' rustdoc, the crate's docs, the XML docs of the 14 options properties bound as a `TimeSpan`, and above.
+- **Typed fields:** `RetentionDriver::states` is a `Vec<ThreadState>` and `MemoryIndexSettings::kind` a `MemoryIndexKind` (`None`, `Hnsw`, `#[non_exhaustive]`, with `as_str` and `parse`). `MemoryIndexKind` is new, in `datalium-strata-host`: the memory crate's `MemoryIndex` carries HNSW's parameters, so it isn't a kind. Both read through `deserialize_with` helpers (`named.rs`; the core's `ThreadState` has no serde), in any case, and an unknown name fails when the settings are read, naming the field and the names it takes. The host's "the retention driver doesn't know the thread state" refusal is gone: no settings value can reach it.
+- **Names:** Rust's `ReservationSettings` is `SlotReservationSettings` (a deprecated alias keeps the old name); .NET's `RetentionOptions` and `MemoryRetentionOptions` are `RetentionDriverOptions` and `MemoryRetentionDriverOptions`, renamed with no forwards (R7: before rc.1 or never). The snippets above keep the old names. The remaining differences are by pattern, and listed under "Types" above.
+- **Not built:** a Rust Cloud section (`StrataCloudSettings`, after 1.0) and .NET's Cloud `Retry` and `GzipThresholdBytes` keys.
 
 ## Not built (deliberately out of scope)
 

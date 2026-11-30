@@ -74,7 +74,7 @@ public class ConfigurationSamples
         var recovery = Named<RecoveryDriverOptions>();
         Assert.Equal((TimeSpan.FromMinutes(5), 3, 10), (recovery.StaleAfter, recovery.MaxRecoveries, recovery.Priority));
 
-        var retention = Get<RetentionOptions>();
+        var retention = Get<RetentionDriverOptions>();
         Assert.Equal(TimeSpan.FromDays(30), retention.OlderThan);
         Assert.Equal(
             [CheckpointThreadState.Completed, CheckpointThreadState.Ended, CheckpointThreadState.Failed],
@@ -82,7 +82,7 @@ public class ConfigurationSamples
 
         var memory = Get<StrataMemoryHostOptions>();
         Assert.Equal((1536, "tenant"), (memory.Dimensions, memory.TenantKey));
-        var memoryRetention = Get<MemoryRetentionOptions>();
+        var memoryRetention = Get<MemoryRetentionDriverOptions>();
         Assert.Equal((TimeSpan.FromDays(365), "incidents"), (memoryRetention.OlderThan, memoryRetention.Namespace));
     }
 

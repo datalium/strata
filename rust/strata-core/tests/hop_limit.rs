@@ -772,14 +772,14 @@ async fn a_streaming_run_sends_nothing_for_the_refused_node() {
             .unwrap(),
     );
 
-    let (handle, mut chunks) = graph.run_streaming("t", job(), store());
+    let mut run = graph.run_streaming("t", job(), store());
     let mut started = Vec::new();
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         if chunk.chunk_type == StreamChunkType::NodeStart {
             started.push(chunk.node_name.to_string());
         }
     }
 
-    tripped(handle.await.unwrap());
+    tripped(run.result().await);
     assert_eq!(started, ["A", "B"]);
 }

@@ -172,8 +172,8 @@ public class WakeThroughResumeTests
     }
 
     private static async Task<(List<StreamChunk> Chunks, GraphExecutionResult<Job> Result)> Stream(
-        (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<Job>> Completion) run) =>
-        (await Drain(run.Reader).WaitAsync(Patience), await run.Completion.WaitAsync(Patience));
+        StreamingRun<Job> run) =>
+        (await Drain(run.Chunks).WaitAsync(Patience), await run.Completion.WaitAsync(Patience));
 
     private static List<string> TokensOf(IEnumerable<StreamChunk> chunks, string node) =>
         [.. chunks.Where(c => c.Type == StreamChunkType.Token && c.NodeName == node).Select(c => c.Payload.ToString()!)];

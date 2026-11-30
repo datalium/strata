@@ -24,7 +24,7 @@ public class AsyncStoreTests
 
     private static Func<Doc, Doc> Did(string step) => doc => doc with { Steps = [.. doc.Steps, step] };
 
-    private static HumanSignal Approve() => new(IsApproved: true, ReviewerToken: "x", FieldOverrides: null);
+    private static HumanSignal Approve() => HumanSignal.Approve("x");
 
     /// <summary>
     /// An append-only store whose async calls really suspend: each waits <see cref="Delay"/>, and, when

@@ -21,7 +21,7 @@ public class EndingAThreadSamples
             "transfer-acme",
             ThreadEnd.By("oncall"),
             store,
-            new RunOptions { Metadata = { ["ticket"] = "OPS-7" } });
+            new RunOptions { Metadata = new Dictionary<string, string> { ["ticket"] = "OPS-7" } });
 
         switch (result)
         {

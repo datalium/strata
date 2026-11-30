@@ -156,7 +156,7 @@ public class MultipleWorkersSamples
             Lease = new LeaseOptions("worker-a", TimeSpan.FromSeconds(30)),
             Scheduler = scheduler,
             Priority = 5,
-            Metadata = { ["tenant"] = "acme" },
+            Metadata = new Dictionary<string, string> { ["tenant"] = "acme" },
         };
         // docs:end guides/production/multiple-workers/scheduler
 

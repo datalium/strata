@@ -499,6 +499,8 @@ Built 2026-10-09 in both engines, in one change, as specified above, against fak
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** the Rust client's types have .NET's names: `StrataCloudDecisions` (was `Decisions`), `CloudDecisionPage` (`DecisionPage`), `CloudDecisionQuery` (`DecisionQuery`) and `StrataCloudRetryPolicy` (`RetryPolicy`), the old names deprecated aliases. **`StrataCloudOptions::with_client(reqwest::Client)` is removed** (R6, Decision 3): a reqwest type in the API tied 1.x to one reqwest major, and the move to 0.13 had broken it once. The store and the decisions client always build their own client; no test, sample or example used it. .NET keeps its `HttpClient` parameter, a BCL type.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** the decisions API's wire is unchanged: a decision's `signal` still carries `reviewer_token` and `field_overrides`. The clients read `reviewer_token` into `HumanSignal`'s renamed `reviewer` / `Reviewer`, and keep the string overrides in the deprecated `field_overrides` / `FieldOverrides`, so a decision resumes exactly as before (`design/21`).
+
 ## Not built (deliberately out of scope)
 
 - ~~**Who decided.**~~ Built 2026-10-22 (SG-38, see "Decisions" and "Implementation Status"). What was missing: a decision carried only `signal.reviewer_token`, which the reviewer may set, so an application couldn't tell who decided.

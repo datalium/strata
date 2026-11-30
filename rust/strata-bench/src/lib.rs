@@ -404,16 +404,16 @@ mod tests {
     async fn a_streamer_emits_its_tokens() {
         let graph = Arc::new(streamer(1000));
 
-        let (handle, mut chunks) = graph.run_streaming("t", work(0), store());
+        let mut run = graph.run_streaming("t", work(0), store());
         let mut tokens = 0;
-        while let Some(chunk) = chunks.recv().await {
+        while let Some(chunk) = run.recv().await {
             if chunk.chunk_type == StreamChunkType::Token {
                 tokens += 1;
             }
         }
 
         assert_eq!(tokens, 1000);
-        assert_eq!(completed(handle.await.unwrap()).step, 1);
+        assert_eq!(completed(run.result().await).step, 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -33,7 +33,7 @@ public class CancellationTests
         Assert.IsType<GraphExecutionResult<Doc>.Cancelled>(result);
 
     private static HumanSignal Signal(string? note = null) =>
-        new(IsApproved: true, ReviewerToken: "x", FieldOverrides: note is null ? null : new() { ["note"] = note });
+        note is null ? HumanSignal.Approve("x") : HumanSignal.Approve("x").WithOverride("note", note);
 
     /// <summary>
     /// An async handler that waits until it is cancelled — or, once <see cref="Release"/> is set,
