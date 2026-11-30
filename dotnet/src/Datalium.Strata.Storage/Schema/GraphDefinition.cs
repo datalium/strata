@@ -8,7 +8,7 @@ namespace Datalium.Strata.Storage.Schema;
 /// JSON Schema file and with the Rust equivalent in <c>rust/strata-core/src/schema.rs</c>.
 /// See <c>schema/README.md</c>.
 /// </summary>
-public record GraphNodeDefinition
+public sealed record GraphNodeDefinition
 {
     [JsonPropertyName("name")]
     public required string Name { get; init; }
@@ -71,7 +71,7 @@ public record GraphNodeDefinition
 /// human answers it, and with a <c>timeout_ms</c> it times out, continuing at its guarded <c>on_timeout</c> edge
 /// or ending the thread. Its routes are edges, not repeated here. The key is always written.
 /// </summary>
-public record GraphInterruptDefinition
+public sealed record GraphInterruptDefinition
 {
     [JsonPropertyName("timeout_ms")]
     public long? TimeoutMs { get; init; }
@@ -82,7 +82,7 @@ public record GraphInterruptDefinition
 /// <c>event_type</c> for an event wait, <c>delay_ms</c> for a timer with a fixed delay, <c>timeout_ms</c> for
 /// an event wait with a timeout.
 /// </summary>
-public record GraphWaitDefinition
+public sealed record GraphWaitDefinition
 {
     /// <summary><c>event</c> or <c>timer</c>.</summary>
     [JsonPropertyName("kind")]
@@ -102,7 +102,7 @@ public record GraphWaitDefinition
 /// A parallel group's join (<c>design/26-Parallel-Group-Controls-And-Joins.md</c>). Every key is always
 /// written: <c>count</c> is set only for a quorum, <c>condition</c> only for <c>first_matching</c>.
 /// </summary>
-public record GraphJoinDefinition
+public sealed record GraphJoinDefinition
 {
     [JsonPropertyName("policy")]
     [JsonConverter(typeof(JsonStringEnumConverter<JoinKind>))]
@@ -120,7 +120,7 @@ public record GraphJoinDefinition
 }
 
 /// <summary>One branch of a parallel group (<c>design/22-Graph-Structure-In-Definitions.md</c>).</summary>
-public record GraphBranchDefinition
+public sealed record GraphBranchDefinition
 {
     [JsonPropertyName("name")]
     public required string Name { get; init; }
@@ -129,7 +129,7 @@ public record GraphBranchDefinition
     public Dictionary<string, string>? Metadata { get; init; }
 }
 
-public record GraphEdgeDefinition
+public sealed record GraphEdgeDefinition
 {
     [JsonPropertyName("from")]
     public required string From { get; init; }
@@ -144,7 +144,7 @@ public record GraphEdgeDefinition
     public string? Condition { get; init; }
 }
 
-public record GraphDefinition
+public sealed record GraphDefinition
 {
     /// <summary>
     /// The version a definition with no parallel group or subgraph at its own level is written with,

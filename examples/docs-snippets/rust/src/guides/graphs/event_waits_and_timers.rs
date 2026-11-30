@@ -5,14 +5,12 @@ use std::time::Duration;
 
 use chrono::Utc;
 use datalium_strata::StrataError;
-use datalium_strata::checkpoint::{
-    CheckpointQuery, EventSignal, GraphExecutionResult, HumanSignal, LevelSignals, ThreadQuery,
-    WakeReason,
-};
+use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal, LevelSignals};
 use datalium_strata::graph::{CompiledGraph, StateGraph};
 use datalium_strata::schema::WaitKind;
-use datalium_strata::wait::WaitOptions;
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata::store::{CheckpointQuery, ThreadQuery};
+use datalium_strata::wait::{EventSignal, WaitOptions, WakeReason};
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

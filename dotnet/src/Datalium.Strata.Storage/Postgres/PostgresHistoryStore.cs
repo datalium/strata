@@ -29,7 +29,7 @@ namespace Datalium.Strata.Storage.Postgres;
 public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDisposable
 {
     /// <summary>The Postgres <c>history_records</c> table. Identical to <c>strata-memory</c>'s <c>POSTGRES_HISTORY_DDL</c>.</summary>
-    public const string HistoryLogDdl = """
+    internal const string HistoryLogDdl = """
         CREATE TABLE IF NOT EXISTS history_records (
             session_id TEXT NOT NULL,
             sequence   BIGINT NOT NULL,
@@ -100,9 +100,9 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
     public async Task MigrateAsync(CancellationToken cancellationToken = default) =>
         await _preparation.EnsureAsync(migrate: true, cancellationToken).ConfigureAwait(false);
 
-    public async Task AppendAsync(string sessionId, ChatMessage message, CancellationToken ct = default)
+    public async ValueTask AppendAsync(string sessionId, ChatMessage message, CancellationToken cancellationToken = default)
     {
-        await _preparation.EnsureAsync(migrate: false, ct).ConfigureAwait(false);
+        await _preparation.EnsureAsync(migrate: false, cancellationToken).ConfigureAwait(false);
 
         // An append whose commit failed may have been written, and a message can't be told from another like
         // it: that failure is the call's. A failure before the commit is repeated.
@@ -114,7 +114,7 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
                     committing = false;
                     return AppendOnceAsync(sessionId, message, () => committing = true, token);
                 },
-                ct,
+                cancellationToken,
                 unless: _ => committing)
             .ConfigureAwait(false);
     }
@@ -154,14 +154,14 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
     public async IAsyncEnumerable<ChatMessage> GetHistoryAsync(
         string sessionId,
         int limit = 50,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         if (limit <= 0)
         {
             yield break;
         }
 
-        await _preparation.EnsureAsync(migrate: false, ct).ConfigureAwait(false);
+        await _preparation.EnsureAsync(migrate: false, cancellationToken).ConfigureAwait(false);
         var rows = await _retry.RunAsync(
                 "load",
                 async (_, token) =>
@@ -185,7 +185,7 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
 
                     return read;
                 },
-                ct)
+                cancellationToken)
             .ConfigureAwait(false);
 
         // Queried DESC (to LIMIT to the most recent rows); callers want chronological order back.

@@ -43,6 +43,14 @@ public interface ICheckpointBlobStore
 
     /// <summary>Deletes every blob of <paramref name="threadId"/>: what a purge calls.</summary>
     ValueTask DeleteThreadAsync(string threadId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks that there is something to read from: what a read-only checkpoint store calls when it opens
+    /// (<c>design/51-Read-Only-Store-Open.md</c>, "Blob directory"), so a blob store that isn't there is the open's
+    /// error, not a missing blob on the first offloaded value. Throw to refuse the open. The default has nothing to
+    /// check.
+    /// </summary>
+    ValueTask CheckReadableAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 }
 
 /// <summary>Blobs in a dictionary: for tests, and for a store in memory. Thread-safe.</summary>
@@ -143,6 +151,15 @@ public sealed class FileSystemCheckpointBlobStore(string root) : ICheckpointBlob
 
         return ValueTask.CompletedTask;
     }
+
+    /// <summary>
+    /// The root must be a directory: a read-only store refuses to open on one that doesn't exist, and creates nothing.
+    /// </summary>
+    /// <exception cref="DirectoryNotFoundException">The root doesn't exist.</exception>
+    public ValueTask CheckReadableAsync(CancellationToken cancellationToken = default) =>
+        Directory.Exists(Root)
+            ? ValueTask.CompletedTask
+            : ValueTask.FromException(new DirectoryNotFoundException($"blob directory '{Root}' doesn't exist"));
 }
 
 /// <summary>A value a save stores in a blob store: its hash and its JSON text.</summary>

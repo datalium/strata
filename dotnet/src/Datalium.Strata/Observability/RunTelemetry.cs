@@ -568,10 +568,6 @@ internal sealed class BranchScope
 /// </summary>
 internal sealed class ObservedStore(ICheckpointStore inner, RunTelemetry telemetry) : ICheckpointStore
 {
-    public void Save(Checkpoint checkpoint) => throw new NotSupportedException("the engine saves through SaveAsync");
-
-    public Checkpoint? Load(string threadId) => throw new NotSupportedException("the engine loads through LoadAsync");
-
     public async ValueTask SaveAsync(Checkpoint checkpoint, CancellationToken cancellationToken = default)
     {
         var started = Stopwatch.GetTimestamp();

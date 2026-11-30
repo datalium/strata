@@ -15,8 +15,7 @@ use datalium_strata::context::{NodeContext, RunConfig};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::memory::{InMemoryMemoryStore, MemoryStore};
 use datalium_strata_ai::{Memory, MemoryEntry, RecallOptions};
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
-use datalium_strata_memory::{SqliteMemoryOptions, SqliteMemoryStore};
+use datalium_strata_memory::{InMemoryCheckpointStore, SqliteMemoryOptions, SqliteMemoryStore};
 use serde::Serialize;
 
 type TestResult = Result<(), Box<dyn Error>>;

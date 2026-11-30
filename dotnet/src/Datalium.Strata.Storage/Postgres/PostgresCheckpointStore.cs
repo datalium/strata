@@ -43,7 +43,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// <c>POSTGRES_CHECKPOINT_LOG_DDL</c>; each language's tests compare the created table against
     /// <c>schema/fixtures/checkpoint-log/postgres-columns.json</c>.
     /// </summary>
-    public const string CheckpointLogDdl = """
+    internal const string CheckpointLogDdl = """
         CREATE TABLE IF NOT EXISTS checkpoints (
             thread_id      TEXT NOT NULL,
             sequence       BIGINT NOT NULL,
@@ -75,7 +75,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// none has a child, a decision, a wait or an identity. A no-op on a current table. Identical to
     /// <c>strata-memory</c>'s <c>POSTGRES_CHECKPOINT_LOG_MIGRATION</c>.
     /// </summary>
-    public const string CheckpointLogMigration =
+    internal const string CheckpointLogMigration =
         "ALTER TABLE checkpoints ADD COLUMN IF NOT EXISTS nested JSONB, ADD COLUMN IF NOT EXISTS decision JSONB, " +
         "ADD COLUMN IF NOT EXISTS wait JSONB, ADD COLUMN IF NOT EXISTS wake_at TEXT, " +
         "ADD COLUMN IF NOT EXISTS graph_id TEXT, ADD COLUMN IF NOT EXISTS graph_version TEXT";
@@ -86,7 +86,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// (<c>design/31-Graph-Identity.md</c>); <see cref="CheckpointThreadsDdl"/> then replaces its trigger. Identical
     /// to <c>strata-memory</c>'s <c>POSTGRES_CHECKPOINT_THREADS_MIGRATION</c>.
     /// </summary>
-    public const string CheckpointThreadsMigration =
+    internal const string CheckpointThreadsMigration =
         "ALTER TABLE checkpoint_threads ADD COLUMN IF NOT EXISTS wake_at TEXT COLLATE \"C\", " +
         "ADD COLUMN IF NOT EXISTS graph_id TEXT, ADD COLUMN IF NOT EXISTS graph_version TEXT";
 
@@ -97,7 +97,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// every other store. Identical to <c>strata-memory</c>'s <c>POSTGRES_CHECKPOINT_THREADS_DDL</c>; pinned
     /// by <c>schema/fixtures/checkpoint-log/postgres-threads-columns.json</c>.
     /// </summary>
-    public const string CheckpointThreadsDdl = """
+    internal const string CheckpointThreadsDdl = """
         CREATE TABLE IF NOT EXISTS checkpoint_threads (
             thread_id  TEXT COLLATE "C" NOT NULL PRIMARY KEY,
             sequence   BIGINT NOT NULL,
@@ -142,7 +142,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
         """;
 
     /// <summary>Fills a just-created <c>checkpoint_threads</c> from the log it was added to. Identical to <c>POSTGRES_CHECKPOINT_THREADS_BACKFILL</c>.</summary>
-    public const string CheckpointThreadsBackfill = """
+    internal const string CheckpointThreadsBackfill = """
         INSERT INTO checkpoint_threads (thread_id, sequence, state, updated_at, metadata, wake_at, graph_id, graph_version)
         SELECT c.thread_id, c.sequence,
                CASE WHEN c.resumed_at IS NOT NULL THEN 'resumed' ELSE c.status END,
@@ -159,7 +159,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// <c>strata-memory</c>'s <c>POSTGRES_CHECKPOINT_LEASES_DDL</c>; pinned by
     /// <c>schema/fixtures/checkpoint-log/postgres-leases-columns.json</c>.
     /// </summary>
-    public const string CheckpointLeasesDdl = """
+    internal const string CheckpointLeasesDdl = """
         CREATE TABLE IF NOT EXISTS checkpoint_leases (
             thread_id  TEXT NOT NULL PRIMARY KEY,
             owner      TEXT,
@@ -174,7 +174,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// component's schema version 2. Identical to <c>strata-memory</c>'s <c>POSTGRES_CHECKPOINT_BLOBS_DDL</c>;
     /// pinned by <c>schema/fixtures/checkpoint-log/postgres-blobs-columns.json</c>.
     /// </summary>
-    public const string CheckpointBlobsDdl = """
+    internal const string CheckpointBlobsDdl = """
         CREATE TABLE IF NOT EXISTS checkpoint_blobs (
             thread_id TEXT NOT NULL,
             hash      TEXT NOT NULL,
@@ -320,7 +320,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
         string connectionString, PostgresStoreOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(connectionString);
-        ReadOnlyStores.CheckBlobs(options?.Offload);
+        await ReadOnlyStores.CheckBlobsAsync(options?.Offload, cancellationToken).ConfigureAwait(false);
         var builder = new NpgsqlConnectionStringBuilder(PostgresConnection.ToConnectionString(connectionString));
         builder.Options = string.IsNullOrWhiteSpace(builder.Options) ? ReadOnlySession : $"{builder.Options} {ReadOnlySession}";
         var store = new PostgresCheckpointStore(

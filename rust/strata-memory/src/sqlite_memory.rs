@@ -66,7 +66,7 @@ pub const DEFAULT_TABLE: &str = "memory_records";
 /// The table that records each memory table's dimensions. Identical to the
 /// .NET `SqliteMemoryStore`'s; pinned by
 /// `schema/fixtures/memory/sqlite-settings-columns.json`.
-pub const MEMORY_SETTINGS_DDL: &str = "CREATE TABLE IF NOT EXISTS memory_settings (
+pub(crate) const MEMORY_SETTINGS_DDL: &str = "CREATE TABLE IF NOT EXISTS memory_settings (
     table_name TEXT NOT NULL PRIMARY KEY,
     dimensions INTEGER NOT NULL
 )";

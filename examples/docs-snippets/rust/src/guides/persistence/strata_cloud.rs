@@ -65,7 +65,7 @@ fn refunds() -> Arc<CompiledGraph<Refund>> {
 
 #[tokio::test]
 async fn create() {
-    use datalium_strata::checkpoint::CheckpointStore;
+    use datalium_strata::store::CheckpointStore;
 
     if !live() {
         return;
@@ -94,8 +94,9 @@ async fn create() {
 
 #[tokio::test]
 async fn run() {
-    use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
+    use datalium_strata::checkpoint::GraphExecutionResult;
     use datalium_strata::schema::CheckpointStatus;
+    use datalium_strata::store::CheckpointStore;
 
     if !live() {
         return;

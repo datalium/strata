@@ -372,6 +372,8 @@ Built 2026-10-10 in both engines, as specified above. The review questions are s
   - A driver that ignores its back-off fails 1 in each.
   - An engine that ignores the stop token fails 3 in each: its own two, and the host's "stopping lets the run in flight finish".
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** Rust `wait_after` and `MAX_BACKOFF` are crate-private, as .NET's `StrataDriver.WaitAfter` is. .NET `IStrataBuilder` and `IStrataDriverStatus` say in their XML docs that they are for consumption, and that a member added in 1.x is a default interface member.
+
 ## Not built (deliberately out of scope)
 
 - ~~**Packaging and versioning** (SG-29).~~ Built 2026-10-11 (`36-Packaging-And-Versioning.md`): `Datalium.Strata.Hosting` and `datalium-strata-host` are packages at the shared version, and the release workflows name them.

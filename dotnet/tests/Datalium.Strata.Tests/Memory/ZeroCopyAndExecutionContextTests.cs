@@ -27,11 +27,14 @@ public class ZeroCopyAndExecutionContextTests
         Assert.Same(original, text);
     }
 
+    /// <summary>An execution context of a test's own: the interface is a seam (<c>design/52-API-Review-1.0.md</c>, S9).</summary>
+    private sealed record HistoryHandle(string ThreadId, IHistoryStore History) : IExecutionContext;
+
     [Fact]
     public async Task ExecutionContextExposesTheHistoryStoreItWasBuiltWith()
     {
         var history = new InMemoryHistoryStore();
-        IExecutionContext ctx = new StrataExecutionContext("thread_1", history);
+        IExecutionContext ctx = new HistoryHandle("thread_1", history);
 
         await ctx.History.AppendAsync(ctx.ThreadId, new ChatMessage(MessageRole.User, "hi".AsMemory(), DateTimeOffset.UtcNow));
 

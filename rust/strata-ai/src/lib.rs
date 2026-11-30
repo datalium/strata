@@ -43,6 +43,9 @@ mod anthropic;
 mod openai;
 #[cfg(feature = "openai")]
 mod openai_embed;
+// Its items' one documented path is the crate root; the module stays, hidden,
+// for code written before 1.0 (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
 pub mod route;
 
 pub use agent::{
@@ -65,8 +68,9 @@ pub use openai::{MaxTokensField, OpenAiChatClient, OpenAiOptions};
 #[cfg(feature = "openai")]
 pub use openai_embed::OpenAiEmbedder;
 pub use route::{
-    ModelCandidate, ModelHealth, ModelHealthEntry, ModelHealthOptions, ModelHealthState,
-    ModelRoute, ModelRouteAttempt, ModelRouteOutcome, ModelRouteResult,
+    Accept, BreakerOptions, Eligible, MAX_COOLDOWN, ModelCandidate, ModelHealth, ModelHealthEntry,
+    ModelHealthOptions, ModelHealthState, ModelRoute, ModelRouteAttempt, ModelRouteOutcome,
+    ModelRouteResult, OnRouted, RouteFaultClassifier,
 };
 pub use types::{
     ChatRequest, ChatResponse, ChatUpdate, Content, Message, ResponseFormat, Role, ToolChoice,

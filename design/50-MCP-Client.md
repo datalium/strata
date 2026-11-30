@@ -568,6 +568,8 @@ Built 2026-11-22 in both engines, in one change, as specified above: STR-151 (`D
 
 **Known limitation:** a process that escapes being stopped keeps running: one that leaves its process group on Unix, or whose parent exited before `taskkill /T` ran on Windows. Strata stops what it can find.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** `McpRegistryExt` is sealed (a private supertrait implemented for `ToolRegistry`); `LEGACY_VERSIONS` and `MODERN_VERSION` are crate-private, as .NET's `McpProtocol` is; and the Rust tool handle implements only `StrataTool::execute_with`, now the required method.
+
 ## Not built (deliberately out of scope)
 
 - **Strata as an MCP server:** exposing a `ToolRegistry`'s tools to MCP clients.

@@ -87,13 +87,13 @@ const STORE: &str = "redis";
 const OPERATION: &str = "memory";
 
 /// The most candidates one search asks the index for.
-pub const MAX_CANDIDATES: usize = 10_000;
+pub(crate) const MAX_CANDIDATES: usize = 10_000;
 
 /// How close two float32 distances are taken to tie.
 const TIE: f64 = 1e-5;
 
 /// What an open says to a server without the Query Engine.
-pub const QUERY_ENGINE_MISSING: &str =
+pub(crate) const QUERY_ENGINE_MISSING: &str =
     "memory on Redis needs the Query Engine (Redis 8 or Redis Stack): FT.CREATE is unknown";
 
 /// Writes a record, keeping when it was created. Identical to
@@ -102,7 +102,7 @@ pub const QUERY_ENGINE_MISSING: &str =
 /// `KEYS`: the record's hash, its namespace and tenant's ids set, the updated
 /// set. `ARGV`: the id, the time now (the `created_at` of a new record), the
 /// `updated_at` score, then the hash's other fields and values.
-pub const UPSERT_SCRIPT: &str = r"local created = redis.call('HGET', KEYS[1], 'created_at') or ARGV[2]
+pub(crate) const UPSERT_SCRIPT: &str = r"local created = redis.call('HGET', KEYS[1], 'created_at') or ARGV[2]
 redis.call('DEL', KEYS[1])
 redis.call('HSET', KEYS[1], 'created_at', created, unpack(ARGV, 4))
 redis.call('ZADD', KEYS[2], 0, ARGV[1])
@@ -115,7 +115,7 @@ return 1";
 /// `KEYS` as [`UPSERT_SCRIPT`]'s. `ARGV`: the id, then a cutoff (RFC 3339) or
 /// `''`: with a cutoff, a record whose `updated_at` isn't before it (written
 /// again since a purge read it) is kept, and 0 returned.
-pub const DELETE_SCRIPT: &str = r"if ARGV[2] ~= '' then
+pub(crate) const DELETE_SCRIPT: &str = r"if ARGV[2] ~= '' then
   local updated = redis.call('HGET', KEYS[1], 'updated_at')
   if not updated or updated >= ARGV[2] then return 0 end
 end

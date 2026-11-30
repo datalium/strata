@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use datalium_strata::graph::CompiledGraph;
 use datalium_strata::schema::CheckpointStatus;
-use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+use datalium_strata_memory::SqliteCheckpointStore;
 
 // docs:begin guides/human-in-the-loop/typed-human-signals/graph
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};

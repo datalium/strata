@@ -15,24 +15,15 @@ use chrono::{DateTime, Utc};
 use datalium_strata::memory::{Embedding, MemoryRecord, MemoryStoreError};
 use serde_json::{Map, Value};
 
-use crate::retry::STORE_LABEL;
+use crate::metrics::STORE_LABEL;
 
-/// Counter, `{operation}`: calls a memory store made, by [`STORE_LABEL`]
-/// (`postgres`, `sqlite`, `redis`) and [`MEMORY_OPERATION_LABEL`]. The
-/// in-memory store records none. A call refused for bad input isn't counted.
-pub const MEMORY_OPERATIONS_METRIC: &str = "strata.memory.operations";
-
-/// Histogram, seconds: how long a memory store's call took, retries included,
-/// by [`STORE_LABEL`] and [`MEMORY_OPERATION_LABEL`].
-pub const MEMORY_OPERATION_DURATION_METRIC: &str = "strata.memory.operation.duration";
-
-/// Histogram, `{match}`: how many matches a search returned, by
-/// [`STORE_LABEL`].
-pub const MEMORY_SEARCH_RESULTS_METRIC: &str = "strata.memory.search.results";
-
-/// The label naming a memory store's call: `upsert` (one record or many),
-/// `get`, `delete`, `search`, `list` or `purge`.
-pub const MEMORY_OPERATION_LABEL: &str = "strata.memory.operation";
+// The metric names' paths before 1.0, hidden: [`crate::metrics`] is their
+// one documented path (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
+pub use crate::metrics::{
+    MEMORY_OPERATION_DURATION_METRIC, MEMORY_OPERATION_LABEL, MEMORY_OPERATIONS_METRIC,
+    MEMORY_SEARCH_RESULTS_METRIC,
+};
 
 /// How a store finds a search's nearest records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

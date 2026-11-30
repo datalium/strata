@@ -5,13 +5,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, TimeZone, Utc};
-use datalium_strata::checkpoint::{CancelReason, GraphExecutionResult, LeaseOptions};
+use datalium_strata::checkpoint::{CancelReason, GraphExecutionResult};
 use datalium_strata::context::{NodeContext, RunConfig};
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
+use datalium_strata::lease::LeaseOptions;
 use datalium_strata::scheduler::{RunScheduler, SchedulerOptions};
 use datalium_strata::store::{CheckpointQuery, CheckpointStore, ThreadQuery, ThreadState};
 use datalium_strata::{CancellationToken, StrataError};
-use datalium_strata_memory::checkpoint::{InMemoryCheckpointStore, SqliteCheckpointStore};
+use datalium_strata_memory::{InMemoryCheckpointStore, SqliteCheckpointStore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 

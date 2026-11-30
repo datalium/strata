@@ -72,12 +72,16 @@ public partial class ContextTools(ContextTools.Probe probe)
     public static string ForeignCancel() => throw new OperationCanceledException("the HTTP client timed out");
 }
 
-/// <summary>A provider written by hand before <see cref="ToolCallContext"/> existed: only the two-argument dispatch.</summary>
+/// <summary>
+/// A provider written by hand: only the four-argument dispatch, which says who called it. The two-argument one is
+/// the interface's default.
+/// </summary>
 public sealed class LegacyProvider : IStrataToolProvider
 {
     public string GetToolsManifest() =>
         """[{"name":"legacy","description":"Old.","parameters":{"type":"object","properties":{},"required":[]}}]""";
 
-    public Task<string> DispatchToolAsync(string toolName, string jsonArguments) =>
-        toolName == "legacy" ? Task.FromResult("legacy") : throw new ToolNotFoundException(toolName);
+    public Task<string> DispatchToolAsync(
+        string toolName, string jsonArguments, ToolCallContext context, CancellationToken cancellationToken = default) =>
+        toolName == "legacy" ? Task.FromResult($"legacy {context.CallerId ?? "none"}") : throw new ToolNotFoundException(toolName);
 }

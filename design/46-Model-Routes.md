@@ -238,7 +238,7 @@ Recommendations are in bold; the build will follow each unless review changes it
 
 **Built 2026-10-21 in both engines** on review decisions 1 to 8 as written (agreed 2026-10-21). All 27 shared cases pass in each engine. StrataOps' router, whose failover this generalizes, has run since M1; hedging is new to both. Where the build diverges from or completes the text above:
 
-- **The recording API is public in the engine:** `ModelRouteScope` (.NET `Datalium.Strata.Observability`, Rust `observability`).
+- **The recording API is public in the engine:** `ModelRouteScope` (.NET `Datalium.Strata.Observability`, Rust `observability`). *Since the 1.0 API review (`design/52`, R5) it is engine-to-AI plumbing, not API: `internal` in .NET, with `InternalsVisibleTo("Datalium.Strata.AI")`, and `#[doc(hidden)]` in Rust, with `model_breaker_transition`. `ModelCallScope` stays public.*
   - `Start(ctx, route)` opens the `strata.route` span.
   - `Attempt` (Rust) or a `ModelCallInfo` with `Route` (.NET) opens an attempt's model call.
   - `Hedged` and `FailedOver` / `failover` count.

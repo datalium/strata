@@ -44,7 +44,7 @@ public sealed record MemoryEntry(string Namespace, string Id, string Text)
     public JsonObject? Content { get; init; }
 
     /// <summary>String pairs a recall can filter on by equality.</summary>
-    public IReadOnlyDictionary<string, string> Metadata { get; init; } = MemoryRecords.NoMetadata;
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } = StrataMemory.NoMetadata;
 }
 
 /// <summary>What <see cref="StrataMemory.RecallAsync"/> searches besides the namespace and the text.</summary>
@@ -66,7 +66,7 @@ public sealed record RecallOptions
     public IReadOnlyCollection<string> Exclude { get; init; } = [];
 
     /// <summary>Only records whose metadata has every one of these pairs.</summary>
-    public IReadOnlyDictionary<string, string> Metadata { get; init; } = MemoryRecords.NoMetadata;
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } = StrataMemory.NoMetadata;
 }
 
 /// <summary>
@@ -93,6 +93,9 @@ public sealed record RecallOptions
 /// </remarks>
 public sealed class StrataMemory
 {
+    /// <summary>An empty metadata map, shared: the default of an entry's and a recall's.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> NoMetadata = new Dictionary<string, string>();
+
     private readonly IEmbeddingGenerator<string, Embedding<float>> _generator;
     private readonly string _tenantKey;
     private readonly StrataChatOptions _call;

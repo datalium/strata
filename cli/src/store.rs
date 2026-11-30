@@ -18,18 +18,16 @@
 
 use std::sync::Arc;
 
-use datalium_strata::checkpoint::{
-    CheckpointLogEntry, CheckpointQuery, CheckpointStore, MAX_PAGE_SIZE, ThreadLease, ThreadQuery,
-    ThreadSummary,
-};
 use datalium_strata::schema::{
     Checkpoint, CheckpointStatus, CheckpointWait, GraphIdentity, WaitKind,
 };
-use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
-use datalium_strata_memory::redis_store::{DEFAULT_PREFIX, RedisCheckpointStore};
+use datalium_strata::store::{
+    CheckpointLogEntry, CheckpointQuery, CheckpointStore, MAX_PAGE_SIZE, ThreadLease, ThreadQuery,
+    ThreadSummary,
+};
 use datalium_strata_memory::{
-    FileSystemBlobStore, Offload, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
+    DEFAULT_PREFIX, FileSystemBlobStore, Offload, PostgresCheckpointStore, PostgresStoreOptions,
+    RedisCheckpointStore, RedisStoreOptions, SqliteCheckpointStore, SqliteStoreOptions,
 };
 
 /// An open checkpoint log, whichever backend holds it.

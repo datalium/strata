@@ -19,7 +19,7 @@ use datalium_strata_ai::{
     Message, ModelHealth, ModelHealthOptions, ModelHealthState, ModelNodeOptions, ModelRouteResult,
     ModelUsage, StateGraphAiExt,
 };
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 thread_local! {

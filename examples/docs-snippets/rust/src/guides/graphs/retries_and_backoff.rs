@@ -5,12 +5,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datalium_strata::StrataError;
-use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult, HumanSignal};
+use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::context::{NodeContext, RunConfig};
 use datalium_strata::graph::{CompiledGraph, Jitter, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{RunEventChannel, RunEventKind};
 use datalium_strata::schema::CheckpointStatus;
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata::store::CheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 const NEW_CARD: &str = "tok_visa_4242";

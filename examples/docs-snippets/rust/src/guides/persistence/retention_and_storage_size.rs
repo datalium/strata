@@ -7,8 +7,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
+use datalium_strata::checkpoint::GraphExecutionResult;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
+use datalium_strata::store::CheckpointStore;
 use serde::{Deserialize, Serialize};
 
 /// The hash of the 100 KB of evidence, the blob the report graph offloads.
@@ -93,7 +94,7 @@ struct Order {
 #[tokio::test]
 async fn purge() {
     use datalium_strata::checkpoint::HumanSignal;
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+    use datalium_strata_memory::SqliteCheckpointStore;
 
     let path = temp_path("purge.sqlite");
     let store = Arc::new(SqliteCheckpointStore::open(&path).expect("the file opens"));
@@ -127,7 +128,7 @@ async fn purge() {
 
     // docs:begin guides/persistence/retention-and-storage-size/purge
     use chrono::{DateTime, Duration, Utc};
-    use datalium_strata::checkpoint::{CheckpointRetention, CheckpointStore, PurgeStates};
+    use datalium_strata::store::{CheckpointRetention, CheckpointStore, PurgeStates};
 
     async fn purge_all(store: &impl CheckpointRetention, older_than: DateTime<Utc>) -> usize {
         const BATCH: usize = 100;
@@ -263,10 +264,9 @@ fn deltas_and_offload() {
     // docs:begin guides/persistence/retention-and-storage-size/deltas-and-offload
     use std::sync::Arc;
 
-    use datalium_strata::checkpoint::CheckpointStore;
     use datalium_strata::graph::{CheckpointPolicy, CompileOptions, StateGraph};
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-    use datalium_strata_memory::{Deltas, Offload, SqliteStoreOptions};
+    use datalium_strata::store::CheckpointStore;
+    use datalium_strata_memory::{Deltas, Offload, SqliteCheckpointStore, SqliteStoreOptions};
     use serde::{Deserialize, Serialize};
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -378,8 +378,7 @@ fn deltas_and_offload() {
 
 #[tokio::test]
 async fn filesystem_blobs() {
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-    use datalium_strata_memory::{Deltas, Offload, SqliteStoreOptions};
+    use datalium_strata_memory::{Deltas, Offload, SqliteCheckpointStore, SqliteStoreOptions};
 
     let path = temp_path("blobs.sqlite");
     delete(&path, Some(Path::new("blobs")));

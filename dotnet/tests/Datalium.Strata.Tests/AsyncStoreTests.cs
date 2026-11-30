@@ -28,8 +28,8 @@ public class AsyncStoreTests
 
     /// <summary>
     /// An append-only store whose async calls really suspend: each waits <see cref="Delay"/>, and, when
-    /// gated, says it has started and waits to be released before it saves. Its synchronous members are
-    /// never called by the engine, so they throw.
+    /// gated, says it has started and waits to be released before it saves. It implements only the
+    /// asynchronous members: the interface's synchronous ones wait for them.
     /// </summary>
     private sealed class SlowStore : ICheckpointStore
     {
@@ -45,10 +45,6 @@ public class AsyncStoreTests
 
         public IReadOnlyList<Checkpoint> Saved(string threadId) =>
             _log.TryGetValue(threadId, out var log) ? [.. log] : [];
-
-        public void Save(Checkpoint checkpoint) => throw new NotSupportedException("the engine saves through SaveAsync");
-
-        public Checkpoint? Load(string threadId) => throw new NotSupportedException("the engine loads through LoadAsync");
 
         public async ValueTask SaveAsync(Checkpoint checkpoint, CancellationToken cancellationToken = default)
         {
@@ -192,6 +188,21 @@ public class AsyncStoreTests
         Assert.IsType<GraphExecutionResult<Doc>.Interrupted>(await graph.RunAsync("t", NewDoc(), store));
         Assert.IsType<GraphExecutionResult<Doc>.Completed>(await graph.ResumeAsync("t", Approve(), store));
         Assert.NotNull(store.Load("t")!.ResumedAt);
+    }
+
+    [Fact]
+    public async Task A_Store_With_Only_The_Asynchronous_Members_Serves_The_Synchronous_Ones_Too()
+    {
+        // design/52, R3: the default Save / Load wait for SaveAsync / LoadAsync, as Stream's Read waits for ReadAsync.
+        ICheckpointStore store = new SlowStore();
+        var graph = FreezingGraph();
+
+        Assert.IsType<GraphExecutionResult<Doc>.Interrupted>(await graph.RunAsync("t", NewDoc(), store));
+        var latest = store.Load("t");
+        Assert.NotNull(latest);
+        store.Save(latest with { Metadata = new Dictionary<string, string> { ["by"] = "sync" } });
+        Assert.Equal("sync", store.Load("t")!.Metadata!["by"]);
+        Assert.Null(store.Load("nobody"));
     }
 
     [Fact]

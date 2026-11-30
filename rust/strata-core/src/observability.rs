@@ -474,8 +474,8 @@ pub enum RunEventKind {
         operation: String,
     },
     /// A call through a model route ended (`design/46-Model-Routes.md`),
-    /// recorded once, after its last attempt's `ModelCallCompleted`, through a
-    /// [`ModelRouteScope`] started with the node's context. `call_id` is the
+    /// recorded once, after its last attempt's `ModelCallCompleted`, through
+    /// the route's scope, started with the node's context. `call_id` is the
     /// route call's own (a UUID v7; each attempt's model call has its own,
     /// in `attempts`). `answered` is the candidate whose answer the route
     /// returned and `model` the model that gave it, both `None` when none
@@ -2374,6 +2374,10 @@ impl Drop for ModelCallScope {
 ///
 /// Started without a node, it records no run event; the span and metrics are
 /// recorded either way.
+///
+/// Not API: for `datalium-strata-ai`, which pins this crate with `=`
+/// (`design/52-API-Review-1.0.md`, R5).
+#[doc(hidden)]
 pub struct ModelRouteScope {
     telemetry: Option<Arc<RunTelemetry>>,
     route: Arc<str>,
@@ -2542,6 +2546,10 @@ impl ModelRouteScope {
 /// A model health key's breaker changed state (`design/46-Model-Routes.md`):
 /// `strata.model.breaker.transitions` by `strata.model.health_key` and
 /// `strata.model.breaker.state` (`open`, `half_open`, `closed`).
+///
+/// Not API: for `datalium-strata-ai`, which pins this crate with `=`
+/// (`design/52-API-Review-1.0.md`, R5).
+#[doc(hidden)]
 pub fn model_breaker_transition(health_key: &str, state: &str) {
     describe_metrics();
     metrics::counter!(

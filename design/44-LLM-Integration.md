@@ -342,6 +342,8 @@ Recommendations are in bold; the build follows each.
 - **`ConfigureTurn` / `with_configure_turn`** changes one turn's options. It was chosen over a narrower "tool mode for the first turn" option, which it covers. It runs after the agent sets the tools and the response format, so it can change those too, at the caller's risk.
 - **Tests:** .NET `AgentTests.cs` +3 (a tool's own `ArgumentException` fails the node, and goes back as a failure under `ReturnToModel`; `ConfigureTurn`), Rust `agent.rs` +1 (`with_configure_turn`). The argument-refusal tests in both engines now check the exact words.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** `StateGraphAiExt` is sealed, so 1.x can add methods to it. The route items are all at the crate root (`BreakerOptions`, `MAX_COOLDOWN`, `Accept`, `Eligible`, `OnRouted` and `RouteFaultClassifier` were only at `route::`, which is now hidden). The providers' `body()` methods are `#[doc(hidden)]`: for tests, not API.
+
 ## Not built (deliberately out of scope)
 
 - **Model routing, failover across models, model races** (SG-24).

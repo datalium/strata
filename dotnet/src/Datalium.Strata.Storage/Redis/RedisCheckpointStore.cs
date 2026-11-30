@@ -55,7 +55,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// returns -2, and the store saves the checkpoint whole. From <c>ARGV[9]</c> on, pairs of a blob's hash and
     /// content, written to the blob hash (<c>HSETNX</c>) once the checks pass.
     /// </summary>
-    public const string SaveScript = """
+    internal const string SaveScript = """
         local blobs = KEYS[#KEYS]
         if ARGV[7] and ARGV[7] ~= '' and (redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[7])
           or redis.sha1hex(redis.call('LINDEX', KEYS[1], -1) or '') ~= ARGV[8]) then return -2 end
@@ -95,7 +95,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// row relied on <c>ARGV[8]</c> and <c>ARGV[9]</c> (-2 when it moved), the blobs from <c>ARGV[10]</c> on.
     /// Identical to <c>strata-memory</c>'s <c>SAVE_IF_LATEST_SCRIPT</c>.
     /// </summary>
-    public const string SaveIfLatestScript = """
+    internal const string SaveIfLatestScript = """
         local blobs = KEYS[#KEYS]
         if redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[6]) then return 0 end
         if ARGV[8] and ARGV[8] ~= '' and (redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[8])
@@ -139,7 +139,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// and <c>ARGV[10]</c> (-2 when it moved), the blobs from <c>ARGV[11]</c> on. Identical to
     /// <c>strata-memory</c>'s <c>SAVE_UNDER_LEASE_SCRIPT</c>.
     /// </summary>
-    public const string SaveUnderLeaseScript = """
+    internal const string SaveUnderLeaseScript = """
         local blobs = KEYS[#KEYS - 1]
         if redis.call('GET', KEYS[#KEYS]) ~= ARGV[7] then return -1 end
         if ARGV[6] ~= '' and redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[6]) then return 0 end
@@ -184,7 +184,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// lease that holds the thread; <c>expires_at</c> is Unix milliseconds on Redis's clock. Identical to
     /// <c>strata-memory</c>'s <c>ACQUIRE_LEASE_SCRIPT</c>.
     /// </summary>
-    public const string AcquireLeaseScript = """
+    internal const string AcquireLeaseScript = """
         local time = redis.call('TIME')
         local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
         if redis.call('EXISTS', KEYS[1]) == 1 then
@@ -203,7 +203,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// for <see cref="AcquireLeaseScript"/>; <c>ARGV</c>: the owner, the ttl in milliseconds, the token.
     /// Identical to <c>strata-memory</c>'s <c>RENEW_LEASE_SCRIPT</c>.
     /// </summary>
-    public const string RenewLeaseScript = """
+    internal const string RenewLeaseScript = """
         if redis.call('GET', KEYS[2]) ~= ARGV[3] then return 0 end
         redis.call('HSET', KEYS[1], 'owner', ARGV[1], 'token', ARGV[3])
         redis.call('PEXPIRE', KEYS[1], ARGV[2])
@@ -216,7 +216,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// owner acquired the thread. The token counter stays. <c>KEYS</c> as for <see cref="AcquireLeaseScript"/>.
     /// Identical to <c>strata-memory</c>'s <c>RELEASE_LEASE_SCRIPT</c>.
     /// </summary>
-    public const string ReleaseLeaseScript = """
+    internal const string ReleaseLeaseScript = """
         if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
         redis.call('DEL', KEYS[1])
         return 1
@@ -226,7 +226,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// The lease a thread is held under: <c>{token, owner, expires_at}</c>, or nil when nobody holds it.
     /// <c>KEYS</c>: the thread's lease hash. Identical to <c>strata-memory</c>'s <c>GET_LEASE_SCRIPT</c>.
     /// </summary>
-    public const string GetLeaseScript = """
+    internal const string GetLeaseScript = """
         local held = redis.call('HMGET', KEYS[1], 'owner', 'token')
         if not held[1] then return false end
         local time = redis.call('TIME')
@@ -240,7 +240,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// deleted) is taken out of every set. <c>KEYS</c> as for <see cref="SaveScript"/>;
     /// <c>ARGV</c>: the thread id. Identical to <c>strata-memory</c>'s <c>INDEX_SCRIPT</c>.
     /// </summary>
-    public const string IndexScript = """
+    internal const string IndexScript = """
         local latest = redis.call('LINDEX', KEYS[1], -1)
         if not latest then
           for i = 2, #KEYS do redis.call('ZREM', KEYS[i], ARGV[1]) end
@@ -286,7 +286,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// lease hash, its token counter and its blob hash. <c>ARGV</c>: the thread id, the score its latest checkpoint
     /// must be below, then the states to purge. Identical to <c>strata-memory</c>'s <c>PURGE_SCRIPT</c>.
     /// </summary>
-    public const string PurgeScript = """
+    internal const string PurgeScript = """
         local sets = #KEYS - 3
         local latest = redis.call('LINDEX', KEYS[1], -1)
         if not latest then
@@ -319,7 +319,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     /// the ones after it. <c>ARGV[1]</c>/<c>ARGV[2]</c> are the cursor's score and thread id (empty for
     /// none). Identical to <c>strata-memory</c>'s <c>CANDIDATES_SCRIPT</c>.
     /// </summary>
-    public const string CandidatesScript = """
+    internal const string CandidatesScript = """
         local start = 0
         if ARGV[1] ~= '' then
           local score = redis.call('ZSCORE', KEYS[1], ARGV[2])
@@ -444,7 +444,7 @@ public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, I
     {
         ArgumentException.ThrowIfNullOrEmpty(url);
         options ??= new RedisStoreOptions();
-        ReadOnlyStores.CheckBlobs(options.Offload);
+        await ReadOnlyStores.CheckBlobsAsync(options.Offload, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
         // A server that won't say its version (INFO is refused to a user allowed only reads) is taken to be Redis 7: only

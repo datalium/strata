@@ -17,7 +17,9 @@ pub const HISTORY: &str = "history";
 
 /// The checkpoint component's version in a database this build has prepared:
 /// 2 since value offload's `checkpoint_blobs` table
-/// (`design/41-Checkpoint-Efficiency.md`, "Wire format").
+/// (`design/41-Checkpoint-Efficiency.md`, "Wire format"). For tests: the
+/// stores count their own steps.
+#[cfg(any(test, feature = "test-hooks"))]
 pub const CHECKPOINTS_VERSION: i64 = 2;
 
 /// The version a component's baseline brings a database to; later versions

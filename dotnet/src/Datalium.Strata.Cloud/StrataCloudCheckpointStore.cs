@@ -21,7 +21,7 @@ namespace Datalium.Strata.Cloud;
 ///
 /// <para>
 /// <b>Racing resumes.</b> <see cref="LoadLatestAsync"/> reports a sequence, and <see cref="SaveIfLatestAsync"/>
-/// is a real compare-and-set, only when Cloud answers with the <see cref="StrataCloudWire.SequenceHeader"/>
+/// is a real compare-and-set, only when Cloud answers with the <c>Strata-Sequence</c>
 /// header. A Cloud without it gives no sequence, so the engine's resume stamp is saved unconditionally:
 /// two workers that receive the same decision can both resume the thread (<c>design/28-Ending-A-Thread.md</c>,
 /// "Races"). Until Cloud has it, give workers disjoint threads.
@@ -29,9 +29,9 @@ namespace Datalium.Strata.Cloud;
 ///
 /// <para>
 /// <b>Leases.</b> The five lease members are Cloud's <c>/v1/sdk/leases</c> routes, on Cloud's clock, and
-/// <see cref="SaveUnderLeaseAsync"/> sends the lease's token as <see cref="StrataCloudWire.LeaseTokenHeader"/>:
+/// <see cref="SaveUnderLeaseAsync"/> sends the lease's token as <c>Strata-Lease-Token</c>:
 /// Cloud's <c>423</c> is a <see cref="LeaseLostException"/>, never retried. An acquisition sends an
-/// <see cref="StrataCloudWire.IdempotencyKeyHeader"/>, new for each call, so a retry after a lost answer gets the
+/// <c>Idempotency-Key</c>, new for each call, so a retry after a lost answer gets the
 /// lease back.
 /// </para>
 ///
@@ -70,7 +70,7 @@ public sealed class StrataCloudCheckpointStore : ICheckpointStore, ICheckpointQu
 
     /// <summary>
     /// Appends <paramref name="checkpoint"/> only if the thread's latest checkpoint is still at
-    /// <paramref name="expectedSequence"/>, sending it as <see cref="StrataCloudWire.IfSequenceHeader"/>:
+    /// <paramref name="expectedSequence"/>, sending it as <c>Strata-If-Sequence</c>:
     /// <c>412</c> is <see langword="false"/>. A Cloud that predates the header ignores it and appends, which
     /// is the port's unconditional default. A <see langword="null"/> sequence saves unconditionally.
     /// </summary>
@@ -83,7 +83,7 @@ public sealed class StrataCloudCheckpointStore : ICheckpointStore, ICheckpointQu
         (await LoadLatestAsync(threadId, cancellationToken).ConfigureAwait(false))?.Checkpoint;
 
     /// <summary>
-    /// The thread's latest checkpoint with the sequence Cloud reports in <see cref="StrataCloudWire.SequenceHeader"/>,
+    /// The thread's latest checkpoint with the sequence Cloud reports in <c>Strata-Sequence</c>,
     /// or no sequence without it; <see langword="null"/> when Cloud has no checkpoint for the thread.
     /// </summary>
     public async ValueTask<LatestCheckpoint?> LoadLatestAsync(string threadId, CancellationToken cancellationToken = default)
@@ -120,7 +120,7 @@ public sealed class StrataCloudCheckpointStore : ICheckpointStore, ICheckpointQu
 
     /// <summary>
     /// Takes <paramref name="threadId"/>'s lease for <paramref name="owner"/> on Cloud, <c>POST /v1/sdk/leases</c>,
-    /// with an <see cref="StrataCloudWire.IdempotencyKeyHeader"/> of its own, the same on every attempt: a retry
+    /// with an <c>Idempotency-Key</c> of its own, the same on every attempt: a retry
     /// after a lost answer gets back the lease the first attempt took. A thread Cloud says is held, by anyone (this
     /// owner's name too), is an attempt with <see cref="LeaseAttempt.HeldBy"/> set.
     /// </summary>
@@ -210,7 +210,7 @@ public sealed class StrataCloudCheckpointStore : ICheckpointStore, ICheckpointQu
 
     /// <summary>
     /// Appends <paramref name="checkpoint"/> only if <paramref name="lease"/>'s token is still its thread's latest,
-    /// sent as <see cref="StrataCloudWire.LeaseTokenHeader"/>: Cloud's <c>423</c> throws
+    /// sent as <c>Strata-Lease-Token</c>: Cloud's <c>423</c> throws
     /// <see cref="LeaseLostException"/>. With <paramref name="expectedSequence"/> it is also conditional, and a
     /// <c>412</c> is <see langword="false"/>: under a lease Cloud answers a retry of our own committed save
     /// <c>200</c>, so a <c>412</c> is always another writer, and nothing is looked up.

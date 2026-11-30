@@ -12,7 +12,7 @@ use datalium_strata::streaming::StreamChunkType;
 use datalium_strata_ai::{
     ChatError, ChatRequest, ChatResponse, ChatStream, ChatUpdate, ChatUpdates, complete,
 };
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 // docs:begin guides/ai/call-a-model/model-node

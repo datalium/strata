@@ -8,7 +8,8 @@ namespace Datalium.Strata.Memory;
 /// </summary>
 public interface IHistoryStore
 {
-    Task AppendAsync(string sessionId, ChatMessage message, CancellationToken ct = default);
+    /// <summary>Appends <paramref name="message"/> to <paramref name="sessionId"/>'s history.</summary>
+    ValueTask AppendAsync(string sessionId, ChatMessage message, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Streams up to <paramref name="limit"/> of the most recent messages for
@@ -17,5 +18,6 @@ public interface IHistoryStore
     /// design/03-Architecture.md's own interface exactly) rather than a materialized list lets
     /// a store stream sequentially from disk instead of loading everything into memory at once.
     /// </summary>
-    IAsyncEnumerable<ChatMessage> GetHistoryAsync(string sessionId, int limit = 50, CancellationToken ct = default);
+    IAsyncEnumerable<ChatMessage> GetHistoryAsync(
+        string sessionId, int limit = 50, CancellationToken cancellationToken = default);
 }

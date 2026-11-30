@@ -46,17 +46,6 @@ use crate::subgraph::{AttemptError, Step, SubgraphInputFn, SubgraphOutputFn, run
 use crate::validate::validate;
 use crate::wait::{BoundaryOptions, WaitOptions, WaitSpec, wake_text};
 
-pub type NodeFn<S> = Box<dyn Fn(S) -> S + Send + Sync>;
-
-/// A node handler that also receives a [`StreamContext`] scoped to itself,
-/// so it can push [`crate::streaming::StreamChunk`]s (e.g. LLM response
-/// tokens) while it runs instead of only returning a final state. Added via
-/// [`StateGraph::add_streaming_node`]; only meaningful under
-/// [`crate::checkpoint::CompiledGraph::run_streaming`] — running a graph
-/// that contains one via the plain [`crate::checkpoint::CompiledGraph::run`]
-/// fails at that node, since there's no `StreamContext` to hand it.
-pub type StreamingNodeFn<S> = Box<dyn Fn(S, &StreamContext) -> S + Send + Sync>;
-
 /// Why a fallible node's attempt failed (`design/04-Error-Recovery.md`'s
 /// `NodeError::Transient` / `NodeError::Fatal`).
 ///
@@ -292,7 +281,7 @@ impl NodeFailure {
 /// A runtime predicate for a conditional edge (see
 /// [`StateGraph::add_conditional_edge`]), evaluated against the state
 /// produced by the edge's `from` node.
-pub type EdgeCondition<S> = Box<dyn Fn(&S) -> bool + Send + Sync>;
+pub(crate) type EdgeCondition<S> = Box<dyn Fn(&S) -> bool + Send + Sync>;
 
 /// A parallel group's reducer as the engine stores it: every reducer becomes
 /// one over the branches' outcomes.
@@ -1661,7 +1650,9 @@ where
 }
 
 pub struct CompiledGraph<S> {
-    pub definition: GraphDefinition,
+    /// The executor's routing edges. [`CompiledGraph::to_definition`] is the
+    /// graph as it was built (`design/52-API-Review-1.0.md`, R5).
+    pub(crate) definition: GraphDefinition,
     /// The identity it was compiled with (`design/31-Graph-Identity.md`),
     /// also in `definition.identity`.
     pub(crate) identity: Option<GraphIdentity>,
@@ -2127,6 +2118,55 @@ mod tests {
 
         assert!(graph.is_ok());
         assert_eq!(graph.unwrap().definition.entry_point, "A");
+    }
+
+    #[test]
+    fn the_executors_edges_leave_out_the_fallback_edges_the_export_has() {
+        let graph = || {
+            StateGraph::<i32>::new()
+                .add_node("Intake", noop)
+                .add_fallible_node("Charge", |s: &i32| Ok::<i32, NodeError>(*s))
+                .add_node("ManualReview", noop)
+                .add_edge("Intake", "Charge")
+                .set_recovery_policy(
+                    "Charge",
+                    RecoveryPolicy::retry(2).with_fallback("ManualReview"),
+                )
+        };
+        let compiled = graph().compile().unwrap();
+
+        assert_eq!(compiled.to_definition(), graph().to_definition());
+        // The field is what the executor routes over: no fallback edge, so on
+        // its own it would make `ManualReview` look like an orphan.
+        assert_eq!(
+            compiled.definition.edges.len(),
+            compiled.to_definition().edges.len() - 1
+        );
+    }
+
+    #[test]
+    fn a_node_reachable_only_by_rejection_is_not_an_orphan() {
+        let compiled = StateGraph::<i32>::new()
+            .add_node("Approve", noop)
+            .add_node("Apply", noop)
+            .add_node("Abort", noop)
+            .add_edge("Approve", "Apply")
+            .add_interrupt_boundary_with_reject("Approve", "Abort")
+            .compile()
+            .unwrap();
+
+        assert!(validate(&compiled.to_definition()).is_valid());
+        // The executor's own edge list doesn't route over it.
+        assert!(
+            compiled
+                .definition
+                .edges
+                .iter()
+                .all(|e| e.condition.as_deref() != Some("on_reject"))
+        );
+        let errors = validate(&compiled.definition).errors;
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].code, "STRATA_ERR_ORPHAN");
     }
 
     #[test]

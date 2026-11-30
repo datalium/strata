@@ -601,6 +601,34 @@ public sealed class ReadOnlyStoreTests
         Assert.False(Directory.Exists(blobs));
     }
 
+    /// <summary>A blob store of the application's own that says it can't be read, as one whose bucket is gone would.</summary>
+    private sealed class Unreachable : ICheckpointBlobStore
+    {
+        public ValueTask PutAsync(string threadId, string hash, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("a read-only open writes nothing");
+
+        public ValueTask<ReadOnlyMemory<byte>?> GetAsync(string threadId, string hash, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("the open fails first");
+
+        public ValueTask DeleteThreadAsync(string threadId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("a read-only open writes nothing");
+
+        public ValueTask CheckReadableAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromException(new IOException("the bucket 'evidence' is gone"));
+    }
+
+    [Fact]
+    public async Task A_blob_store_of_ones_own_that_cant_be_read_fails_the_open()
+    {
+        using var dir = new TempDirectory();
+        var path = await SeededSqliteAsync(dir);
+        var before = FilesOf(dir.Path);
+        var options = new SqliteStoreOptions { Offload = new OffloadOptions { Blobs = new Unreachable() } };
+        var refused = await Assert.ThrowsAsync<IOException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path, options));
+        Assert.Equal("the bucket 'evidence' is gone", refused.Message);
+        Assert.Equal(before, FilesOf(dir.Path));
+    }
+
     [Fact]
     public async Task SQLite_itself_refuses_a_write_on_a_read_only_stores_connection()
     {

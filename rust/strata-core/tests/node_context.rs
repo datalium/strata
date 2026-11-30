@@ -273,13 +273,12 @@ async fn history_and_services_come_from_run_config_at_every_depth() {
     for ctx in seen.iter() {
         assert!(Arc::ptr_eq(&ctx.history().unwrap(), &history));
         assert_eq!(ctx.service::<Greeter>().unwrap().0, "hello");
-        let execution = ctx.execution_context().unwrap();
-        assert_eq!(execution.thread_id, "t");
+        assert_eq!(ctx.thread_id(), "t");
     }
 }
 
 #[tokio::test]
-async fn without_a_history_store_there_is_no_execution_context() {
+async fn without_a_history_store_the_context_has_no_history() {
     let seen = Seen::default();
     let graph = StateGraph::<Doc>::new()
         .add_async_node("Load", record(&seen))
@@ -291,7 +290,6 @@ async fn without_a_history_store_there_is_no_execution_context() {
     let seen = seen.lock().unwrap();
     assert!(seen[0].history().is_none());
     assert!(seen[0].service::<String>().is_none());
-    assert!(seen[0].execution_context().is_none());
 }
 
 #[tokio::test]

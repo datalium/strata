@@ -69,7 +69,6 @@ pub use options::{
     McpClientOptions, McpImplementation, McpLog, McpLogEntry, McpLogLevel, TraceContext,
     TraceContextHook,
 };
-pub use protocol::{LEGACY_VERSIONS, MODERN_VERSION};
 pub use result::McpToolResult;
 #[cfg(feature = "stdio")]
 pub use stdio::StdioServer;

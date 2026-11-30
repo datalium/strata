@@ -12,8 +12,7 @@ use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::prelude::*;
 use datalium_strata::store::CheckpointStore;
 use datalium_strata::streaming::StreamChunkType;
-use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-use datalium_strata_memory::history::SqliteHistoryStore;
+use datalium_strata_memory::{SqliteCheckpointStore, SqliteHistoryStore};
 use serde::{Deserialize, Serialize};
 
 const TICKET_ID: &str = "T-1001";

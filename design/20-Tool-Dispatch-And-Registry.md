@@ -509,6 +509,8 @@ On 2026-10-24, arguments a tool can't read became their own exception in .NET an
 
 **Downstream, checked against this branch:** `strata-demos-dotnet` builds with no warnings. `strata-demos-rust` doesn't compile, but only because it hasn't been ported to design/17's async `run` yet. That predates this change, and none of its errors involve tool APIs.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29) turned the defaults round.** The call with a context is the one to implement: Rust `StrataTool::execute_with` is required and `execute` is a default that calls it with an empty `ToolCallContext`; .NET's four-argument `DispatchToolAsync` is abstract and the two-argument one a default that calls it with `ToolCallContext.None`. The "compatibility" rows above, and the claim that hand-written tools compile unchanged, describe 0.9. Generated tools and providers already implemented both and are unchanged; MCP's hand-written ones implement only the call with a context.
+
 ## Not built (deliberately out of scope)
 
 - **Tool middleware** (SG-22). Since built: `design/23-Tool-Middleware.md`.

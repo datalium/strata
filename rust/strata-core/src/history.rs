@@ -2,7 +2,7 @@
 //! `CLAUDE.md` item 6 — Memory & Persistence). [`HistoryStore`] is the port;
 //! concrete adapters (starting with an in-memory store, then SQLite, per the
 //! same ring-buffer-first progression `checkpoint.rs` documents for
-//! [`crate::checkpoint::CheckpointStore`]) live in `strata-memory`, which
+//! [`crate::store::CheckpointStore`]) live in `strata-memory`, which
 //! depends on this crate for the trait — not the other way around.
 //!
 //! `ChatMessage::content` is `Arc<str>`, not `String`: per design/03's
@@ -67,7 +67,7 @@ impl ChatMessage {
 /// window, matching `design/03-Architecture.md`'s `ctx.history().get_history(...)`
 /// usage.
 ///
-/// Async like [`crate::checkpoint::CheckpointStore`]
+/// Async like [`crate::store::CheckpointStore`]
 /// (`design/19-Async-Queryable-Store.md`): an async handler awaits it directly.
 /// A store built on a blocking client implements [`SyncHistoryStore`] and is
 /// wrapped in a [`BlockingHistoryStore`].

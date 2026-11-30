@@ -612,6 +612,53 @@ async fn a_missing_blob_directory_is_refused_and_not_created() {
     assert!(!blobs.exists());
 }
 
+/// A blob store of the application's own that says it can't be read, as one
+/// whose bucket is gone would.
+struct Unreachable;
+
+impl datalium_strata_memory::BlobStore for Unreachable {
+    fn put<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: Vec<u8>,
+    ) -> datalium_strata::BoxFuture<'a, Result<(), CheckpointStoreError>> {
+        unreachable!("a read-only open writes nothing")
+    }
+
+    fn get<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> datalium_strata::BoxFuture<'a, Result<Option<Vec<u8>>, CheckpointStoreError>> {
+        unreachable!("the open fails first")
+    }
+
+    fn delete_thread<'a>(
+        &'a self,
+        _: &'a str,
+    ) -> datalium_strata::BoxFuture<'a, Result<(), CheckpointStoreError>> {
+        unreachable!("a read-only open writes nothing")
+    }
+
+    fn check_readable(&self) -> Result<(), CheckpointStoreError> {
+        Err(CheckpointStoreError::new("the bucket 'evidence' is gone"))
+    }
+}
+
+#[tokio::test]
+async fn a_blob_store_of_ones_own_that_cant_be_read_fails_the_open() {
+    let dir = TempDir::new("ro_sqlite_own_blobs");
+    let path = dir.path().join("checkpoints.sqlite");
+    drop(SqliteCheckpointStore::open(&path).unwrap());
+    assert_sqlite_refused(
+        dir.path(),
+        &path,
+        SqliteStoreOptions::new().with_offload(Offload::new().with_blobs(Arc::new(Unreachable))),
+        "the bucket 'evidence' is gone".to_string(),
+    );
+}
+
 #[tokio::test]
 async fn a_sqlite_file_with_an_unfinished_write_is_refused_and_left_alone() {
     let dir = TempDir::new("ro_sqlite_hot");

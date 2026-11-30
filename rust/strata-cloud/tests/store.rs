@@ -15,8 +15,8 @@ use common::{
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::store::CheckpointStore;
 use datalium_strata_cloud::{
-    CloudError, SaveOutcome, StrataCloudCheckpointStore, StrataCloudOptions,
-    is_entitlement_exceeded, wire,
+    CloudError, ENTITLEMENT_EXCEEDED_CODE, SaveOutcome, StrataCloudCheckpointStore,
+    StrataCloudOptions, is_entitlement_exceeded,
 };
 use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
 use serde_json::json;
@@ -110,7 +110,7 @@ async fn the_conditional_save_refuses_a_stale_sequence_and_falls_back_without_th
 async fn a_new_execution_past_the_plan_limit_reaches_the_host_as_entitlement_exceeded() {
     let server = Server::scripted(vec![Reply::json(
         403,
-        envelope(403, wire::ENTITLEMENT_EXCEEDED_CODE),
+        envelope(403, ENTITLEMENT_EXCEEDED_CODE),
     )])
     .await;
     let store = Arc::new(
@@ -129,7 +129,7 @@ async fn a_new_execution_past_the_plan_limit_reaches_the_host_as_entitlement_exc
     // The typed error, for a caller of the store's own methods.
     let server = Server::scripted(vec![Reply::json(
         403,
-        envelope(403, wire::ENTITLEMENT_EXCEEDED_CODE),
+        envelope(403, ENTITLEMENT_EXCEEDED_CODE),
     )])
     .await;
     let store =

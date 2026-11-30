@@ -49,9 +49,12 @@ fn a_node_reachable_only_through_a_fallback_is_not_an_orphan_in_the_export() {
     let definition = fallback_pipeline().to_definition();
 
     assert!(validate(&definition).is_valid());
-    // ...which is what the executor's own edge list would get wrong.
+    // ...which is what the executor's own edge list, without the fallback
+    // edge, would get wrong.
     let mut routing_only = definition;
-    routing_only.edges = fallback_pipeline().compile().unwrap().definition.edges;
+    routing_only
+        .edges
+        .retain(|edge| edge.condition.as_deref() != Some("on_failure"));
     // Without the fallback, nothing can reach an end either: Ship's only
     // edge loops back.
     let result = validate(&routing_only);
@@ -77,12 +80,6 @@ fn a_compiled_graph_exports_what_its_builder_did() {
     let compiled = fallback_pipeline().compile().unwrap();
 
     assert_eq!(compiled.to_definition(), from_builder);
-    // The field is what the executor routes over: no fallback edge, so on its
-    // own it would make `ManualReview` look like an orphan.
-    assert_eq!(
-        compiled.definition.edges.len(),
-        from_builder.edges.len() - 1
-    );
 }
 
 #[test]

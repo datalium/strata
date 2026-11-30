@@ -4,7 +4,7 @@
 use std::process::ExitCode;
 
 use chrono::{DateTime, Utc};
-use datalium_strata::checkpoint::{ThreadQuery, ThreadState, ThreadSummary};
+use datalium_strata::store::{ThreadQuery, ThreadState, ThreadSummary};
 use tabled::Tabled;
 
 use crate::store::{self, Storage};
@@ -80,7 +80,7 @@ pub async fn list(
     graph_version: Option<&str>,
     json: bool,
 ) -> ExitCode {
-    let mut query = ThreadQuery::default().with_limit(datalium_strata::checkpoint::MAX_PAGE_SIZE);
+    let mut query = ThreadQuery::default().with_limit(datalium_strata::store::MAX_PAGE_SIZE);
     // One graph's threads (design/31-Graph-Identity.md).
     if let Some(graph) = graph {
         query = query.with_graph(graph);

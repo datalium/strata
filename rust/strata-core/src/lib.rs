@@ -1,9 +1,11 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 // Re-exported so macro-generated code (see `datalium_strata_macros`) can reference
 // `::datalium_strata::serde_json::...` without requiring every crate that defines
 // `#[strata_tool]` functions to also declare its own direct `serde_json` dependency.
+// Hidden: it is for the macros, not a path to import `serde_json` from
+// (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
 pub use serde_json;
 
 /// The cause an opaque error keeps: shared, so the error stays `Clone`.
@@ -114,24 +116,34 @@ pub mod scheduler;
 pub mod schema;
 pub mod store;
 pub mod streaming;
-pub mod subgraph;
+mod subgraph;
 pub mod tools;
 pub mod validate;
 pub mod wait;
 
-use history::HistoryStore;
-
-/// The boxed future every store method returns (`design/19-Async-Queryable-Store.md`).
-pub use store::BoxFuture;
+/// A boxed, `Send` future: what every store, history, memory and middleware
+/// method returns, so the traits stay object-safe
+/// (`design/19-Async-Queryable-Store.md`).
+pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
 /// Re-exported so callers can cancel a run (`context::RunConfig::with_cancellation`)
 /// without depending on `tokio-util` themselves.
 pub use tokio_util::sync::CancellationToken;
 
-/// Re-exports the pieces needed to define and register `#[strata_tool]` functions,
-/// matching STRATA-SPEC-003's `use datalium_strata::prelude::*;` developer interface.
+/// What most programs use, for `use datalium_strata::prelude::*;`
+/// (STRATA-SPEC-003's developer interface): the pieces to define and register
+/// `#[strata_tool]` functions, and to build, compile and run a graph.
+///
+/// Its contents are fixed for 1.x (`design/52-API-Review-1.0.md`, R2): a name
+/// added to a glob import later could collide with one of your own.
 pub mod prelude {
     pub use crate::StrataError;
+    pub use crate::checkpoint::{GraphExecutionResult, HumanSignal};
+    // `RunConfig` is renamed `RunOptions` before 1.0 (design/52, R7), which
+    // then takes its place here.
+    pub use crate::context::{NodeContext, RunConfig};
+    pub use crate::graph::{CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
+    pub use crate::store::CheckpointStore;
     pub use crate::tools::{StrataSchema, StrataTool, ToolCallContext, ToolRegistry};
     pub use datalium_strata_macros::{StrataSchema, strata_tool};
 }
@@ -289,80 +301,10 @@ impl std::error::Error for StrataError {
     }
 }
 
-/// Represents the global context configuration accessible by all running nodes.
-///
-/// Per `CLAUDE.md` item 6: "Graph nodes access history via `IExecutionContext`
-/// handles, never by carrying full chat history in state payloads." Every
-/// async node handler gets a [`context::NodeContext`], which carries the
-/// history store passed in [`context::RunConfig::with_history`] and can hand
-/// out one of these ([`context::NodeContext::execution_context`]) for code that
-/// takes it (`design/17-Async-Execution.md`). Sync handlers get no context;
-/// this remains a standalone handle a caller can construct themselves.
-pub struct ExecutionContext {
-    pub thread_id: String,
-    pub metadata: HashMap<String, String>,
-    history: Arc<dyn HistoryStore>,
-}
-
-impl ExecutionContext {
-    pub fn new(thread_id: impl Into<String>, history: Arc<dyn HistoryStore>) -> Self {
-        Self {
-            thread_id: thread_id.into(),
-            metadata: HashMap::new(),
-            history,
-        }
-    }
-
-    pub fn history(&self) -> &dyn HistoryStore {
-        self.history.as_ref()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::history::{ChatMessage, HistoryStoreError, MessageRole};
-
-    /// A minimal `HistoryStore` test double — same reasoning as
-    /// `checkpoint::tests::TestStore`: this crate can't depend on
-    /// `strata-memory` (the dependency runs the other way), so a unit test
-    /// of `ExecutionContext::history()` itself needs its own tiny stand-in.
-    /// The real adapters are exercised by `strata-memory`'s contract suite.
-    #[derive(Default)]
-    struct TestHistoryStore;
-
-    impl HistoryStore for TestHistoryStore {
-        fn append<'a>(
-            &'a self,
-            _session_id: &'a str,
-            _message: ChatMessage,
-        ) -> BoxFuture<'a, Result<(), HistoryStoreError>> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn get_history<'a>(
-            &'a self,
-            _session_id: &'a str,
-            _limit: usize,
-        ) -> BoxFuture<'a, Result<Vec<ChatMessage>, HistoryStoreError>> {
-            Box::pin(async {
-                Ok(vec![ChatMessage {
-                    role: MessageRole::User,
-                    content: Arc::from("from the context handle"),
-                    timestamp: chrono::Utc::now(),
-                }])
-            })
-        }
-    }
-
-    #[tokio::test]
-    async fn execution_context_exposes_the_history_store_it_was_built_with() {
-        let ctx = ExecutionContext::new("thread_1", Arc::new(TestHistoryStore));
-        assert_eq!(ctx.thread_id, "thread_1");
-
-        let history = ctx.history().get_history("thread_1", 10).await.unwrap();
-        assert_eq!(history[0].content.as_ref(), "from the context handle");
-    }
+    use crate::history::HistoryStoreError;
 
     #[test]
     fn a_store_error_keeps_its_message_and_its_source() {

@@ -9,7 +9,7 @@ use datalium_strata::context::NodeContext;
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::map::MapOptions;
 use datalium_strata::parallel::{BranchOutcomes, BranchStatus};
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 #[tokio::test]

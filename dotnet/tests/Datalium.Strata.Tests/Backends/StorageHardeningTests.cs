@@ -413,7 +413,7 @@ public class StorageHardeningTests
 
         // A message can't be told from another like it either.
         var message = new ChatMessage(MessageRole.User, "hello".AsMemory(), new DateTimeOffset(2026, 9, 16, 0, 0, 0, TimeSpan.Zero));
-        await Assert.ThrowsAsync<NpgsqlException>(() => history.AppendAsync("s", message));
+        await Assert.ThrowsAsync<NpgsqlException>(() => history.AppendAsync("s", message).AsTask());
         var stored = new List<ChatMessage>();
         await foreach (var read in history.GetHistoryAsync("s"))
         {

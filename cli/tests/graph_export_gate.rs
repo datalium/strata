@@ -55,12 +55,16 @@ fn a_graph_that_compiles_is_accepted_by_the_cli_including_a_fallback_only_node()
 
 #[test]
 fn the_compiled_graphs_routing_edges_alone_would_be_a_false_positive() {
-    // The reason `to_definition()` exists: the `definition` field has no
-    // fallback edge, so the CLI would call `ManualReview` an orphan of a graph
-    // `.compile()` accepted.
+    // The reason `to_definition()` exists: the executor's routing edges have
+    // no fallback edge, so the CLI would call `ManualReview` an orphan of a
+    // graph `.compile()` accepted.
     let compiled = fallback_pipeline().compile().unwrap();
+    let mut routing_only = compiled.to_definition();
+    routing_only
+        .edges
+        .retain(|edge| edge.condition.as_deref() != Some("on_failure"));
 
-    let (code, json) = validate_file(&compiled.definition);
+    let (code, json) = validate_file(&routing_only);
     assert_eq!(code, Some(1));
     assert_eq!(json["errors"][0]["code"], "STRATA_ERR_ORPHAN");
 

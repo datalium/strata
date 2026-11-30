@@ -16,7 +16,7 @@ public sealed class InMemoryHistoryStore : IHistoryStore
     private readonly Dictionary<string, List<ChatMessage>> _sessions = [];
     private readonly object _gate = new();
 
-    public Task AppendAsync(string sessionId, ChatMessage message, CancellationToken ct = default)
+    public ValueTask AppendAsync(string sessionId, ChatMessage message, CancellationToken cancellationToken = default)
     {
         lock (_gate)
         {
@@ -29,13 +29,13 @@ public sealed class InMemoryHistoryStore : IHistoryStore
             messages.Add(message);
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     public async IAsyncEnumerable<ChatMessage> GetHistoryAsync(
         string sessionId,
         int limit = 50,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         List<ChatMessage> snapshot;
         lock (_gate)
@@ -47,7 +47,7 @@ public sealed class InMemoryHistoryStore : IHistoryStore
 
         foreach (var message in snapshot)
         {
-            ct.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             yield return message;
         }
     }

@@ -9,9 +9,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Utc;
-use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult, HumanSignal};
+use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, StateGraph};
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
+use datalium_strata::store::CheckpointStore;
 use serde::{Deserialize, Serialize};
 
 use super::postgres::{PgSandbox, backend_url};
@@ -21,8 +22,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 #[tokio::test]
 async fn in_memory() -> TestResult {
     // docs:begin guides/persistence/choose-a-store/in-memory
-    use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
-    use datalium_strata_memory::history::InMemoryHistoryStore;
+    use datalium_strata_memory::{InMemoryCheckpointStore, InMemoryHistoryStore};
 
     let checkpoints = InMemoryCheckpointStore::new();
     let history = InMemoryHistoryStore::new();
@@ -40,8 +40,7 @@ async fn in_memory() -> TestResult {
 async fn sqlite() -> TestResult {
     let file = TempFile::new("choose-a-store");
     // docs:begin guides/persistence/choose-a-store/sqlite
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-    use datalium_strata_memory::history::SqliteHistoryStore;
+    use datalium_strata_memory::{SqliteCheckpointStore, SqliteHistoryStore};
 
     let path = "strata.sqlite";
     // docs:hide
@@ -77,7 +76,7 @@ async fn postgres() -> TestResult {
         return Ok(());
     };
     // docs:begin guides/persistence/choose-a-store/postgres
-    use datalium_strata_memory::postgres_store::{PostgresCheckpointStore, PostgresHistoryStore};
+    use datalium_strata_memory::{PostgresCheckpointStore, PostgresHistoryStore};
 
     let url = "postgres://strata:strata@localhost:5432/strata";
     // docs:hide
@@ -104,8 +103,7 @@ async fn redis() -> TestResult {
         return Ok(());
     };
     // docs:begin guides/persistence/choose-a-store/redis
-    use datalium_strata_memory::RedisStoreOptions;
-    use datalium_strata_memory::redis_store::{RedisCheckpointStore, RedisHistoryStore};
+    use datalium_strata_memory::{RedisCheckpointStore, RedisHistoryStore, RedisStoreOptions};
 
     let url = "redis://localhost:6379";
     // docs:hide
@@ -138,8 +136,9 @@ async fn store_options() -> TestResult {
     };
     let url = sandbox.instead_of("postgres://strata:strata@localhost:5432/strata");
     // docs:begin guides/persistence/choose-a-store/store-options
-    use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
-    use datalium_strata_memory::{Deltas, GroupCommit, Offload, PostgresStoreOptions};
+    use datalium_strata_memory::{
+        Deltas, GroupCommit, Offload, PostgresCheckpointStore, PostgresStoreOptions,
+    };
 
     let options = PostgresStoreOptions::new()
         .with_group_commit(GroupCommit::new())
@@ -149,8 +148,7 @@ async fn store_options() -> TestResult {
     // docs:end guides/persistence/choose-a-store/store-options
 
     assert!(checkpoints.group_commits());
-    let history =
-        datalium_strata_memory::postgres_store::PostgresHistoryStore::connect(url).await?;
+    let history = datalium_strata_memory::PostgresHistoryStore::connect(url).await?;
     pause_and_resume(
         Arc::new(checkpoints),
         &history,
@@ -169,9 +167,8 @@ async fn read_only() -> TestResult {
     let before = std::fs::read(&file.0)?;
 
     // docs:begin guides/persistence/choose-a-store/read-only
-    use datalium_strata::checkpoint::{CheckpointQuery, CheckpointStore, ThreadQuery, ThreadState};
-    use datalium_strata_memory::SqliteStoreOptions;
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+    use datalium_strata::store::{CheckpointQuery, CheckpointStore, ThreadQuery, ThreadState};
+    use datalium_strata_memory::{SqliteCheckpointStore, SqliteStoreOptions};
 
     let path = "strata.sqlite";
     // docs:hide
@@ -304,7 +301,7 @@ fn refund_graph() -> datalium_strata::graph::CompiledGraph<Refund> {
 /// Runs the refund graph on a writable SQLite store at `path` until it waits
 /// after `Prepare`: the thread a read-only store then reads.
 async fn pause(path: &std::path::Path, thread_id: &str) {
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+    use datalium_strata_memory::SqliteCheckpointStore;
 
     let writable = Arc::new(SqliteCheckpointStore::open(path).expect("the file opens"));
     let initial = Refund {

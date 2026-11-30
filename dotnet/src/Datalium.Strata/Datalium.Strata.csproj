@@ -21,6 +21,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Engine-to-AI plumbing (model-route instrumentation) is internal, for Datalium.Strata.AI only
+         (design/52-API-Review-1.0.md, R5); the tests reach the engine's internals too. -->
+    <InternalsVisibleTo Include="Datalium.Strata.AI" />
+    <InternalsVisibleTo Include="Datalium.Strata.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The generator ships inside this package, where the compiler looks for analyzers, so a project with a
          PackageReference to Datalium.Strata can write [StrataTool] with no other reference
          (design/36-Packaging-And-Versioning.md). The reference above builds it first. -->

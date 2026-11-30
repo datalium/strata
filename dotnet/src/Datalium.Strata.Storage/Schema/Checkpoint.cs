@@ -8,7 +8,7 @@ namespace Datalium.Strata.Storage.Schema;
 /// Schema file and with the Rust equivalent in <c>rust/strata-core/src/schema.rs</c>.
 /// See <c>schema/README.md</c>.
 /// </summary>
-public enum CheckpointStatus
+internal enum CheckpointStatus
 {
     [JsonStringEnumMemberName("interrupted")]
     Interrupted,
@@ -32,7 +32,7 @@ public enum CheckpointStatus
     Running,
 }
 
-public record Checkpoint
+internal sealed record Checkpoint
 {
     [JsonPropertyName("schema_version")]
     public required string SchemaVersion { get; init; }
@@ -101,7 +101,7 @@ public record Checkpoint
 /// A graph's identity (<c>design/31-Graph-Identity.md</c>): a checkpoint level's <c>graph</c>, a definition's
 /// <c>identity</c>. Both keys are always written.
 /// </summary>
-public record Identity
+public sealed record Identity
 {
     [JsonPropertyName("id")]
     public required string Id { get; init; }
@@ -111,7 +111,7 @@ public record Identity
 }
 
 /// <summary>The checkpoint's <c>wait</c> object. Every key is always written.</summary>
-public record Wait
+internal sealed record Wait
 {
     /// <summary><c>human</c>, <c>event</c> or <c>timer</c>.</summary>
     [JsonPropertyName("kind")]
@@ -126,7 +126,7 @@ public record Wait
 }
 
 /// <summary>The checkpoint's <c>decision</c> object: a human's answer to an interrupt boundary.</summary>
-public record Decision
+internal sealed record Decision
 {
     [JsonPropertyName("boundary")]
     public required string Boundary { get; init; }

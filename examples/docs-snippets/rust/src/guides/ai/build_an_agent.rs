@@ -15,7 +15,7 @@ use datalium_strata_ai::{
     Agent, AgentOptions, AgentResult, ChatClient, ChatError, ChatRequest, ChatResponse, ChatStream,
     ChatUpdate, ChatUpdates, Message, ModelUsage, StateGraphAiExt,
 };
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 use support_desk::SupportDesk;
 

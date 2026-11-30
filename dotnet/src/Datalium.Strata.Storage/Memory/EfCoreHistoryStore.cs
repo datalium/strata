@@ -21,7 +21,7 @@ public sealed class EfCoreHistoryStore : IHistoryStore, IDisposable
     /// lowercase role, so this store's files are not cross-runtime. The Postgres and Redis history
     /// stores are.)
     /// </summary>
-    public const string HistoryTableDdl = """
+    internal const string HistoryTableDdl = """
         CREATE TABLE IF NOT EXISTS "HistoryRecords" (
             "SessionId" TEXT NOT NULL,
             "Sequence" INTEGER NOT NULL,
@@ -62,15 +62,15 @@ public sealed class EfCoreHistoryStore : IHistoryStore, IDisposable
         return new EfCoreHistoryStore(new HistoryDbContext(options), connection);
     }
 
-    public async Task AppendAsync(string sessionId, ChatMessage message, CancellationToken ct = default)
+    public async ValueTask AppendAsync(string sessionId, ChatMessage message, CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(ct);
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             var maxSequence = await _db.HistoryRecords
                 .Where(r => r.SessionId == sessionId)
                 .Select(r => (long?)r.Sequence)
-                .MaxAsync(ct);
+                .MaxAsync(cancellationToken);
 
             _db.HistoryRecords.Add(new HistoryRecordEntity
             {
@@ -80,7 +80,7 @@ public sealed class EfCoreHistoryStore : IHistoryStore, IDisposable
                 Content = message.Content.ToString(),
                 Timestamp = message.Timestamp.ToString("O"),
             });
-            await _db.SaveChangesAsync(ct);
+            await _db.SaveChangesAsync(cancellationToken);
         }
         finally
         {
@@ -91,17 +91,17 @@ public sealed class EfCoreHistoryStore : IHistoryStore, IDisposable
     public async IAsyncEnumerable<ChatMessage> GetHistoryAsync(
         string sessionId,
         int limit = 50,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         List<HistoryRecordEntity> records;
-        await _gate.WaitAsync(ct);
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             records = await _db.HistoryRecords
                 .Where(r => r.SessionId == sessionId)
                 .OrderByDescending(r => r.Sequence)
                 .Take(limit)
-                .ToListAsync(ct);
+                .ToListAsync(cancellationToken);
         }
         finally
         {

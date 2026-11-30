@@ -6,24 +6,26 @@
 /// latest checkpoint's sequence (`design/30-Strata-Cloud-Store.md`, "The
 /// conditional save"). A Cloud without it leaves the store's loads without a
 /// sequence, and its saves unconditional.
-pub const SEQUENCE_HEADER: &str = "strata-sequence";
+pub(crate) const SEQUENCE_HEADER: &str = "strata-sequence";
 
 /// The request header on `POST /v1/sdk/checkpoints` naming the sequence the
 /// thread's latest checkpoint must still have; a mismatch is `412`, with
 /// nothing stored.
-pub const IF_SEQUENCE_HEADER: &str = "strata-if-sequence";
+pub(crate) const IF_SEQUENCE_HEADER: &str = "strata-if-sequence";
 
 /// The request header on `POST /v1/sdk/checkpoints` that makes it a save
 /// under a lease (`design/43-Cloud-Leases-And-Listing.md`): Cloud appends
 /// only if the token is still the thread's latest, and answers `423` with
-/// [`LEASE_LOST_CODE`] otherwise, nothing stored.
-pub const LEASE_TOKEN_HEADER: &str = "strata-lease-token";
+/// `LEASE_LOST_CODE` otherwise, nothing stored.
+pub(crate) const LEASE_TOKEN_HEADER: &str = "strata-lease-token";
 
 /// The request header on `POST /v1/sdk/leases` that makes a retried
 /// acquisition answer the lease its first attempt took: one key per call,
 /// the same on each of its attempts.
-pub const IDEMPOTENCY_KEY_HEADER: &str = "idempotency-key";
+pub(crate) const IDEMPOTENCY_KEY_HEADER: &str = "idempotency-key";
 
+/// The error code of a save under a lease another owner has replaced
+/// (`423`), and of a renewal or release whose lease is gone.
 pub const LEASE_LOST_CODE: &str = "STRATA_CLOUD_API_LEASE_LOST";
 
 pub const ENTITLEMENT_EXCEEDED_CODE: &str = "STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED";

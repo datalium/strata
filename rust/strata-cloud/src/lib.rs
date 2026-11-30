@@ -26,6 +26,9 @@ mod error;
 mod options;
 mod store;
 mod transport;
+// Its kept constants' one documented path is the crate root; the module stays,
+// hidden, for code written before 1.0 (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
 pub mod wire;
 mod worker;
 
@@ -34,4 +37,7 @@ pub use equivalence::equivalent;
 pub use error::{CloudError, is_entitlement_exceeded, is_unauthorized, is_unavailable};
 pub use options::{RetryPolicy, Sleep, StrataCloudOptions, tokio_sleep};
 pub use store::{SaveOutcome, StrataCloudCheckpointStore};
+pub use wire::{
+    ENTITLEMENT_EXCEEDED_CODE, LEASE_LOST_CODE, PRECONDITION_FAILED_CODE, THREAD_NOT_FOUND_CODE,
+};
 pub use worker::{DecisionOutcome, DecisionWorker, HandledDecision};

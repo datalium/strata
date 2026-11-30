@@ -72,15 +72,12 @@ internal static class ReadOnlyStores
             new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal));
 
     /// <summary>
-    /// Refuses a <see cref="FileSystemCheckpointBlobStore"/> whose root doesn't exist: read, it would answer "not
-    /// found" for every blob, and the first offloaded value would fail with a misleading missing-blob error.
+    /// Asks the blob store <paramref name="offload"/> names whether there is something to read from
+    /// (<see cref="ICheckpointBlobStore.CheckReadableAsync"/>), so a store that isn't there is the open's error, not a
+    /// misleading missing blob on the first offloaded value. A <see cref="FileSystemCheckpointBlobStore"/> refuses a
+    /// root that doesn't exist.
     /// </summary>
     /// <exception cref="DirectoryNotFoundException">The blob directory doesn't exist.</exception>
-    public static void CheckBlobs(OffloadOptions? offload)
-    {
-        if (offload?.Blobs is FileSystemCheckpointBlobStore files && !Directory.Exists(files.Root))
-        {
-            throw new DirectoryNotFoundException($"blob directory '{files.Root}' doesn't exist");
-        }
-    }
+    public static ValueTask CheckBlobsAsync(OffloadOptions? offload, CancellationToken cancellationToken) =>
+        offload?.Blobs is { } blobs ? blobs.CheckReadableAsync(cancellationToken) : ValueTask.CompletedTask;
 }

@@ -571,6 +571,13 @@ Built 2026-10-02 in both engines, every adapter and the CLI, in one change, as s
 
   The SQL stores order and page inside the database, so their tie handling is pinned by the same query cases rather than by this mutation.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):**
+
+- **One path:** the store items' documented path is `store::`. `checkpoint::` re-exports them, hidden, for 0.9 code, and `BoxFuture` moved to the crate root (`store::BoxFuture` is a hidden re-export).
+- **The store author kit is kept public, as one group,** documented in `store`'s module docs and in .NET `<remarks>` "for store implementers": Rust `check_lease`, `check_lease_ttl`, `check_lease_thread`, `lease_millis`, `NO_LEASES`, `MINIMUM_LEASE_TTL`, `check_limit`, `is_due`, `ThreadQuery::{validate, matches}` and its `*_text` bounds, `MAX_PAGE_SIZE`, `DEFAULT_PAGE_SIZE`, `timestamp_text`, `parse_timestamp`, `updated_at_text` and `PurgeStates::{takes, names}`; .NET `ThreadLeases`, `CheckpointTimestamps`, `ThreadQuery.CheckLimit` / `IsDue` and `CheckpointRetention.Takes`. Their messages are API: the shared fixtures pin them.
+- **.NET `ICheckpointStore`'s `Save` and `Load` have defaults** that wait for `SaveAsync` and `LoadAsync`, whose defaults still run them, so a store implements either pair; implementing neither recurses. The engine's own observed store dropped its throwing stubs.
+- **.NET `IHistoryStore` returns `ValueTask`** from `AppendAsync` and names its token `cancellationToken`, like the other ports: "`IHistoryStore` uses `Task`" above no longer holds.
+
 ## Not built (deliberately out of scope)
 
 - ~~**Per-node checkpoints, a `running` status and crash-resume** (SG-10).~~ Built 2026-10-10 (`33-Durable-Execution.md`): `ThreadState::Running` / `CheckpointThreadState.Running`, and `Completed` is now written, for a graph compiled with `CheckpointPolicy.EveryNode`. For any other graph the query still can't see running threads (see "What it can answer before SG-10").

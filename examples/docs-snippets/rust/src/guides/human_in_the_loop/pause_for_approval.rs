@@ -119,7 +119,7 @@ async fn approve_and_reject() -> Result<(), Box<dyn std::error::Error>> {
     // docs:end guides/human-in-the-loop/pause-for-approval/boundary
 
     // docs:begin guides/human-in-the-loop/pause-for-approval/open-store
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+    use datalium_strata_memory::SqliteCheckpointStore;
 
     let store = Arc::new(SqliteCheckpointStore::open("checkpoints.db")?);
     // docs:end guides/human-in-the-loop/pause-for-approval/open-store
@@ -334,7 +334,7 @@ async fn approval_timeout() {
 
     // docs:hide
     use datalium_strata::wait::WakeReason;
-    use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+    use datalium_strata_memory::InMemoryCheckpointStore;
 
     let store = Arc::new(InMemoryCheckpointStore::new());
     let graph = StateGraph::<WireTransferState>::new()

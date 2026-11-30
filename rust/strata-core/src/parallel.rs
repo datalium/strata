@@ -35,12 +35,12 @@ use crate::streaming::StreamContext;
 /// One branch of a parallel group. Borrows the state as it was when the group
 /// started and returns the branch's own result state; it can't see, or race
 /// with, its siblings.
-pub type BranchFn<S> = Arc<dyn Fn(&S) -> Result<S, NodeError> + Send + Sync>;
+pub(crate) type BranchFn<S> = Arc<dyn Fn(&S) -> Result<S, NodeError> + Send + Sync>;
 
 /// A branch that can also push chunks while it runs. Its [`StreamContext`]
 /// stamps every chunk with `"<group>/<branch>"`, so a consumer can tell
 /// concurrent branches apart.
-pub type StreamingBranchFn<S> =
+pub(crate) type StreamingBranchFn<S> =
     Arc<dyn Fn(&S, &StreamContext) -> Result<S, NodeError> + Send + Sync>;
 
 /// An async branch, as a group stores it (`design/17-Async-Execution.md`).
@@ -61,7 +61,7 @@ pub(crate) enum Branch<S> {
 /// the group started with and every branch's result **in declaration order**
 /// — never completion order — so the merge is deterministic however the
 /// branches happen to be scheduled.
-pub type ReducerFn<S> = Box<dyn Fn(&S, Vec<S>) -> S + Send + Sync>;
+pub(crate) type ReducerFn<S> = Box<dyn Fn(&S, Vec<S>) -> S + Send + Sync>;
 
 /// The named branches of a parallel group, in declaration order. Built with
 /// [`ParallelBranches::new`] + [`ParallelBranches::branch`] and handed to

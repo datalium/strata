@@ -53,9 +53,20 @@ impl ModelNodeOptions {
     }
 }
 
+mod sealed {
+    /// Implemented only for `StateGraph`, so no other type can implement
+    /// [`super::StateGraphAiExt`], and 1.x can add methods to it.
+    pub trait Sealed {}
+
+    impl<S> Sealed for datalium_strata::graph::StateGraph<S> {}
+}
+
 /// Model and agent nodes on a [`StateGraph`]. Mirrors .NET's
 /// `ModelNodes.AddModelNode` and `AgentNodes.AddAgentNode`.
-pub trait StateGraphAiExt<S>: Sized {
+///
+/// Sealed: only `StateGraph` implements it, so a later 1.x can add methods
+/// (`design/52-API-Review-1.0.md`, R3).
+pub trait StateGraphAiExt<S>: Sized + sealed::Sealed {
     /// Adds a fallible async node that builds messages from the state
     /// (`prompt`), makes one call through [`complete_with`], and folds the
     /// answer into the state (`apply`). A transient fault fails the attempt

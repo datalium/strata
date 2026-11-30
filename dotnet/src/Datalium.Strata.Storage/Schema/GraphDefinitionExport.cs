@@ -21,8 +21,8 @@ public static class GraphDefinitionExport
         graph.ToTopology().ToDefinition();
 
     /// <summary>
-    /// A compiled graph's structure, fallback routes included. Use this rather than mapping
-    /// <see cref="CompiledGraph{TState}.Topology"/>, which leaves them out.
+    /// A compiled graph's structure, fallback routes included: <see cref="CompiledGraph{TState}.ToTopology"/>'s
+    /// interop shape.
     /// </summary>
     public static GraphDefinition ToDefinition<TState>(this CompiledGraph<TState> graph) =>
         graph.ToTopology().ToDefinition();

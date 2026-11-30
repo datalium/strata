@@ -427,6 +427,12 @@ PRs 2 and 3 follow in the order above. Where PR 1's build diverges from or compl
 - **Fixed on the way:** `datalium-strata-ai` built without its `anthropic` feature failed, because the Anthropic client's `pub use` had no `cfg` and the agent's had the one meant for it.
 - **Not verified locally:** the Postgres and Redis hosting tests and the live embedding tests (no servers or keys here). The server tests first run in CI.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):**
+
+- **The store author kit is kept public, as one group,** documented in the Rust `memory` module's docs and in .NET `MemoryRecords`' `<remarks>`: Rust the `validate` methods, `MemorySearch::validate_filters`, `validate_scope`, `validate_metadata`, `metadata_matches`, `encode_cursor`, `decode_cursor`, `cosine_similarity`, `MemoryPurge::older_than_text` and the limits `MAX_KEY_BYTES`, `MAX_METADATA_KEY_BYTES`, `MAX_DIMENSIONS` and `MAX_LIMIT`; .NET `MemoryRecords`' `Check*`, `CheckFilters`, `CheckMetadata`, `EncodeCursor`, `DecodeCursor`, `CosineSimilarity`, `Matches`, `TimestampText`, `ParseTimestamp`, `ToJson`, `FromJson` and the limits. Their messages are API: `schema/fixtures/memory/search-cases.json` pins them.
+- **.NET `MemoryRecords.Truncate`, `ByteOrder` and `NoMetadata` are internal.** `Datalium.Strata.Storage` keeps its own copy of the byte order (`MemoryByteOrder`), and `Datalium.Strata.AI` its own empty map, so neither reaches into the engine's internals.
+- **Rust `datalium-strata-memory` is flat:** the memory stores and their options at the crate root, the metric names in `metrics`. The Redis scripts and `QUERY_ENGINE_MISSING`, `MAX_CANDIDATES` and `MEMORY_SETTINGS_DDL` are crate-private. `DEFAULT_TABLE` stays in `postgres_memory` and `sqlite_memory`, now hidden modules: the two have the same name, so neither is at the root.
+
 ---
 
 ## Not built (deliberately out of scope)

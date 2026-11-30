@@ -280,27 +280,30 @@ pub fn argument_problems(arguments: &str, parameters: &serde_json::Value) -> Opt
     (!problems.is_empty()).then(|| problems.join("; "))
 }
 
-/// Implemented by the zero-sized struct `#[strata_tool(...)]` generates for
-/// each annotated function.
+/// A tool the registry can dispatch to. `#[strata_tool(...)]` implements it on
+/// the zero-sized struct it generates for each annotated function; a tool
+/// written by hand (an MCP server's, say) implements [`Self::execute_with`].
 pub trait StrataTool: Send + Sync {
     fn name(&self) -> &'static str;
     fn schema(&self) -> serde_json::Value;
+
+    /// Runs the tool outside any run: [`Self::execute_with`] with an empty
+    /// [`ToolCallContext`].
     fn execute<'a>(
         &'a self,
         raw_args: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<String, StrataError>> + Send + 'a>>;
+    ) -> Pin<Box<dyn Future<Output = Result<String, StrataError>> + Send + 'a>> {
+        self.execute_with(raw_args, ToolCallContext::default())
+    }
 
-    /// Runs the tool with the call's context. `#[strata_tool]` implements it,
-    /// passing the context to a function that takes one; the default ignores
-    /// the context, for tools written before it existed.
+    /// Runs the tool with the call's context: what the registry calls.
+    /// `#[strata_tool]` implements it, passing the context to a function that
+    /// takes one.
     fn execute_with<'a>(
         &'a self,
         raw_args: &'a str,
         ctx: ToolCallContext,
-    ) -> BoxFuture<'a, Result<String, StrataError>> {
-        drop(ctx);
-        self.execute(raw_args)
-    }
+    ) -> BoxFuture<'a, Result<String, StrataError>>;
 }
 
 /// What a tool call is told about its caller (`design/20-Tool-Dispatch-And-Registry.md`).
@@ -870,10 +873,11 @@ mod tests {
             serde_json::json!({ "name": "echo" })
         }
 
-        fn execute<'a>(
+        fn execute_with<'a>(
             &'a self,
             raw_args: &'a str,
-        ) -> Pin<Box<dyn Future<Output = Result<String, StrataError>> + Send + 'a>> {
+            _: ToolCallContext,
+        ) -> BoxFuture<'a, Result<String, StrataError>> {
             Box::pin(async move { Ok(raw_args.to_string()) })
         }
     }

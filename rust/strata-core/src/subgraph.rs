@@ -25,11 +25,11 @@ use crate::node::{AttemptInputs, BoxFuture};
 use crate::schema::{Checkpoint, CheckpointStatus};
 
 /// Maps the parent's state to the child graph's initial state.
-pub type SubgraphInputFn<S, T> = Box<dyn Fn(&S) -> T + Send + Sync>;
+pub(crate) type SubgraphInputFn<S, T> = Box<dyn Fn(&S) -> T + Send + Sync>;
 
 /// Folds the child graph's final state back into the parent's. Receives the
 /// state the subgraph node started with and the child's result.
-pub type SubgraphOutputFn<S, T> = Box<dyn Fn(&S, T) -> S + Send + Sync>;
+pub(crate) type SubgraphOutputFn<S, T> = Box<dyn Fn(&S, T) -> S + Send + Sync>;
 
 /// What one attempt of a fallible node produced: a new state, or — only from a
 /// subgraph node — the checkpoint of a child that froze at an interrupt

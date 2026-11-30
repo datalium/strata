@@ -231,7 +231,11 @@ impl StrataTool for Gate {
         json!({ "name": self.name, "description": "", "parameters": { "type": "object", "properties": {}, "required": [] } })
     }
 
-    fn execute<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<String, StrataError>> {
+    fn execute_with<'a>(
+        &'a self,
+        _: &'a str,
+        _: ToolCallContext,
+    ) -> BoxFuture<'a, Result<String, StrataError>> {
         Box::pin(async move {
             let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
             self.most.fetch_max(now, Ordering::SeqCst);
@@ -434,7 +438,11 @@ impl StrataTool for Hang {
         json!({ "name": "hang", "description": "", "parameters": { "type": "object", "properties": {}, "required": [] } })
     }
 
-    fn execute<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<String, StrataError>> {
+    fn execute_with<'a>(
+        &'a self,
+        _: &'a str,
+        _: ToolCallContext,
+    ) -> BoxFuture<'a, Result<String, StrataError>> {
         Box::pin(async move {
             self.0.notify_one();
             std::future::pending().await

@@ -19,8 +19,8 @@ use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, St
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::{BoxFuture, CancellationToken};
 use datalium_strata_host::{
-    Host, MAX_BACKOFF, PROBE_THREAD_ID, ROUNDS_METRIC, RecoveryDriver, RetentionDriver,
-    StoreHealth, THREADS_METRIC, WakeDriver, check_store,
+    Host, PROBE_THREAD_ID, ROUNDS_METRIC, RecoveryDriver, RetentionDriver, StoreHealth,
+    THREADS_METRIC, WakeDriver, check_store,
 };
 use datalium_strata_memory::Clock;
 use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
@@ -742,7 +742,6 @@ async fn a_task_of_the_applications_own_runs_until_the_host_stops_and_is_started
         ),
         ("decisions", 2, 0)
     );
-    assert_eq!(MAX_BACKOFF, Duration::from_secs(300));
 }
 
 // --- Health ---
