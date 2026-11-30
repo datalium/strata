@@ -1164,17 +1164,8 @@ fn a_node_reachable_only_by_rejection_is_not_an_orphan() {
     let compiled = remediate(&Seen::default(), 0, true).compile().unwrap();
 
     assert!(validate(&compiled.to_definition()).is_valid());
-    // The executor's own edge list doesn't route over it.
-    assert!(
-        compiled
-            .definition
-            .edges
-            .iter()
-            .all(|e| e.condition.as_deref() != Some("on_reject"))
-    );
-    let errors = validate(&compiled.definition).errors;
-    assert_eq!(errors.len(), 1);
-    assert_eq!(errors[0].code, "STRATA_ERR_ORPHAN");
+    // The executor's own edge list, which doesn't route over it, is checked by
+    // `graph`'s unit test of the same name: it isn't public.
 }
 
 #[test]

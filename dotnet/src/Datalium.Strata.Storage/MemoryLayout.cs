@@ -60,7 +60,7 @@ internal static class MemoryLayout
         using (var writer = new Utf8JsonWriter(buffer, CompactWriter))
         {
             writer.WriteStartObject();
-            foreach (var (key, value) in metadata.OrderBy(pair => pair.Key, MemoryRecords.ByteOrder))
+            foreach (var (key, value) in metadata.OrderBy(pair => pair.Key, MemoryByteOrder.Instance))
             {
                 writer.WriteString(key, value);
             }

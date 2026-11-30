@@ -8,12 +8,13 @@ use crate::McpError;
 use crate::jsonrpc::{Answer, RpcError};
 
 /// The modern (stateless) version: `_meta` on every request, no handshake.
-pub const MODERN_VERSION: &str = "2026-07-28";
+pub(crate) const MODERN_VERSION: &str = "2026-07-28";
 
 /// The legacy versions Strata speaks with the `initialize` handshake, newest
 /// first. `2024-11-05` is spoken on stdio only: its HTTP+SSE transport is
 /// deprecated and not built.
-pub const LEGACY_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+pub(crate) const LEGACY_VERSIONS: [&str; 4] =
+    ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 pub(crate) const META_PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 pub(crate) const META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";

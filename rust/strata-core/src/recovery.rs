@@ -13,6 +13,9 @@ use crate::checkpoint::GraphExecutionResult;
 use crate::context::RunConfig;
 use crate::schema::Checkpoint;
 use crate::store::DEFAULT_PAGE_SIZE;
+// Its path before 1.0, hidden: `wait::SkippedThread` is the documented one
+// (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
 pub use crate::wait::SkippedThread;
 
 /// The checkpoint `metadata` key a recovery's claim records its count under,

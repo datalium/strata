@@ -315,7 +315,11 @@ impl StrataTool for Local {
         json!({"name": "local"})
     }
 
-    fn execute<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<String, StrataError>> {
+    fn execute_with<'a>(
+        &'a self,
+        _: &'a str,
+        _: ToolCallContext,
+    ) -> BoxFuture<'a, Result<String, StrataError>> {
         Box::pin(async { Ok("local".to_string()) })
     }
 }

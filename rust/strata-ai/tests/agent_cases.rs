@@ -17,7 +17,9 @@ use datalium_strata::context::RunConfig;
 use datalium_strata::graph::{NodeError, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, ToolCallResult};
 use datalium_strata::prelude::StrataSchema;
-use datalium_strata::tools::{Next, StrataTool, ToolCall, ToolMiddleware, ToolRegistry};
+use datalium_strata::tools::{
+    Next, StrataTool, ToolCall, ToolCallContext, ToolMiddleware, ToolRegistry,
+};
 use datalium_strata_ai::{
     Agent, AgentOptions, AgentResult, ChatError, Content, Role, ToolFailures,
 };
@@ -66,7 +68,11 @@ impl StrataTool for CaseTool {
         })
     }
 
-    fn execute<'a>(&'a self, raw_args: &'a str) -> BoxFuture<'a, Result<String, StrataError>> {
+    fn execute_with<'a>(
+        &'a self,
+        raw_args: &'a str,
+        _: ToolCallContext,
+    ) -> BoxFuture<'a, Result<String, StrataError>> {
         Box::pin(async move {
             if let Some(ms) = self.spec["delay_ms"].as_u64() {
                 tokio::time::sleep(Duration::from_millis(ms)).await;

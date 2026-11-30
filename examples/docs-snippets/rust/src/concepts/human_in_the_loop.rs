@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::context::NodeContext;
 use datalium_strata::graph::StateGraph;
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

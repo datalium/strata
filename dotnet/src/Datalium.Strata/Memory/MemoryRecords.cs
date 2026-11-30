@@ -15,6 +15,12 @@ namespace Datalium.Strata.Memory;
 /// JSON form. Public so an adapter in another assembly, or an application's own, behaves as the built-in ones do.
 /// Mirrors <c>strata-core</c>'s <c>memory</c> module.
 /// </summary>
+/// <remarks>
+/// <b>For store implementers</b>: part of the store author kit (<c>design/45-Long-Term-Memory.md</c>,
+/// <c>design/52-API-Review-1.0.md</c>, R5), with which a memory store of your own refuses, pages and matches exactly as
+/// Strata's do. Its members are API, and so are their messages: <c>schema/fixtures/memory/search-cases.json</c> pins
+/// what a refusal says, in both engines. Rust's are the free functions of <c>datalium_strata::memory</c>.
+/// </remarks>
 public static class MemoryRecords
 {
     /// <summary>The record schema's version: <c>schema/memory-record.schema.json</c>.</summary>
@@ -33,7 +39,7 @@ public static class MemoryRecords
     public const int MaxDimensions = 16_000;
 
     /// <summary>An empty metadata map, shared.</summary>
-    public static IReadOnlyDictionary<string, string> NoMetadata { get; } = new Dictionary<string, string>();
+    internal static IReadOnlyDictionary<string, string> NoMetadata { get; } = new Dictionary<string, string>();
 
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -278,7 +284,7 @@ public static class MemoryRecords
     /// <c>str</c>). <see cref="StringComparer.Ordinal"/> differs from it only between a surrogate pair and a
     /// character from U+E000 to U+FFFF.
     /// </summary>
-    public static IComparer<string> ByteOrder { get; } = new Utf8ByteOrder();
+    internal static IComparer<string> ByteOrder { get; } = new Utf8ByteOrder();
 
     /// <summary>
     /// Cosine similarity in double precision: the dot product over the product of the norms, from −1 to 1. Both
@@ -317,7 +323,7 @@ public static class MemoryRecords
     }
 
     /// <summary><paramref name="time"/> as a store writes it: UTC, whole seconds (the fraction dropped).</summary>
-    public static DateTimeOffset Truncate(DateTimeOffset time)
+    internal static DateTimeOffset Truncate(DateTimeOffset time)
     {
         var utc = time.ToUniversalTime();
         return new DateTimeOffset(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero);

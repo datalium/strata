@@ -130,7 +130,9 @@ impl AnthropicChatClient {
         request
     }
 
-    /// The request body this client sends for `request`.
+    /// The request body this client sends for `request`. Not API: for
+    /// Strata's own tests (`design/52-API-Review-1.0.md`, R5).
+    #[doc(hidden)]
     pub fn body(&self, request: &ChatRequest, stream: bool) -> Value {
         let mut body = Map::new();
         let model = request

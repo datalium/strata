@@ -4,12 +4,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use datalium_strata::StrataError;
-use datalium_strata::checkpoint::{
-    CheckpointStore, GraphExecutionResult, HumanSignal, LevelSignals,
-};
+use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal, LevelSignals};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::schema::{CheckpointStatus, GraphDefinition, GraphNodeKind};
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata::store::CheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 /// The desk's state.

@@ -52,10 +52,15 @@ use crate::schema::{
 use crate::store::{LeasedSave, NO_LEASES, check_limit, is_due, timestamp_text, updated_at_text};
 use crate::streaming::{StreamChunk, StreamChunkType, StreamContext};
 use crate::subgraph::{AttemptError, NestedResume, Step};
+// The paths these items had before 1.0, hidden: each one's documented path is
+// the module that defines it (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
 pub use crate::wait::{EventSignal, WakeReason};
 use crate::wait::{SkippedThread, WakeOptions, WakeReport, WokenThread, wake_text};
 
+#[doc(hidden)]
 pub use crate::lease::LeaseOptions;
+#[doc(hidden)]
 pub use crate::store::{
     BlockingCheckpointStore, CheckpointLogEntry, CheckpointLogPage, CheckpointQuery,
     CheckpointRetention, CheckpointStore, CheckpointStoreError, LatestCheckpoint, LeaseAttempt,

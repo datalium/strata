@@ -12,6 +12,11 @@ namespace Datalium.Strata.Hosting;
 /// drivers, health checks and instrumentation are added to a container
 /// (<c>design/35-Hosting-Integration.md</c>).
 /// </summary>
+/// <remarks>
+/// For consumption: Strata implements it, and a library may wrap it. A member added to it in 1.x is a default interface
+/// member, so a wrapper of its own keeps compiling (<c>design/36-Packaging-And-Versioning.md</c>, "Checking API
+/// compatibility").
+/// </remarks>
 public interface IStrataBuilder
 {
     /// <summary>The container being configured.</summary>

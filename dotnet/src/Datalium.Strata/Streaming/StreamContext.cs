@@ -13,6 +13,11 @@ namespace Datalium.Strata.Streaming;
 /// a sync streaming handler gets it directly and may use the synchronous emits, an async handler finds
 /// it on <c>NodeContext.Stream</c> and should await the async ones, passing its token.
 /// </summary>
+/// <remarks>
+/// For consumption: the engine implements it, and a test may implement it as a fake. A member added to it in 1.x is a
+/// default interface member, so an implementation of its own keeps compiling (<c>design/36-Packaging-And-Versioning.md</c>,
+/// "Checking API compatibility").
+/// </remarks>
 public interface IStreamContext
 {
     ValueTask EmitTokenAsync(string token, CancellationToken cancellationToken = default);

@@ -83,7 +83,7 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
     /// values. Keeps an existing <c>created_at</c>, replaces every other field (a field the record no longer has is
     /// gone), and indexes the record in both sets. Identical to <c>strata-memory</c>'s <c>UPSERT_SCRIPT</c>.
     /// </summary>
-    public const string UpsertScript = """
+    internal const string UpsertScript = """
         local created = redis.call('HGET', KEYS[1], 'created_at') or ARGV[2]
         redis.call('DEL', KEYS[1])
         redis.call('HSET', KEYS[1], 'created_at', created, unpack(ARGV, 4))
@@ -98,7 +98,7 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
     /// (written again since the purge read it) is kept, and 0 returned. Returns 1 when it deleted the hash, else 0.
     /// Identical to <c>strata-memory</c>'s <c>DELETE_SCRIPT</c>.
     /// </summary>
-    public const string DeleteScript = """
+    internal const string DeleteScript = """
         if ARGV[2] ~= '' then
           local updated = redis.call('HGET', KEYS[1], 'updated_at')
           if not updated or updated >= ARGV[2] then return 0 end
@@ -334,7 +334,7 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
     {
         var query = new StringBuilder("(@_scope:{").Append(ScopeTag(record.Namespace, record.Tenant, record.Model)).Append('}');
         query.Append(" @_id:{").Append(Tag(record.Id)).Append('}');
-        foreach (var (key, value) in record.Metadata.OrderBy(pair => pair.Key, MemoryRecords.ByteOrder))
+        foreach (var (key, value) in record.Metadata.OrderBy(pair => pair.Key, MemoryByteOrder.Instance))
         {
             query.Append(" @_meta:{").Append(Tag(key)).Append(Tag(value)).Append('}');
         }
@@ -482,7 +482,7 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
             .Select(record => new MemoryMatch(record, MemoryRecords.CosineSimilarity(record.Vector.Span, search.Vector.Span)))
             .Where(match => search.MinSimilarity is not { } min || match.Similarity >= min)
             .OrderByDescending(match => match.Similarity)
-            .ThenBy(match => match.Record.Id, MemoryRecords.ByteOrder)
+            .ThenBy(match => match.Record.Id, MemoryByteOrder.Instance)
             .Take(search.Limit),
     ];
 
@@ -673,10 +673,10 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
                 .Where(found => (purge.Namespace is null || purge.Namespace == found.Key.Namespace)
                     && (purge.Tenant is null || purge.Tenant == found.Key.Tenant)
                     && string.CompareOrdinal(found.Updated, cutoff) < 0)
-                .OrderBy(found => found.Updated, MemoryRecords.ByteOrder)
-                .ThenBy(found => found.Key.Namespace, MemoryRecords.ByteOrder)
-                .ThenBy(found => found.Key.Tenant, MemoryRecords.ByteOrder)
-                .ThenBy(found => found.Key.Id, MemoryRecords.ByteOrder)
+                .OrderBy(found => found.Updated, MemoryByteOrder.Instance)
+                .ThenBy(found => found.Key.Namespace, MemoryByteOrder.Instance)
+                .ThenBy(found => found.Key.Tenant, MemoryByteOrder.Instance)
+                .ThenBy(found => found.Key.Id, MemoryByteOrder.Instance)
                 .Select(found => found.Key),
         ];
     }
@@ -842,7 +842,7 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
             query.Append(" -@_id:{").AppendJoin('|', search.Exclude.Distinct(StringComparer.Ordinal).Select(Tag)).Append('}');
         }
 
-        foreach (var (key, value) in search.Metadata.OrderBy(pair => pair.Key, MemoryRecords.ByteOrder))
+        foreach (var (key, value) in search.Metadata.OrderBy(pair => pair.Key, MemoryByteOrder.Instance))
         {
             query.Append(" @_meta:{").Append(Tag(key)).Append(Tag(value)).Append('}');
         }
@@ -988,7 +988,7 @@ public sealed class RedisMemoryStore : IMemoryStore, IMemoryRetention, IDisposab
 
     /// <summary>The <c>_meta</c> tags: the key's and the value's tag per pair, keys in byte order, joined by <c>,</c>.</summary>
     internal static string MetaTags(IReadOnlyDictionary<string, string> metadata) =>
-        string.Join(',', metadata.OrderBy(pair => pair.Key, MemoryRecords.ByteOrder).Select(pair => Tag(pair.Key) + Tag(pair.Value)));
+        string.Join(',', metadata.OrderBy(pair => pair.Key, MemoryByteOrder.Instance).Select(pair => Tag(pair.Key) + Tag(pair.Value)));
 
     /// <summary>A timestamp's score in the updated set: its digits (<c>2026-10-21T14:05:47Z</c> is <c>20261021140547</c>).</summary>
     internal static double Score(string timestamp)

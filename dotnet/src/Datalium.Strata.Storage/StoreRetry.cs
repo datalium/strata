@@ -266,7 +266,7 @@ public static class StorageTelemetry
 /// <c>schema/fixtures/checkpoint-log/schema-versions.json</c>. Mirrors <c>strata-memory</c>'s
 /// <c>schema_versions</c>.
 /// </summary>
-public static class StoreSchemaVersions
+internal static class StoreSchemaVersions
 {
     /// <summary>The table's name.</summary>
     public const string Table = "strata_schema_version";

@@ -5,16 +5,17 @@ namespace Datalium.Strata.Observability;
 
 /// <summary>
 /// One call through a model route (<c>design/46-Model-Routes.md</c>), from its start to <see cref="ModelRouted"/>: the
-/// way <c>Datalium.Strata.AI</c>'s <c>ModelRoute</c> (or an application's own router) puts the call in its run's events
+/// way <c>Datalium.Strata.AI</c>'s <c>ModelRoute</c> puts the call in its run's events
 /// and the engine's telemetry, as <see cref="ModelCallScope"/> does for each attempt. It opens a <c>strata.route</c>
 /// activity named <c>route &lt;name&gt;</c>, which the attempts' <c>strata.model</c> activities are children of, and
 /// records the <c>strata.route.*</c> metrics.
 /// </summary>
 /// <remarks>
 /// <see cref="Completed"/> records the outcome once; disposing stops the activity. Started without a node
-/// (<see langword="null"/>), it records no run event.
+/// (<see langword="null"/>), it records no run event. Internal: engine-to-AI plumbing, for <c>Datalium.Strata.AI</c>
+/// (<c>design/52-API-Review-1.0.md</c>, R5). An application's own model client uses <see cref="ModelCallScope"/>.
 /// </remarks>
-public sealed class ModelRouteScope : IDisposable
+internal sealed class ModelRouteScope : IDisposable
 {
     private readonly NodeContext? _node;
     private int _completed;

@@ -7,12 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use datalium_strata::checkpoint::{CheckpointQuery, ThreadQuery, ThreadState};
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
+use datalium_strata::store::{CheckpointQuery, ThreadQuery, ThreadState};
 use datalium_strata_host::StrataSettings;
-use datalium_strata_memory::GroupCommit;
-use datalium_strata_memory::SqliteStoreOptions;
-use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+use datalium_strata_memory::{GroupCommit, SqliteCheckpointStore, SqliteStoreOptions};
 use serde::{Deserialize, Serialize};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -23,9 +21,9 @@ async fn open() -> TestResult {
     // docs:begin guides/persistence/sqlite/open
     use std::sync::Arc;
 
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-    use datalium_strata_memory::history::SqliteHistoryStore;
-    use datalium_strata_memory::{GroupCommit, SqliteStoreOptions};
+    use datalium_strata_memory::{
+        GroupCommit, SqliteCheckpointStore, SqliteHistoryStore, SqliteStoreOptions,
+    };
 
     let path = "strata.db";
     // docs:hide
@@ -180,8 +178,9 @@ async fn read_only() -> TestResult {
     // docs:begin guides/persistence/sqlite/read-only
     use std::sync::Arc;
 
-    use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
-    use datalium_strata_memory::{FileSystemBlobStore, Offload, SqliteStoreOptions};
+    use datalium_strata_memory::{
+        FileSystemBlobStore, Offload, SqliteCheckpointStore, SqliteStoreOptions,
+    };
 
     let path = "strata.db";
     let blobs = "blobs";
@@ -195,8 +194,8 @@ async fn read_only() -> TestResult {
     let store = SqliteCheckpointStore::open_read_only(path, options)?;
     // docs:end guides/persistence/sqlite/read-only
 
-    use datalium_strata::checkpoint::CheckpointStore;
     use datalium_strata::schema::CheckpointStatus;
+    use datalium_strata::store::CheckpointStore;
     assert!(store.is_read_only());
     let latest = store
         .load("refund-1042")

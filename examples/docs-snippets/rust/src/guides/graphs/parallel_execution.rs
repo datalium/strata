@@ -4,14 +4,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use datalium_strata::StrataError;
-use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
+use datalium_strata::checkpoint::GraphExecutionResult;
 use datalium_strata::context::NodeContext;
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
+use datalium_strata::store::CheckpointStore;
 // docs:begin guides/graphs/parallel-execution/branches
 use datalium_strata::parallel::ParallelBranches;
 // docs:hide ...
 use datalium_strata::parallel::{BranchOutcomes, BranchStatus, Join, ParallelGroupOptions};
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 // docs:show

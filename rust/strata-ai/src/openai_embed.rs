@@ -51,8 +51,9 @@ impl OpenAiEmbedder {
         &self.model
     }
 
-    /// The request body this embedder sends for `request` (public for tests
-    /// and for anyone checking what goes over the wire).
+    /// The request body this embedder sends for `request`. Not API: for
+    /// Strata's own tests (`design/52-API-Review-1.0.md`, R5).
+    #[doc(hidden)]
     pub fn body(&self, request: &EmbeddingRequest) -> Value {
         let mut body = Map::new();
         body.insert(

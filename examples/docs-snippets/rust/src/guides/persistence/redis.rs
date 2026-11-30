@@ -101,8 +101,7 @@ async fn create() -> Result<(), Box<dyn std::error::Error>> {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use datalium_strata_memory::RedisStoreOptions;
-    use datalium_strata_memory::redis_store::RedisCheckpointStore;
+    use datalium_strata_memory::{RedisCheckpointStore, RedisStoreOptions};
 
     let options = RedisStoreOptions::new()
         .with_prefix("acme")
@@ -116,7 +115,7 @@ async fn create() -> Result<(), Box<dyn std::error::Error>> {
 
     // `connect_with` indexed the prefix before it returned.
     assert_eq!(sandbox.keys("acme"), ["acme:threads:indexed"]);
-    use datalium_strata::checkpoint::CheckpointStore;
+    use datalium_strata::store::CheckpointStore;
     assert!(store.load("redis-create-nothing").await?.is_none());
     Ok(())
 }
@@ -141,8 +140,7 @@ fn run_thread() {
 
     use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
     use datalium_strata::graph::{CheckpointPolicy, CompileOptions, StateGraph};
-    use datalium_strata_memory::RedisStoreOptions;
-    use datalium_strata_memory::redis_store::RedisCheckpointStore;
+    use datalium_strata_memory::{RedisCheckpointStore, RedisStoreOptions};
     use serde::{Deserialize, Serialize};
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -249,8 +247,8 @@ async fn retry() -> Result<(), Box<dyn std::error::Error>> {
     let sandbox = Sandbox::new(&url, "retry");
     use std::time::Duration;
 
-    use datalium_strata::checkpoint::CheckpointStore;
-    use datalium_strata_memory::redis_store::RedisCheckpointStore;
+    use datalium_strata::store::CheckpointStore;
+    use datalium_strata_memory::RedisCheckpointStore;
 
     // docs:begin guides/persistence/redis/retry
     use datalium_strata_memory::{RedisStoreOptions, StoreRetry};
@@ -284,8 +282,8 @@ async fn retry() -> Result<(), Box<dyn std::error::Error>> {
 async fn host() -> Result<(), Box<dyn std::error::Error>> {
     use std::sync::Arc;
 
-    use datalium_strata::checkpoint::CheckpointStore;
     use datalium_strata::history::HistoryStore;
+    use datalium_strata::store::CheckpointStore;
     use datalium_strata_host::StrataSettings;
 
     let Some(url) = redis_url() else {
@@ -334,8 +332,7 @@ async fn read_only() -> Result<(), Box<dyn std::error::Error>> {
         use std::sync::Arc;
 
         use datalium_strata::graph::{CheckpointPolicy, CompileOptions, StateGraph};
-        use datalium_strata_memory::RedisStoreOptions;
-        use datalium_strata_memory::redis_store::RedisCheckpointStore;
+        use datalium_strata_memory::{RedisCheckpointStore, RedisStoreOptions};
 
         #[derive(Clone, serde::Serialize, serde::Deserialize)]
         struct Refund {
@@ -374,8 +371,7 @@ async fn read_only() -> Result<(), Box<dyn std::error::Error>> {
     let keys_before = sandbox.keys("acme");
 
     // docs:begin guides/persistence/redis/read-only
-    use datalium_strata_memory::RedisStoreOptions;
-    use datalium_strata_memory::redis_store::RedisCheckpointStore;
+    use datalium_strata_memory::{RedisCheckpointStore, RedisStoreOptions};
 
     let options = RedisStoreOptions::new().with_prefix("acme");
     // docs:hide
@@ -384,8 +380,8 @@ async fn read_only() -> Result<(), Box<dyn std::error::Error>> {
     let store = RedisCheckpointStore::connect_read_only("redis://localhost:6379", options).await?;
     // docs:end guides/persistence/redis/read-only
 
-    use datalium_strata::checkpoint::CheckpointStore;
     use datalium_strata::schema::CheckpointStatus;
+    use datalium_strata::store::CheckpointStore;
     assert!(store.is_read_only());
     let latest = store.load("refund-1").await?.expect("the thread is there");
     assert_eq!(latest.status, CheckpointStatus::Interrupted);

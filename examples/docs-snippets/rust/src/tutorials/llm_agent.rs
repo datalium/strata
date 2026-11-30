@@ -22,7 +22,7 @@ use datalium_strata_ai::{
     Agent, AgentOptions, AgentResult, ChatClient, Message, OpenAiChatClient, OpenAiOptions,
     StateGraphAiExt,
 };
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use scripted_model::ScriptedModel;
 use serde::{Deserialize, Serialize};
 use tools::{ParksSearchTool, WeatherForecastTool};

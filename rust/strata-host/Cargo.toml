@@ -22,6 +22,8 @@ tokio = { version = "1", features = ["rt", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
+# The stores' test hooks (design/52-API-Review-1.0.md, R5), for the settings tests.
+datalium-strata-memory = { workspace = true, features = ["test-hooks"] }
 metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }

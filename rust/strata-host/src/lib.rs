@@ -33,8 +33,8 @@ mod settings;
 
 pub use health::{PROBE_THREAD_ID, StoreHealth, check_store};
 pub use host::{
-    DriverState, DriverStatus, Host, HostError, MAX_BACKOFF, MemoryRetentionDriver, ROUNDS_METRIC,
-    RecoveryDriver, RetentionDriver, THREADS_METRIC, WakeDriver, wait_after,
+    DriverState, DriverStatus, Host, HostError, MemoryRetentionDriver, ROUNDS_METRIC,
+    RecoveryDriver, RetentionDriver, THREADS_METRIC, WakeDriver,
 };
 pub use settings::{
     DeltaSettings, GroupCommitSettings, LeaseSettings, MemoryIndexSettings, MemorySettings,

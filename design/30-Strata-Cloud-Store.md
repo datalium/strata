@@ -495,6 +495,8 @@ Built 2026-10-09 in both engines, in one change, as specified above, against fak
 
 **SG-38 (2026-10-22): who decided.** For StrataOps, which relays decisions from `GetAsync` to an API that checks the decider's roles by the email the IdP vouched for, and so couldn't trust `ReviewerToken`. `CloudDecision` gained `DecidedBy`, `DecidedByEmail` and `Notes` (.NET init-only properties, so the positional constructor is unchanged; Rust three `Option<String>` fields, so a struct literal of it needs them). `decisions-page` now has an item with all three and one without, `decisions-cursor` the development token's (`dev-console`, no email, no notes); both engines' emulated Clouds send them, and the worker tests assert them on `HandledDecision`. The live decision test sends notes and asserts `decided_by` is `dev-console`. Nothing else changed.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** the four wire headers are the adapter's own: `pub(crate)` in Rust and `internal` in .NET. The four error codes stay public, at the Rust crate's root (`wire` is hidden), and in .NET as `public static readonly string` rather than `public const`, so a value Cloud changes isn't compiled into callers.
+
 ## Not built (deliberately out of scope)
 
 - ~~**Who decided.**~~ Built 2026-10-22 (SG-38, see "Decisions" and "Implementation Status"). What was missing: a decision carried only `signal.reviewer_token`, which the reviewer may set, so an application couldn't tell who decided.

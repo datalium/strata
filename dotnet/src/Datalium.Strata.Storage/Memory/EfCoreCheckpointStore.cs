@@ -71,7 +71,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     /// <c>CHECKPOINT_LOG_DDL</c>; each language's tests compare the created table against
     /// <c>schema/fixtures/checkpoint-log/columns.json</c>.
     /// </summary>
-    public const string CheckpointLogDdl = """
+    internal const string CheckpointLogDdl = """
         CREATE TABLE IF NOT EXISTS checkpoints (
             thread_id      TEXT NOT NULL,
             sequence       INTEGER NOT NULL,
@@ -99,7 +99,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     /// head table"). Identical to <c>strata-memory</c>'s <c>CHECKPOINT_THREADS_DDL</c>; pinned by
     /// <c>schema/fixtures/checkpoint-log/threads-columns.json</c> and <c>threads.rows.json</c>.
     /// </summary>
-    public const string CheckpointThreadsDdl = """
+    internal const string CheckpointThreadsDdl = """
         CREATE TABLE IF NOT EXISTS checkpoint_threads (
             thread_id  TEXT NOT NULL PRIMARY KEY,
             sequence   INTEGER NOT NULL,
@@ -137,7 +137,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
         """;
 
     /// <summary>Fills a just-created <c>checkpoint_threads</c> from the log it was added to. Identical to <c>CHECKPOINT_THREADS_BACKFILL</c>.</summary>
-    public const string CheckpointThreadsBackfill = """
+    internal const string CheckpointThreadsBackfill = """
         INSERT INTO checkpoint_threads (thread_id, sequence, state, updated_at, metadata, wake_at, graph_id, graph_version)
         SELECT c.thread_id, c.sequence,
                CASE WHEN c.resumed_at IS NOT NULL THEN 'resumed' ELSE c.status END,
@@ -154,7 +154,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     /// <c>strata-memory</c>'s <c>CHECKPOINT_LEASES_DDL</c>; pinned by
     /// <c>schema/fixtures/checkpoint-log/leases-columns.json</c>.
     /// </summary>
-    public const string CheckpointLeasesDdl = """
+    internal const string CheckpointLeasesDdl = """
         CREATE TABLE IF NOT EXISTS checkpoint_leases (
             thread_id  TEXT NOT NULL PRIMARY KEY,
             owner      TEXT,
@@ -169,7 +169,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     /// component's schema version 2. Identical to <c>strata-memory</c>'s <c>CHECKPOINT_BLOBS_DDL</c>; pinned by
     /// <c>schema/fixtures/checkpoint-log/blobs-columns.json</c>.
     /// </summary>
-    public const string CheckpointBlobsDdl = """
+    internal const string CheckpointBlobsDdl = """
         CREATE TABLE IF NOT EXISTS checkpoint_blobs (
             thread_id TEXT NOT NULL,
             hash      TEXT NOT NULL,
@@ -399,7 +399,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
         string path, SqliteStoreOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        ReadOnlyStores.CheckBlobs(options?.Offload);
+        await ReadOnlyStores.CheckBlobsAsync(options?.Offload, cancellationToken).ConfigureAwait(false);
 
         // Checked first, so the error names the path rather than SQLite's "unable to open database file".
         if (!File.Exists(path))

@@ -24,11 +24,11 @@ use crate::offload::{Blob, Offload, hash_name, matches};
 
 /// The `schema_version` of a checkpoint stored with a delta. Never a
 /// checkpoint the engine sees.
-pub const DELTA_CHECKPOINT_SCHEMA_VERSION: &str = "1.8.0";
+pub(crate) const DELTA_CHECKPOINT_SCHEMA_VERSION: &str = "1.8.0";
 
 /// The `schema_version` of a checkpoint stored with offloaded values, a delta
 /// or not. Never a checkpoint the engine sees.
-pub const OFFLOAD_CHECKPOINT_SCHEMA_VERSION: &str = "1.9.0";
+pub(crate) const OFFLOAD_CHECKPOINT_SCHEMA_VERSION: &str = "1.9.0";
 
 /// The encoded versions, as a SQL list.
 pub(crate) const ENCODED_VERSIONS_SQL: &str = "'1.8.0', '1.9.0'";
@@ -973,10 +973,12 @@ impl CheckpointWriter {
         }))
     }
 
+    #[cfg(any(test, feature = "test-hooks"))]
     pub fn writes_deltas(&self) -> bool {
         self.full_every.is_some()
     }
 
+    #[cfg(any(test, feature = "test-hooks"))]
     pub fn offloads(&self) -> bool {
         self.threshold.is_some()
     }

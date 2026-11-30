@@ -14,17 +14,10 @@ use datalium_strata::history::HistoryStoreError;
 use datalium_strata::memory::MemoryStoreError;
 use datalium_strata::schema::Checkpoint;
 
-/// The counter of store calls repeated after a transient failure, by
-/// [`STORE_LABEL`] (`postgres`, `redis`) and [`OPERATION_LABEL`] (`save`,
-/// `load`, `list`, `lease`, `migrate`, `purge`, `append`, and `memory` for
-/// every call of a memory store).
-pub const RETRIES_METRIC: &str = "strata.store.retries";
-
-/// The label naming the store a call was repeated in.
-pub const STORE_LABEL: &str = "strata.store";
-
-/// The label naming the call that was repeated.
-pub const OPERATION_LABEL: &str = "strata.store.operation";
+// The metric names' paths before 1.0, hidden: [`crate::metrics`] is their
+// one documented path (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
+pub use crate::metrics::{OPERATION_LABEL, RETRIES_METRIC, STORE_LABEL};
 
 /// How a Postgres or Redis store repeats a call that failed for a transient
 /// reason. The default makes a call at most 4 times, waiting 50 ms before the
@@ -183,10 +176,11 @@ store_error_failure!(CheckpointStoreError);
 store_error_failure!(HistoryStoreError);
 store_error_failure!(MemoryStoreError);
 
+test_hook! {
 /// For tests: called at named points of a store call, where `true` makes the
 /// call fail there as a lost connection would.
-#[doc(hidden)]
 pub type FaultHook = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+}
 
 /// The failure `fault` raises at `point`, if it does.
 pub(crate) fn fault_at(fault: &Option<FaultHook>, point: &str) -> Result<(), Failure> {

@@ -7,11 +7,13 @@ namespace Datalium.Strata.Interruption;
 /// <see cref="Checkpoint"/> shape — not the other way around.
 ///
 /// The engine only calls <see cref="SaveAsync"/> and <see cref="LoadAsync"/>
-/// (<c>design/19-Async-Queryable-Store.md</c>). Their default implementations run <see cref="Save"/>
-/// and <see cref="Load"/> inline, which is what the engine did before they existed, so a store that
-/// implements only the synchronous members keeps working unchanged. A store with real async I/O
-/// overrides them; its synchronous members then only serve direct callers, so an async-first store
-/// may make them thin wrappers, or throw <see cref="NotSupportedException"/> if nothing calls them.
+/// (<c>design/19-Async-Queryable-Store.md</c>). A store implements either pair, as a
+/// <see cref="Stream"/> implements <c>Read</c> or <c>ReadAsync</c>: the asynchronous pair's defaults run
+/// <see cref="Save"/> and <see cref="Load"/> inline, which is what the engine did before they existed, and
+/// the synchronous pair's defaults wait for <see cref="SaveAsync"/> and <see cref="LoadAsync"/>. A store
+/// with real async I/O implements the asynchronous pair only. <b>Implement at least one member of each
+/// pair:</b> a store that implements neither <see cref="Save"/> nor <see cref="SaveAsync"/> (or neither
+/// <see cref="Load"/> nor <see cref="LoadAsync"/>) calls itself until the stack overflows.
 ///
 /// The engine never passes a run's cancellation token to a store call: a cancelled run must still
 /// write its <c>cancelled</c> checkpoint (<c>design/17-Async-Execution.md</c>). A store that can hang
@@ -32,11 +34,33 @@ namespace Datalium.Strata.Interruption;
 /// </summary>
 public interface ICheckpointStore
 {
-    void Save(Checkpoint checkpoint);
+    /// <summary>
+    /// Persists <paramref name="checkpoint"/> as its thread's latest, synchronously. The default waits for
+    /// <see cref="SaveAsync"/>: implement one of the two.
+    /// </summary>
+    void Save(Checkpoint checkpoint)
+    {
+        var saving = SaveAsync(checkpoint);
+        if (!saving.IsCompletedSuccessfully)
+        {
+            saving.AsTask().GetAwaiter().GetResult();
+        }
+    }
 
-    Checkpoint? Load(string threadId);
+    /// <summary>
+    /// The thread's latest checkpoint, or <c>null</c> if it has none, synchronously. The default waits for
+    /// <see cref="LoadAsync"/>: implement one of the two.
+    /// </summary>
+    Checkpoint? Load(string threadId)
+    {
+        var loading = LoadAsync(threadId);
+        return loading.IsCompletedSuccessfully ? loading.Result : loading.AsTask().GetAwaiter().GetResult();
+    }
 
-    /// <summary>Persists <paramref name="checkpoint"/> as its thread's latest. What the engine calls.</summary>
+    /// <summary>
+    /// Persists <paramref name="checkpoint"/> as its thread's latest. What the engine calls. The default
+    /// runs <see cref="Save"/> inline: implement one of the two.
+    /// </summary>
     ValueTask SaveAsync(Checkpoint checkpoint, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -44,7 +68,10 @@ public interface ICheckpointStore
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>The thread's latest checkpoint, or <c>null</c> if it has none. What the engine calls.</summary>
+    /// <summary>
+    /// The thread's latest checkpoint, or <c>null</c> if it has none. What the engine calls. The default
+    /// runs <see cref="Load"/> inline: implement one of the two.
+    /// </summary>
     ValueTask<Checkpoint?> LoadAsync(string threadId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

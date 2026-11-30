@@ -30,6 +30,14 @@ public sealed class LeaseLostException(ThreadLease lease)
 }
 
 /// <summary>What every lease member of a store checks before anything else.</summary>
+/// <remarks>
+/// <b>For store implementers</b>: part of the store author kit (<c>design/19-Async-Queryable-Store.md</c>,
+/// <c>design/52-API-Review-1.0.md</c>, R5), with which a checkpoint store of your own refuses and reports exactly as
+/// Strata's do, with <see cref="ThreadLeases"/>, <see cref="CheckpointTimestamps"/>, <see cref="ThreadQuery"/>'s checks and
+/// <see cref="CheckpointRetention"/>. Its members are API, and so are their messages: the shared fixtures in
+/// <c>schema/fixtures/</c> pin what a refusal says, in both engines. Rust's are the free functions of
+/// <c>datalium_strata::store</c>.
+/// </remarks>
 public static class ThreadLeases
 {
     /// <summary>The message a store with no leases refuses with.</summary>

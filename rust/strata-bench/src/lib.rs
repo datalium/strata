@@ -14,11 +14,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use datalium_strata::BoxFuture;
-use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
+use datalium_strata::checkpoint::GraphExecutionResult;
 use datalium_strata::context::NodeContext;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
 use datalium_strata::schema::Checkpoint;
+use datalium_strata::store::{CheckpointStore, CheckpointStoreError};
 use serde::{Deserialize, Serialize};
 
 /// The nodes of the graph the run-level scenarios use.

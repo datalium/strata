@@ -340,6 +340,8 @@ Built 2026-10-04 in both engines, the CLI, the schema and the fixtures, in one c
   | Writing `1.1.0` for a plain graph | 6 failing | 6 failing |
   | Dropping branch metadata | 3 failing | 3 failing |
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** the compiled graph's routing view is no longer public. Rust `CompiledGraph::definition` is `pub(crate)` and .NET `CompiledGraph<T>.Topology` `internal`; `to_definition()` / `ToTopology()` are the accessors.
+
 ## Not built (deliberately out of scope)
 
 - **Branches as graph nodes**, with their own edges, recovery policies or interrupt boundaries (`design/14`).

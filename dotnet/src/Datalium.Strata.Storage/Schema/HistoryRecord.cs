@@ -7,7 +7,7 @@ namespace Datalium.Strata.Storage.Schema;
 /// JSON Schema file and with the Rust equivalent in <c>rust/strata-memory/src/schema.rs</c>.
 /// See <c>schema/README.md</c>.
 /// </summary>
-public enum MessageRole
+internal enum MessageRole
 {
     [JsonStringEnumMemberName("system")]
     System,
@@ -22,7 +22,7 @@ public enum MessageRole
     Tool,
 }
 
-public record HistoryRecord
+internal sealed record HistoryRecord
 {
     [JsonPropertyName("schema_version")]
     public required string SchemaVersion { get; init; }

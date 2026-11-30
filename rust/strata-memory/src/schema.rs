@@ -6,8 +6,6 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: &str = "1.0.0";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageRole {

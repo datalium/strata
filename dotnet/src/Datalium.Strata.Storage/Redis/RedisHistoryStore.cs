@@ -60,9 +60,9 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
 
     private RedisKey Key(string sessionId) => $"{_prefix}:history:{sessionId}";
 
-    public async Task AppendAsync(string sessionId, ChatMessage message, CancellationToken ct = default)
+    public async ValueTask AppendAsync(string sessionId, ChatMessage message, CancellationToken cancellationToken = default)
     {
-        ct.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         var json = new JsonObject
         {
             ["role"] = RoleToString(message.Role),
@@ -73,7 +73,7 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
         await _retry.RunAsync(
                 "append",
                 (_, _) => new ValueTask<long>(_database.ListRightPushAsync(Key(sessionId), json)),
-                ct,
+                cancellationToken,
                 unless: failure => !RedisFaults.NeverSent(failure))
             .ConfigureAwait(false);
     }
@@ -81,7 +81,7 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
     public async IAsyncEnumerable<ChatMessage> GetHistoryAsync(
         string sessionId,
         int limit = 50,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // `LRANGE key -0 -1` would be the whole list, not nothing.
         if (limit <= 0)
@@ -89,9 +89,9 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
             yield break;
         }
 
-        ct.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         var elements = await _retry.RunAsync(
-                "load", (_, _) => new ValueTask<RedisValue[]>(_database.ListRangeAsync(Key(sessionId), -limit, -1)), ct)
+                "load", (_, _) => new ValueTask<RedisValue[]>(_database.ListRangeAsync(Key(sessionId), -limit, -1)), cancellationToken)
             .ConfigureAwait(false);
         foreach (var element in elements)
         {

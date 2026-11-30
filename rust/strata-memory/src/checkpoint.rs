@@ -399,6 +399,7 @@ impl CheckpointRetention for InMemoryCheckpointStore {
     }
 }
 
+test_hook! {
 /// The canonical `checkpoints` table (see `schema/README.md`, "SQLite
 /// checkpoint log"). This exact layout is what `Datalium.Strata.Storage`'s
 /// `EfCoreCheckpointStore` creates too, so a database file written by either
@@ -424,7 +425,9 @@ pub const CHECKPOINT_LOG_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoints (
     graph_version  TEXT,
     PRIMARY KEY (thread_id, sequence)
 )";
+}
 
+test_hook! {
 /// The head table that makes listing threads cheap
 /// (`design/19-Async-Queryable-Store.md`, "SQL: a trigger-maintained head
 /// table"): one row per thread, pointing at its latest checkpoint, kept current
@@ -466,10 +469,11 @@ BEGIN
         graph_version = excluded.graph_version
     WHERE excluded.sequence > checkpoint_threads.sequence;
 END;";
+}
 
 /// Fills a just-created `checkpoint_threads` from the log it was added to.
 /// Identical to `EfCoreCheckpointStore.CheckpointThreadsBackfill`.
-pub const CHECKPOINT_THREADS_BACKFILL: &str =
+pub(crate) const CHECKPOINT_THREADS_BACKFILL: &str =
     "INSERT INTO checkpoint_threads (thread_id, sequence, state, updated_at, metadata, wake_at, graph_id, graph_version)
 SELECT c.thread_id, c.sequence,
        CASE WHEN c.resumed_at IS NOT NULL THEN 'resumed' ELSE c.status END,
@@ -485,7 +489,7 @@ JOIN (SELECT thread_id, MAX(sequence) AS latest FROM checkpoints GROUP BY thread
 /// future; a release clears it and `owner`. Identical to
 /// `EfCoreCheckpointStore.CheckpointLeasesDdl`; pinned by
 /// `schema/fixtures/checkpoint-log/leases-columns.json`.
-pub const CHECKPOINT_LEASES_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_leases (
+pub(crate) const CHECKPOINT_LEASES_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_leases (
     thread_id  TEXT NOT NULL PRIMARY KEY,
     owner      TEXT,
     token      INTEGER NOT NULL,
@@ -609,6 +613,7 @@ impl SqliteStoreOptions {
     /// For tests: `fault` is called as a group-commit flush starts
     /// (`"flush:start"`), where it may wait, or return `true` to fail the
     /// flush as a lost connection would.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn with_fault(mut self, fault: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         self.fault = Some(Arc::new(fault));
@@ -697,6 +702,7 @@ impl SqliteCheckpointStore {
 
     /// For tests: runs `sql` on the store's own connection, past every check
     /// of the store's, to show what the connection itself allows.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub async fn execute_unguarded(&self, sql: &str) -> Result<(), CheckpointStoreError> {
         let sql = sql.to_string();
@@ -763,12 +769,14 @@ impl SqliteCheckpointStore {
     }
 
     /// Whether saves go through group commit.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn group_commits(&self) -> bool {
         self.group.is_some()
     }
 
     /// Whether running checkpoints are stored as deltas.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn writes_deltas(&self) -> bool {
         self.writer
@@ -778,6 +786,7 @@ impl SqliteCheckpointStore {
 
     /// Whether large values are offloaded, and whether to another blob store
     /// than this file.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn offloads(&self) -> (bool, bool) {
         (
@@ -800,6 +809,7 @@ impl SqliteCheckpointStore {
     }
 
     /// For tests: opens `path` as a build that also knows `steps` would.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn open_with_steps(
         path: impl AsRef<Path>,
@@ -1151,7 +1161,7 @@ fn add_missing_column(
 /// `sha256:` hash, as its JSON text. The checkpoint component's schema version
 /// 2. Identical to `EfCoreCheckpointStore.CheckpointBlobsDdl`; pinned by
 /// `schema/fixtures/checkpoint-log/blobs-columns.json`.
-pub const CHECKPOINT_BLOBS_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_blobs (
+pub(crate) const CHECKPOINT_BLOBS_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_blobs (
     thread_id TEXT NOT NULL,
     hash      TEXT NOT NULL,
     content   BLOB NOT NULL,

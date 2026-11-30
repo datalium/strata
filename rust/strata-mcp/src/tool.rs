@@ -180,10 +180,6 @@ impl StrataTool for McpToolHandle {
         self.schema.clone()
     }
 
-    fn execute<'a>(&'a self, raw_args: &'a str) -> BoxFuture<'a, Result<String, StrataError>> {
-        self.execute_with(raw_args, ToolCallContext::default())
-    }
-
     fn execute_with<'a>(
         &'a self,
         raw_args: &'a str,
@@ -218,9 +214,20 @@ fn arguments(raw: &str) -> Result<Value, String> {
     }
 }
 
+mod sealed {
+    /// Implemented only for `ToolRegistry`, so no other type can implement
+    /// [`super::McpRegistryExt`], and 1.x can add methods to it.
+    pub trait Sealed {}
+
+    impl Sealed for datalium_strata::tools::ToolRegistry {}
+}
+
 /// Registers an [`McpToolSet`] in a `ToolRegistry`. An extension trait, so
 /// the engine doesn't know MCP exists.
-pub trait McpRegistryExt {
+///
+/// Sealed: only `ToolRegistry` implements it, so a later 1.x can add methods
+/// (`design/52-API-Review-1.0.md`, R3).
+pub trait McpRegistryExt: sealed::Sealed {
     /// Registers every tool of the set, or none: [`StrataError::DuplicateTool`]
     /// when any name is already taken.
     fn register_mcp(&mut self, tools: McpToolSet) -> Result<&mut Self, StrataError>;

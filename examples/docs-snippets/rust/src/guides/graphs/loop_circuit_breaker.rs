@@ -6,10 +6,11 @@
 use std::sync::Arc;
 
 use datalium_strata::StrataError;
-use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult, HumanSignal};
+use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::context::RunConfig;
 use datalium_strata::graph::{CompileOptions, StateGraph};
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata::store::CheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 

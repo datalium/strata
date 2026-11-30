@@ -135,12 +135,15 @@ public class ToolRegistryTests
     }
 
     [Fact]
-    public async Task A_Hand_Written_Provider_Registers_And_Dispatches_Through_The_Default_Overload()
+    public async Task A_Hand_Written_Provider_Implements_The_Call_With_A_Context_And_The_Other_Defaults_To_It()
     {
-        var tools = new ToolRegistry().Register(new LegacyProvider());
+        var provider = new LegacyProvider();
+        var tools = new ToolRegistry().Register(provider);
 
-        Assert.Equal("legacy", await tools.DispatchToolAsync("legacy", "{}", new ToolCallContext { CallerId = "a" }));
+        Assert.Equal("legacy a", await tools.DispatchToolAsync("legacy", "{}", new ToolCallContext { CallerId = "a" }));
         Assert.Equal("Old.", Assert.Single(tools.Tools).Description);
+        // The two-argument call is the interface's default: no context, no token.
+        Assert.Equal("legacy none", await ((IStrataToolProvider)provider).DispatchToolAsync("legacy", "{}"));
     }
 
     [Fact]
@@ -172,6 +175,8 @@ public class ToolRegistryTests
     {
         public string GetToolsManifest() => $$$"""[{"name":"n{{{number}}}","description":"","parameters":{}}]""";
 
-        public Task<string> DispatchToolAsync(string toolName, string jsonArguments) => Task.FromResult(toolName);
+        public Task<string> DispatchToolAsync(
+            string toolName, string jsonArguments, ToolCallContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult(toolName);
     }
 }

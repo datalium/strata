@@ -12,8 +12,9 @@ use std::hint::black_box;
 use std::sync::Arc;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use datalium_strata::checkpoint::{CheckpointStore, HumanSignal};
+use datalium_strata::checkpoint::HumanSignal;
 use datalium_strata::graph::CompileOptions;
+use datalium_strata::store::CheckpointStore;
 use strata_bench::{
     Handler, LatestOnlyStore, PAYLOAD_BYTES, RUN_NODES, approval, completed, durable, group,
     interrupted, linear, map, streamer, work,

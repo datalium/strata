@@ -23,15 +23,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use datalium_strata::checkpoint::CheckpointStore;
 use datalium_strata::graph::{CompileOptions, CompiledGraph};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus, RUNNING_CHECKPOINT_SCHEMA_VERSION};
-use datalium_strata_memory::checkpoint::{InMemoryCheckpointStore, SqliteCheckpointStore};
-use datalium_strata_memory::group_commit::{BLOB_SIZE_METRIC, CHECKPOINT_SIZE_METRIC};
-use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
-use datalium_strata_memory::redis_store::RedisCheckpointStore;
+use datalium_strata::store::CheckpointStore;
+use datalium_strata_memory::metrics::{BLOB_SIZE_METRIC, CHECKPOINT_SIZE_METRIC};
 use datalium_strata_memory::{
-    Deltas, GroupCommit, Offload, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
+    Deltas, GroupCommit, InMemoryCheckpointStore, Offload, PostgresCheckpointStore,
+    PostgresStoreOptions, RedisCheckpointStore, RedisStoreOptions, SqliteCheckpointStore,
+    SqliteStoreOptions,
 };
 use serde_json::{Map, Value, json};
 use strata_bench::stats::Distribution;

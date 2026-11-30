@@ -10,8 +10,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use datalium_strata::checkpoint::CheckpointStore;
 use datalium_strata::graph::CompileOptions;
+use datalium_strata::store::CheckpointStore;
 use strata_bench::{Handler, LatestOnlyStore, completed, linear, work};
 
 fn main() {

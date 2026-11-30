@@ -11,7 +11,7 @@ use datalium_strata::context::{NodeContext, RunConfig};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, RunObserver};
 use datalium_strata::streaming::StreamChunkType;
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 use super::hosting::{TempDir, in_own_process, run_in_own_process};

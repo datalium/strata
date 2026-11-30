@@ -38,12 +38,12 @@ pub const THREADS_METRIC: &str = "strata.host.driver.threads";
 
 /// The longest a failing driver waits between rounds, unless its interval is
 /// longer.
-pub const MAX_BACKOFF: Duration = Duration::from_secs(5 * 60);
+pub(crate) const MAX_BACKOFF: Duration = Duration::from_secs(5 * 60);
 
 /// The wait after `failures` failed rounds in a row: the interval, doubled
 /// for each, capped at [`MAX_BACKOFF`] (or the interval, if that is longer: a
 /// failing driver is never faster than a healthy one).
-pub fn wait_after(interval: Duration, failures: u32) -> Duration {
+pub(crate) fn wait_after(interval: Duration, failures: u32) -> Duration {
     if failures == 0 {
         return interval;
     }
@@ -1049,6 +1049,7 @@ mod tests {
 
     #[test]
     fn a_failing_driver_waits_twice_as_long_each_time_up_to_a_cap() {
+        assert_eq!(MAX_BACKOFF, Duration::from_secs(300));
         let five = Duration::from_secs(5);
         assert_eq!(wait_after(five, 0), five);
         assert_eq!(wait_after(five, 1), Duration::from_secs(10));

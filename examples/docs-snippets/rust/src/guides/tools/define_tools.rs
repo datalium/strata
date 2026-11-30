@@ -5,7 +5,7 @@ use std::sync::Arc;
 use datalium_strata::checkpoint::GraphExecutionResult;
 use datalium_strata::context::{NodeContext, RunConfig};
 use datalium_strata::graph::StateGraph;
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::Serialize;
 use serde_json::json;
 

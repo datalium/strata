@@ -3,7 +3,7 @@
 //! [`CheckpointQuery`], which lists threads and reads a thread's log. Concrete
 //! adapters live in `strata-memory`; every one implements both.
 //!
-//! Both traits return a [`BoxFuture`], so they stay object-safe and the engine
+//! Both traits return a [`BoxFuture`](crate::BoxFuture), so they stay object-safe and the engine
 //! can hold an `Arc<dyn CheckpointStore>`. A store built on a blocking client
 //! implements [`SyncCheckpointStore`] instead and is wrapped in a
 //! [`BlockingCheckpointStore`], which runs it on tokio's blocking pool — what
@@ -30,12 +30,31 @@
 //! (`design/34-Storage-Hardening.md`, "Retention"). It is a port of its own,
 //! like the query port, and nothing in the engine calls it.
 //!
-//! Everything here is re-exported from [`crate::checkpoint`], where the store
-//! trait has always lived.
+//! This module is the items' one documented path. [`crate::checkpoint`]
+//! re-exports them, hidden, for code written before 1.0
+//! (`design/52-API-Review-1.0.md`, R2).
+//!
+//! # For store implementers
+//!
+//! A checkpoint store of your own refuses and reports exactly as Strata's do
+//! through these helpers, the store author kit
+//! (`design/19-Async-Queryable-Store.md`, `design/52-API-Review-1.0.md`, R5):
+//!
+//! - Leases: [`check_lease`], [`check_lease_ttl`], [`check_lease_thread`],
+//!   [`lease_millis`], [`NO_LEASES`] and [`MINIMUM_LEASE_TTL`].
+//! - Listing: [`check_limit`], [`is_due`], [`ThreadQuery::validate`],
+//!   [`ThreadQuery::matches`], its `*_text` bounds, [`MAX_PAGE_SIZE`] and
+//!   [`DEFAULT_PAGE_SIZE`].
+//! - Timestamps: [`timestamp_text`], [`parse_timestamp`] and
+//!   [`updated_at_text`].
+//! - Retention: [`PurgeStates::takes`] and [`PurgeStates::names`].
+//!
+//! They are API, and so are their messages: the shared fixtures in
+//! `schema/fixtures/` pin what a refusal says, in both engines. The .NET
+//! engine's are `ThreadLeases`, `CheckpointTimestamps`, `ThreadQuery` and
+//! `CheckpointRetention`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,9 +64,9 @@ use chrono::{DateTime, SecondsFormat, Utc};
 
 use crate::schema::{Checkpoint, CheckpointStatus, CheckpointWait, GraphIdentity};
 
-/// A boxed, `Send` future: what every store method returns, so the traits stay
-/// object-safe.
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+/// The crate root's [`crate::BoxFuture`], at the path it had before 1.0.
+#[doc(hidden)]
+pub use crate::BoxFuture;
 
 /// The store the engine persists checkpoints to.
 ///

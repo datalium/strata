@@ -128,7 +128,7 @@ public static class SupportTicketDemo
 
         // ---- Show what ended up in history ----
         var history = new List<ChatMessage>();
-        await foreach (var message in historyStore.GetHistoryAsync(ticketId, ct: ct))
+        await foreach (var message in historyStore.GetHistoryAsync(ticketId, cancellationToken: ct))
         {
             history.Add(message);
         }

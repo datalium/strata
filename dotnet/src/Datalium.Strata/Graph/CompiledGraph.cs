@@ -5,7 +5,11 @@ namespace Datalium.Strata.Graph;
 
 public sealed partial class CompiledGraph<TState>
 {
-    public GraphTopology Topology { get; }
+    /// <summary>
+    /// The ordinary edges the executor routes over. <see cref="ToTopology"/> is the graph as it was built
+    /// (<c>design/52-API-Review-1.0.md</c>, R5).
+    /// </summary>
+    internal GraphTopology Topology { get; }
 
     /// <summary>
     /// The loop circuit breaker it was compiled with (<see cref="CompilationOptions.MaxNodeHops"/>), or
@@ -18,13 +22,13 @@ public sealed partial class CompiledGraph<TState>
     /// <see cref="CompilationOptions.GraphVersion"/>, <c>design/31-Graph-Identity.md</c>), written on every
     /// checkpoint level it writes; <see langword="null"/> for none.
     /// </summary>
-    public GraphIdentity? Identity { get; init; }
+    public GraphIdentity? Identity { get; internal init; }
 
     /// <summary>
     /// When a run of this graph writes checkpoints (<see cref="CompilationOptions.Checkpointing"/>,
     /// <c>design/33-Durable-Execution.md</c>). As the outermost graph of a run it decides for every level.
     /// </summary>
-    public CheckpointPolicy Checkpointing { get; init; }
+    public CheckpointPolicy Checkpointing { get; internal init; }
 
     /// <summary>What accepts a checkpoint level another version of this graph wrote (<see cref="CompilationOptions.Migrate"/>).</summary>
     internal Func<Checkpoint, Checkpoint?>? Migration { get; init; }
@@ -71,10 +75,9 @@ public sealed partial class CompiledGraph<TState>
 
     /// <summary>
     /// The graph's structure as <c>strata graph validate</c> sees it — the same output
-    /// <see cref="StateGraph{TState}.ToTopology"/> gives for the builder this came from. Prefer this
-    /// to <see cref="Topology"/> for export: that holds only the ordinary edges the executor routes
-    /// over, so a node reachable only through a recovery policy's fallback, or an interrupt
-    /// boundary's reject route, would look like an orphan.
+    /// <see cref="StateGraph{TState}.ToTopology"/> gives for the builder this came from, with the edges of
+    /// recovery policies' fallbacks, interrupt boundaries' reject routes and timeouts, so no node reachable only
+    /// through one of them looks like an orphan.
     /// </summary>
     public GraphTopology ToTopology()
     {

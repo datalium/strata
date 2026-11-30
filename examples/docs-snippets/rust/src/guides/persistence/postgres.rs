@@ -9,12 +9,12 @@ use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
+use datalium_strata::checkpoint::GraphExecutionResult;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
+use datalium_strata::store::CheckpointStore;
 use datalium_strata_host::StrataSettings;
-use datalium_strata_memory::PostgresStoreOptions;
-use datalium_strata_memory::postgres_store::{PostgresCheckpointStore, PostgresHistoryStore};
+use datalium_strata_memory::{PostgresCheckpointStore, PostgresHistoryStore, PostgresStoreOptions};
 use serde::{Deserialize, Serialize};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -32,7 +32,7 @@ async fn open() -> TestResult {
 
     use datalium_strata::checkpoint::GraphExecutionResult;
     use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
-    use datalium_strata_memory::postgres_store::{PostgresCheckpointStore, PostgresHistoryStore};
+    use datalium_strata_memory::{PostgresCheckpointStore, PostgresHistoryStore};
 
     let url = "postgres://strata:strata@localhost:5432/strata";
     // docs:hide
@@ -310,8 +310,7 @@ async fn read_only() -> TestResult {
     }
 
     // docs:begin guides/persistence/postgres/read-only
-    use datalium_strata_memory::PostgresStoreOptions;
-    use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
+    use datalium_strata_memory::{PostgresCheckpointStore, PostgresStoreOptions};
 
     let url = "postgres://reader:secret@replica.internal:5432/strata";
     // docs:hide

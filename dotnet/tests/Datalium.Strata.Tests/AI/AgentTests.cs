@@ -282,7 +282,9 @@ public sealed class AgentTests
         public string GetToolsManifest() =>
             """[{"name":"flaky","description":"","parameters":{"type":"object","properties":{},"required":[]}}]""";
 
-        public Task<string> DispatchToolAsync(string toolName, string jsonArguments) => throw failure;
+        public Task<string> DispatchToolAsync(
+            string toolName, string jsonArguments, ToolCallContext context, CancellationToken cancellationToken = default) =>
+            throw failure;
     }
 
     [Fact]

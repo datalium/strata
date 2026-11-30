@@ -18,7 +18,7 @@ async fn cross_language() {
 
     use datalium_strata::checkpoint::GraphExecutionResult;
     use datalium_strata::graph::StateGraph;
-    use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
+    use datalium_strata_memory::InMemoryCheckpointStore;
     use serde_json::json;
 
     let graph = StateGraph::<WireTransferState>::new()

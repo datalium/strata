@@ -2,7 +2,11 @@ namespace Datalium.Strata.Cloud;
 
 /// <summary>
 /// The names on Strata Cloud's SDK wire (contract v1, not public) that the
-/// adapter depends on, in one place.
+/// adapter depends on, in one place. The error codes are public, to compare
+/// <see cref="StrataCloudException.Code"/> with; they are read-only fields, not
+/// constants, so a value Cloud changes isn't compiled into callers. The headers
+/// are the adapter's own (<c>design/52-API-Review-1.0.md</c>, R5). Mirrors
+/// <c>strata-cloud</c>'s <c>wire</c> module.
 /// </summary>
 public static class StrataCloudWire
 {
@@ -11,34 +15,38 @@ public static class StrataCloudWire
     /// sequence (<c>design/30-Strata-Cloud-Store.md</c>, "The conditional save"). A Cloud without it
     /// leaves the store's loads without a sequence, and its saves unconditional.
     /// </summary>
-    public const string SequenceHeader = "Strata-Sequence";
+    internal const string SequenceHeader = "Strata-Sequence";
 
     /// <summary>
     /// The request header on <c>POST /v1/sdk/checkpoints</c> naming the sequence the thread's latest
     /// checkpoint must still have; a mismatch is <c>412</c>, with nothing stored.
     /// </summary>
-    public const string IfSequenceHeader = "Strata-If-Sequence";
+    internal const string IfSequenceHeader = "Strata-If-Sequence";
 
     /// <summary>
     /// The request header on <c>POST /v1/sdk/checkpoints</c> that makes it a save under a lease
     /// (<c>design/43-Cloud-Leases-And-Listing.md</c>): Cloud appends only if the token is still the thread's
     /// latest, and answers <c>423</c> with <see cref="LeaseLostCode"/> otherwise, nothing stored.
     /// </summary>
-    public const string LeaseTokenHeader = "Strata-Lease-Token";
+    internal const string LeaseTokenHeader = "Strata-Lease-Token";
 
     /// <summary>
     /// The request header on <c>POST /v1/sdk/leases</c> that makes a retried acquisition answer the lease its
     /// first attempt took: one key per call, the same on each of its attempts.
     /// </summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
+    internal const string IdempotencyKeyHeader = "Idempotency-Key";
 
-    public const string LeaseLostCode = "STRATA_CLOUD_API_LEASE_LOST";
+    /// <summary>The error code of a save under a lease another owner has replaced (<c>423</c>), and of a renewal or release whose lease is gone.</summary>
+    public static readonly string LeaseLostCode = "STRATA_CLOUD_API_LEASE_LOST";
 
-    public const string EntitlementExceededCode = "STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED";
+    /// <summary>The error code of a save that would start a thread past the plan's limit (<c>403</c>).</summary>
+    public static readonly string EntitlementExceededCode = "STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED";
 
-    public const string ThreadNotFoundCode = "STRATA_CLOUD_API_THREAD_NOT_FOUND";
+    /// <summary>The error code of a thread Cloud doesn't know (<c>404</c>).</summary>
+    public static readonly string ThreadNotFoundCode = "STRATA_CLOUD_API_THREAD_NOT_FOUND";
 
-    public const string PreconditionFailedCode = "STRATA_CLOUD_API_PRECONDITION_FAILED";
+    /// <summary>The error code of a conditional save whose thread moved on (<c>412</c>).</summary>
+    public static readonly string PreconditionFailedCode = "STRATA_CLOUD_API_PRECONDITION_FAILED";
 
     internal const string SavePath = "v1/sdk/checkpoints";
 

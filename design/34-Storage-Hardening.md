@@ -385,6 +385,8 @@ Built 2026-10-10 in both engines, every store adapter and the CLI's tests, in on
   - Purging a thread a live lease holds fails 4, one per adapter.
   - Accepting a newer database fails 3.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** the schema-version table's names and steps are internal (.NET `StoreSchemaVersions`, Rust `schema_versions`), and so are the stores' DDL and Lua scripts: the contract is `schema/README.md` and its fixtures. The Rust fault hooks and `schema_versions` are public, and hidden, only with `datalium-strata-memory`'s `test-hooks` feature, which the crate's own integration tests, the CLI's, `strata-host`'s and `strata-bench` enable. `connect`, `config_from_url`, `is_transient_sqlstate` and `is_transient_reply` are crate-private, as .NET's are; the retry metric names are in `datalium_strata_memory::metrics`.
+
 ## Not built (deliberately out of scope)
 
 - **Retention for history stores**, and purging by metadata or graph.

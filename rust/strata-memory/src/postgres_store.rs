@@ -88,6 +88,7 @@ use crate::support::{
     ACQUIRE_ATTEMPTS, from_millis, json_err, lease_kept_changing, parse_status, status_str,
 };
 
+test_hook! {
 /// The canonical Postgres `checkpoints` table. Identical to
 /// `Datalium.Strata.Storage`'s `PostgresCheckpointStore.CheckpointLogDdl`; each
 /// language's tests compare the created table against
@@ -111,6 +112,7 @@ pub const POSTGRES_CHECKPOINT_LOG_DDL: &str = "CREATE TABLE IF NOT EXISTS checkp
     graph_version  TEXT,
     PRIMARY KEY (thread_id, sequence)
 )";
+}
 
 /// Adds the `nested` column to a `checkpoints` table created before nested
 /// checkpoints (`design/16-Nested-Interrupts.md`), the `decision` column to
@@ -122,7 +124,7 @@ pub const POSTGRES_CHECKPOINT_LOG_DDL: &str = "CREATE TABLE IF NOT EXISTS checkp
 /// as it is. Existing rows keep `NULL`, which is right: none has a child, a
 /// decision, a wait or an identity. A no-op on a current table. Identical to
 /// .NET's `PostgresCheckpointStore.CheckpointLogMigration`.
-pub const POSTGRES_CHECKPOINT_LOG_MIGRATION: &str = "ALTER TABLE checkpoints ADD COLUMN IF NOT EXISTS nested JSONB, ADD COLUMN IF NOT EXISTS decision JSONB, ADD COLUMN IF NOT EXISTS wait JSONB, ADD COLUMN IF NOT EXISTS wake_at TEXT, ADD COLUMN IF NOT EXISTS graph_id TEXT, ADD COLUMN IF NOT EXISTS graph_version TEXT";
+pub(crate) const POSTGRES_CHECKPOINT_LOG_MIGRATION: &str = "ALTER TABLE checkpoints ADD COLUMN IF NOT EXISTS nested JSONB, ADD COLUMN IF NOT EXISTS decision JSONB, ADD COLUMN IF NOT EXISTS wait JSONB, ADD COLUMN IF NOT EXISTS wake_at TEXT, ADD COLUMN IF NOT EXISTS graph_id TEXT, ADD COLUMN IF NOT EXISTS graph_version TEXT";
 
 /// Adds `wake_at` to a head table created before waits
 /// (`design/29-Event-Waits-And-Timers.md`), and `graph_id` and
@@ -130,7 +132,7 @@ pub const POSTGRES_CHECKPOINT_LOG_MIGRATION: &str = "ALTER TABLE checkpoints ADD
 /// (`design/31-Graph-Identity.md`); [`POSTGRES_CHECKPOINT_THREADS_DDL`] then
 /// replaces its trigger. Identical to .NET's
 /// `PostgresCheckpointStore.CheckpointThreadsMigration`.
-pub const POSTGRES_CHECKPOINT_THREADS_MIGRATION: &str = r#"ALTER TABLE checkpoint_threads ADD COLUMN IF NOT EXISTS wake_at TEXT COLLATE "C", ADD COLUMN IF NOT EXISTS graph_id TEXT, ADD COLUMN IF NOT EXISTS graph_version TEXT"#;
+pub(crate) const POSTGRES_CHECKPOINT_THREADS_MIGRATION: &str = r#"ALTER TABLE checkpoint_threads ADD COLUMN IF NOT EXISTS wake_at TEXT COLLATE "C", ADD COLUMN IF NOT EXISTS graph_id TEXT, ADD COLUMN IF NOT EXISTS graph_version TEXT"#;
 
 /// The head table listing threads reads (`design/19-Async-Queryable-Store.md`,
 /// "SQL: a trigger-maintained head table"), its indexes, and the trigger that
@@ -139,7 +141,7 @@ pub const POSTGRES_CHECKPOINT_THREADS_MIGRATION: &str = r#"ALTER TABLE checkpoin
 /// Identical to `PostgresCheckpointStore.CheckpointThreadsDdl` in
 /// `Datalium.Strata.Storage`; pinned by
 /// `schema/fixtures/checkpoint-log/postgres-threads-columns.json`.
-pub const POSTGRES_CHECKPOINT_THREADS_DDL: &str = r#"CREATE TABLE IF NOT EXISTS checkpoint_threads (
+pub(crate) const POSTGRES_CHECKPOINT_THREADS_DDL: &str = r#"CREATE TABLE IF NOT EXISTS checkpoint_threads (
     thread_id  TEXT COLLATE "C" NOT NULL PRIMARY KEY,
     sequence   BIGINT NOT NULL,
     state      TEXT NOT NULL,
@@ -183,7 +185,7 @@ CREATE OR REPLACE TRIGGER checkpoints_head AFTER INSERT ON checkpoints
 
 /// Fills a just-created `checkpoint_threads` from the log it was added to.
 /// Identical to `PostgresCheckpointStore.CheckpointThreadsBackfill`.
-pub const POSTGRES_CHECKPOINT_THREADS_BACKFILL: &str =
+pub(crate) const POSTGRES_CHECKPOINT_THREADS_BACKFILL: &str =
     "INSERT INTO checkpoint_threads (thread_id, sequence, state, updated_at, metadata, wake_at, graph_id, graph_version)
 SELECT c.thread_id, c.sequence,
        CASE WHEN c.resumed_at IS NOT NULL THEN 'resumed' ELSE c.status END,
@@ -199,7 +201,8 @@ JOIN (SELECT thread_id, MAX(sequence) AS latest FROM checkpoints GROUP BY thread
 /// release clears it and `owner`. Identical to
 /// `PostgresCheckpointStore.CheckpointLeasesDdl`; pinned by
 /// `schema/fixtures/checkpoint-log/postgres-leases-columns.json`.
-pub const POSTGRES_CHECKPOINT_LEASES_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_leases (
+pub(crate) const POSTGRES_CHECKPOINT_LEASES_DDL: &str =
+    "CREATE TABLE IF NOT EXISTS checkpoint_leases (
     thread_id  TEXT NOT NULL PRIMARY KEY,
     owner      TEXT,
     token      BIGINT NOT NULL,
@@ -211,13 +214,15 @@ pub const POSTGRES_CHECKPOINT_LEASES_DDL: &str = "CREATE TABLE IF NOT EXISTS che
 /// `sha256:` hash, as its JSON text. The checkpoint component's schema version
 /// 2. Identical to `PostgresCheckpointStore.CheckpointBlobsDdl`; pinned by
 /// `schema/fixtures/checkpoint-log/postgres-blobs-columns.json`.
-pub const POSTGRES_CHECKPOINT_BLOBS_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_blobs (
+pub(crate) const POSTGRES_CHECKPOINT_BLOBS_DDL: &str =
+    "CREATE TABLE IF NOT EXISTS checkpoint_blobs (
     thread_id TEXT NOT NULL,
     hash      TEXT NOT NULL,
     content   BYTEA NOT NULL,
     PRIMARY KEY (thread_id, hash)
 )";
 
+test_hook! {
 /// The head table joined to each thread's latest row in the log, as a listing
 /// reads them. The log's `thread_id` is in the database's collation and the
 /// head table's in `"C"`. Compared as they are, the two would be compared in
@@ -226,17 +231,18 @@ pub const POSTGRES_CHECKPOINT_BLOBS_DDL: &str = "CREATE TABLE IF NOT EXISTS chec
 /// lookup in the primary key. Equality in a deterministic collation is byte
 /// equality, so the rows are the same either way. Public for the tests that
 /// check the plan. Identical to `PostgresCheckpointStore.ThreadListingFrom`.
-#[doc(hidden)]
 pub const POSTGRES_THREAD_LISTING_FROM: &str = r#"FROM checkpoint_threads h
 JOIN checkpoints c ON c.thread_id = (h.thread_id COLLATE "default") AND c.sequence = h.sequence"#;
+}
 
+test_hook! {
 /// Whether a live lease holds the head table's thread `h`: what keeps a purge
 /// off a held thread. Compared in the leases' collation, for the reason
 /// [`POSTGRES_THREAD_LISTING_FROM`] gives, so it is one lookup in
 /// `checkpoint_leases_pkey`. Public for the tests that check the plan.
 /// Identical to `PostgresCheckpointStore.HeldByLiveLease`.
-#[doc(hidden)]
 pub const POSTGRES_HELD_BY_LIVE_LEASE: &str = r#"EXISTS (SELECT 1 FROM checkpoint_leases l WHERE l.thread_id = (h.thread_id COLLATE "default") AND l.expires_at > clock_timestamp())"#;
+}
 
 /// A lease as every lease statement returns it: its expiry as Unix
 /// milliseconds, so no date type has to cross the wire.
@@ -245,7 +251,7 @@ const LEASE_COLUMNS: &str =
 
 /// The Postgres `history_records` table. Identical to
 /// `PostgresHistoryStore.HistoryLogDdl` in `Datalium.Strata.Storage`.
-pub const POSTGRES_HISTORY_DDL: &str = "CREATE TABLE IF NOT EXISTS history_records (
+pub(crate) const POSTGRES_HISTORY_DDL: &str = "CREATE TABLE IF NOT EXISTS history_records (
     session_id TEXT NOT NULL,
     sequence   BIGINT NOT NULL,
     role       TEXT NOT NULL,
@@ -501,6 +507,7 @@ impl PostgresStoreOptions {
     /// (`"save:before-commit"`, `"save:commit"`, `"save:after-commit"`,
     /// `"save:recheck"`, `"lease:after-commit"`, `"append:after-commit"`),
     /// where `true` fails the call as a lost connection would.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn with_fault(mut self, fault: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         self.fault = Some(Arc::new(fault));
@@ -509,6 +516,7 @@ impl PostgresStoreOptions {
 
     /// For tests: schema steps after the ones this build has, as a later
     /// build would add them.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn with_later_steps(mut self, steps: impl IntoIterator<Item = SchemaStep>) -> Self {
         self.later_steps = steps.into_iter().collect();
@@ -524,13 +532,16 @@ fn parse_config(url: &str) -> Result<Config, tokio_postgres::Error> {
     Ok(config)
 }
 
-/// Parses `url` (`postgres://user:pass@host:port/db`), applying a 5 s connect
-/// timeout if the URL didn't set one — an unreachable server would otherwise
-/// hang for the OS's TCP timeout.
+/// For tests: parses `url` (`postgres://user:pass@host:port/db`), applying a
+/// 5 s connect timeout if the URL didn't set one — an unreachable server would
+/// otherwise hang for the OS's TCP timeout.
+#[cfg(any(test, feature = "test-hooks"))]
+#[doc(hidden)]
 pub fn config_from_url(url: &str) -> Result<Config, String> {
     parse_config(url).map_err(|e| e.to_string())
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
 async fn open(url: &str) -> Result<Client, tokio_postgres::Error> {
     let (client, connection) = parse_config(url)?.connect(NoTls).await?;
     tokio::spawn(async move {
@@ -541,11 +552,15 @@ async fn open(url: &str) -> Result<Client, tokio_postgres::Error> {
     Ok(client)
 }
 
-/// Connects to `url` and spawns the connection task on the current runtime.
+/// For tests: connects to `url`, with no TLS, and spawns the connection task
+/// on the current runtime.
+#[cfg(any(test, feature = "test-hooks"))]
+#[doc(hidden)]
 pub async fn connect(url: &str) -> Result<Client, String> {
     open(url).await.map_err(|e| e.to_string())
 }
 
+test_hook! {
 /// Whether `code` is a SQLSTATE a store repeats a call for
 /// (`design/34-Storage-Hardening.md`, "Retries"): a connection exception
 /// (class `08`), a server shutting down or starting (`57P01` to `57P03`), a
@@ -557,6 +572,7 @@ pub fn is_transient_sqlstate(code: &str) -> bool {
             code,
             "57P01" | "57P02" | "57P03" | "40001" | "40P01" | "53300"
         )
+}
 }
 
 impl From<tokio_postgres::Error> for Failure {
@@ -1534,6 +1550,7 @@ impl PostgresCheckpointStore {
 
     /// For tests: runs `sql` on one of the store's own connections, past
     /// every check of the store's, to show what the session itself allows.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub async fn execute_unguarded(&self, sql: &str) -> Result<(), CheckpointStoreError> {
         let client = self.link.client().await?;
@@ -1574,6 +1591,7 @@ impl PostgresCheckpointStore {
     }
 
     /// Whether saves go through group commit.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn group_commits(&self) -> bool {
         self.group.is_some()

@@ -159,6 +159,13 @@ From `0.9.0`, no release breaks a public API. CI checks that, so the promise doe
 - **After a release is published,** the next pull request moves the baseline to it and deletes the suppression files, which only describe breaks against the old baseline.
 - **What neither tool sees:** a changed behaviour or default, and the wire formats. Review and the CHANGELOG cover the first two, and the shared fixtures in `schema/` the formats.
 
+**What the promise covers** (the 1.0 API review, `design/52`, R2, R3 and R5; STR-129 makes it the public promise):
+
+- **Not API:** an item marked `#[doc(hidden)]`, which `cargo-semver-checks` treats as outside the API too; the paths that are hidden for code written before 1.0, which 2.0 removes (`checkpoint::CheckpointStore`, `datalium_strata_memory::postgres_store::…`); `datalium-strata-memory`'s `test-hooks` Cargo feature and what it makes public, which is for Strata's own tests; and the internals of the store author kit. The kit itself, the helpers a third-party store uses to refuse and report as Strata's do, is API, and so are its messages, which the shared fixtures pin (`design/19`, `design/45`).
+- **Extension points grow with defaults:** a method added in 1.x to a trait or interface users implement (the checkpoint, history, memory and blob store ports, `RunObserver`, the tool trait and `ToolRegistry` middleware, `ChatClient` and `Embedder`) gets a default, a Rust default method or a C# default interface member, that keeps the old behaviour or returns the "unsupported" error, as the lease methods do.
+- **.NET interfaces Strata implements and users consume** (`IStreamContext`, `IStrataBuilder`, `IStrataDriverStatus`) gain members only as default interface members, since a test double or a wrapper may implement them. Their XML docs say so.
+- **Everything else is sealed:** a Rust extension trait on a Strata type (`StateGraphAiExt`, `McpRegistryExt`) has a private supertrait, so 1.x can add methods to it.
+
 ---
 
 ## Wire format
@@ -257,6 +264,8 @@ Built 2026-10-11, as specified above. Nothing was published: no tag was pushed a
   - `cargo-semver-checks` on the five crates reports the two `ValidationErrorKind` breaks before the fix, and only the `#[non_exhaustive]` one after.
   - The job's script, run in both modes, warns and passes in `report` mode and fails in `fail` mode.
   - `versions.sh --baseline` prints `0.9.0`, and fails with a message when `StrataApiBaseline` is missing.
+- **The first breaks made on purpose in .NET** (the 1.0 API review's fix PR 3, `design/52`, 2026-11-29): `CompatibilitySuppressions.xml` in `Datalium.Strata`, `Datalium.Strata.Storage` and `Datalium.Strata.Cloud`, each listing exactly the breaks the CHANGELOG's "Upgrading" explains. Two breaks are invisible to package validation, so no file lists them: a default interface member made abstract (`IStrataToolProvider`'s four-argument `DispatchToolAsync`) and a renamed parameter (`IHistoryStore`'s `cancellationToken`).
+- **`cargo-semver-checks` 0.51 reports some traits as newly sealed that aren't** (`SyncCheckpointStore`, `BlobStore`, `StrataTool`). Its sealing analysis (`trustfall-rustdoc-adapter` 61, `sealed_trait.rs`) counts a trait as sealed in the public API when the trait, or a type in a required method's signature, is reachable at any `#[doc(hidden)]` path, even when it is public at another, and it treats a required method returning the `BoxFuture` alias the same way. A hidden path kept for 0.9 code is exactly that, so the report lists them with the real breaks. All three stay open to implement; `design/52`'s Implementation Status lists them.
 
 ## Not built (deliberately out of scope)
 

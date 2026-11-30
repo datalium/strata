@@ -17,6 +17,20 @@
 //! [`MemoryRecord::validate`], [`MemoryKey::validate`],
 //! [`MemorySearch::validate`], [`MemoryQuery::validate`] and
 //! [`MemoryPurge::validate`]. Mirrors the .NET `Datalium.Strata.Memory`.
+//!
+//! # For store implementers
+//!
+//! A memory store of your own refuses, pages and matches exactly as Strata's
+//! do through these helpers, the store author kit
+//! (`design/45-Long-Term-Memory.md`, `design/52-API-Review-1.0.md`, R5): the
+//! `validate` methods above and [`MemorySearch::validate_filters`];
+//! [`validate_scope`], [`validate_metadata`] and [`metadata_matches`];
+//! [`encode_cursor`] and [`decode_cursor`]; [`cosine_similarity`];
+//! [`MemoryPurge::older_than_text`]; and the limits [`MAX_KEY_BYTES`],
+//! [`MAX_METADATA_KEY_BYTES`], [`MAX_DIMENSIONS`] and [`MAX_LIMIT`]. They are
+//! API, and so are their messages: `schema/fixtures/memory/search-cases.json`
+//! pins what a refusal says, in both engines. The .NET engine's are
+//! `MemoryRecords`' members.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};

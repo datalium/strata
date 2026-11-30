@@ -13,8 +13,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use datalium_strata::checkpoint::CheckpointStore;
 use datalium_strata::graph::{CompileOptions, CompiledGraph};
+use datalium_strata::store::CheckpointStore;
 use strata_bench::{Handler, LatestOnlyStore, Work, completed, group, linear, work};
 
 struct Counting;

@@ -15,31 +15,16 @@ use datalium_strata::checkpoint::CheckpointStoreError;
 use datalium_strata::schema::Checkpoint;
 use tokio::sync::oneshot;
 
-use crate::retry::{Failure, STORE_LABEL};
+use crate::metrics::STORE_LABEL;
+use crate::retry::Failure;
 
-/// The histogram of saves per flush, by [`STORE_LABEL`].
-pub const FLUSH_SIZE_METRIC: &str = "strata.store.flush.size";
-
-/// The histogram of how long a save waited for its flush to start, in
-/// seconds, by [`STORE_LABEL`].
-pub const FLUSH_WAIT_METRIC: &str = "strata.store.flush.wait";
-
-/// The histogram of the JSON a store wrote for each saved checkpoint, in
-/// bytes, by [`STORE_LABEL`] and [`ENCODING_LABEL`].
-pub const CHECKPOINT_SIZE_METRIC: &str = "strata.store.checkpoint.size";
-
-/// The label naming how a checkpoint was stored: `plain` until deltas and
-/// offload exist.
-pub const ENCODING_LABEL: &str = "strata.store.encoding";
-
-/// Counter, `{blob}`: values a store offloaded to its blob store
-/// (`design/41-Checkpoint-Efficiency.md`, "Telemetry"), by [`STORE_LABEL`]; a
-/// blob it already had isn't counted.
-pub const BLOBS_METRIC: &str = "strata.store.blobs";
-
-/// Histogram, bytes: the JSON of each value a store offloaded, by
-/// [`STORE_LABEL`].
-pub const BLOB_SIZE_METRIC: &str = "strata.store.blob.size";
+// The metric names' paths before 1.0, hidden: [`crate::metrics`] is their
+// one documented path (`design/52-API-Review-1.0.md`, R2).
+#[doc(hidden)]
+pub use crate::metrics::{
+    BLOB_SIZE_METRIC, BLOBS_METRIC, CHECKPOINT_SIZE_METRIC, ENCODING_LABEL, FLUSH_SIZE_METRIC,
+    FLUSH_WAIT_METRIC,
+};
 
 /// How a store flushes saves together. The default takes up to 256 saves a
 /// flush and runs up to 4 flushes at once, each on a connection of its own.

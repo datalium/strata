@@ -159,8 +159,9 @@ impl OpenAiChatClient {
         post(&self.http, &self.options, "chat/completions", body)
     }
 
-    /// The request body this client sends for `request` (public for tests and
-    /// for anyone checking what goes over the wire).
+    /// The request body this client sends for `request`. Not API: for
+    /// Strata's own tests (`design/52-API-Review-1.0.md`, R5).
+    #[doc(hidden)]
     pub fn body(&self, request: &ChatRequest, stream: bool) -> Value {
         let mut body = Map::new();
         let model = request

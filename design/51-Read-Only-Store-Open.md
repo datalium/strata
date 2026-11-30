@@ -329,6 +329,11 @@ Built on 2026-11-23, in both engines and the CLI at one commit, for `1.0.0-rc.1`
 
 **Not run locally:** the Unix-only tests with a read-only file and directory, in .NET. They run in CI. The Rust ones passed in a Linux container.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):**
+
+- **A .NET blob store can fail a read-only open,** as a Rust one can: `ICheckpointBlobStore` gained the default member `CheckReadableAsync`, which `ReadOnlyStores.CheckBlobsAsync` calls instead of type-testing `FileSystemCheckpointBlobStore`, which implements it with the check it had. Tests in both engines open a store read-only over a blob store of their own whose check fails.
+- **The Rust test hooks are behind `datalium-strata-memory`'s `test-hooks` feature:** `execute_unguarded` and the other hooks no longer exist without it, so no build of an application can switch a read-only store's `PRAGMA query_only` off.
+
 ---
 
 ## Not built (deliberately out of scope)

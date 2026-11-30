@@ -1,8 +1,8 @@
 //! Minimal example agent demonstrating `datalium-strata`'s Phase 2-6
 //! primitives working together: a [`StateGraph`] (Phase 2) whose entry node
 //! calls a `#[strata_tool]`-generated tool (Phase 5), streams progress
-//! tokens over a [`StreamContext`] (Phase 3), and records to history via an
-//! [`ExecutionContext`] handle (Phase 6) — then the graph pauses at a
+//! tokens over a [`StreamContext`] (Phase 3), and records to history through
+//! its [`NodeContext`] (Phase 6) — then the graph pauses at a
 //! human-in-the-loop interrupt boundary (Phase 4) before a human approves
 //! and it resumes to completion.
 //!
@@ -23,8 +23,7 @@ use datalium_strata::graph::StateGraph;
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::prelude::*;
 use datalium_strata::streaming::StreamContext;
-use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
-use datalium_strata_memory::history::InMemoryHistoryStore;
+use datalium_strata_memory::{InMemoryCheckpointStore, InMemoryHistoryStore};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -12,6 +12,12 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+# For Strata's own tests: not API, outside the 1.x promise (design/52-API-Review-1.0.md, R5). It makes the stores'
+# fault hooks, DDL, schema-version names and raw connection public, and hidden, for this crate's integration tests,
+# the CLI's, strata-host's and strata-bench. Never enable it in an application.
+test-hooks = []
+
 [dependencies]
 chrono = "0.4"
 datalium-strata = { workspace = true }
@@ -31,6 +37,8 @@ tokio-postgres = { version = "0.7", features = ["with-serde_json-1"] }
 tracing = "0.1"
 
 [dev-dependencies]
+# This crate itself, with its test hooks, for its integration tests (a path only, so `cargo package` drops it).
+datalium-strata-memory = { path = ".", features = ["test-hooks"] }
 metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
 # Sync client for test sandboxes only (schema setup, raw row inspection), run on
 # a thread of its own: it panics inside a tokio runtime.

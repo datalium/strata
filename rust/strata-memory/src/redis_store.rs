@@ -109,7 +109,7 @@ const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// and the store saves the checkpoint whole. From `ARGV[9]` on, pairs of a
 /// blob's hash and content, written to the blob hash (`HSETNX`) once the
 /// checks pass.
-pub const SAVE_SCRIPT: &str = r"local blobs = KEYS[#KEYS]
+pub(crate) const SAVE_SCRIPT: &str = r"local blobs = KEYS[#KEYS]
 if ARGV[7] and ARGV[7] ~= '' and (redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[7])
   or redis.sha1hex(redis.call('LINDEX', KEYS[1], -1) or '') ~= ARGV[8]) then return -2 end
 for i = 9, #ARGV, 2 do redis.call('HSETNX', blobs, ARGV[i], ARGV[i + 1]) end
@@ -146,7 +146,7 @@ return redis.call('LLEN', KEYS[1])";
 /// [`SAVE_SCRIPT`]; the ttl is `ARGV[7]`, the row relied on `ARGV[8]` and
 /// `ARGV[9]` (-2 when it moved), the blobs from `ARGV[10]` on. Identical to
 /// `RedisCheckpointStore.SaveIfLatestScript`.
-pub const SAVE_IF_LATEST_SCRIPT: &str = r"local blobs = KEYS[#KEYS]
+pub(crate) const SAVE_IF_LATEST_SCRIPT: &str = r"local blobs = KEYS[#KEYS]
 if redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[6]) then return 0 end
 if ARGV[8] and ARGV[8] ~= '' and (redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[8])
   or redis.sha1hex(redis.call('LINDEX', KEYS[1], -1) or '') ~= ARGV[9]) then return -2 end
@@ -188,7 +188,7 @@ return 1";
 /// lives and dies with the list; the row relied on is `ARGV[9]` and
 /// `ARGV[10]` (-2 when it moved), the blobs from `ARGV[11]` on. Identical to
 /// `RedisCheckpointStore.SaveUnderLeaseScript`.
-pub const SAVE_UNDER_LEASE_SCRIPT: &str = r"local blobs = KEYS[#KEYS - 1]
+pub(crate) const SAVE_UNDER_LEASE_SCRIPT: &str = r"local blobs = KEYS[#KEYS - 1]
 if redis.call('GET', KEYS[#KEYS]) ~= ARGV[7] then return -1 end
 if ARGV[6] ~= '' and redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[6]) then return 0 end
 if ARGV[9] and ARGV[9] ~= '' and (redis.call('LLEN', KEYS[1]) - 1 ~= tonumber(ARGV[9])
@@ -231,7 +231,7 @@ return redis.call('LLEN', KEYS[1])";
 /// the new lease, or `{0, …}` with the lease that holds the thread;
 /// `expires_at` is Unix milliseconds on Redis's clock. Identical to
 /// `RedisCheckpointStore.AcquireLeaseScript`.
-pub const ACQUIRE_LEASE_SCRIPT: &str = r"local time = redis.call('TIME')
+pub(crate) const ACQUIRE_LEASE_SCRIPT: &str = r"local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 if redis.call('EXISTS', KEYS[1]) == 1 then
   local held = redis.call('HMGET', KEYS[1], 'owner', 'token')
@@ -247,7 +247,7 @@ return {1, token, ARGV[1], now + tonumber(ARGV[2])}";
 /// when another owner acquired the thread. `KEYS` as for
 /// [`ACQUIRE_LEASE_SCRIPT`]; `ARGV`: the owner, the ttl in milliseconds, the
 /// token. Identical to `RedisCheckpointStore.RenewLeaseScript`.
-pub const RENEW_LEASE_SCRIPT: &str = r"if redis.call('GET', KEYS[2]) ~= ARGV[3] then return 0 end
+pub(crate) const RENEW_LEASE_SCRIPT: &str = r"if redis.call('GET', KEYS[2]) ~= ARGV[3] then return 0 end
 redis.call('HSET', KEYS[1], 'owner', ARGV[1], 'token', ARGV[3])
 redis.call('PEXPIRE', KEYS[1], ARGV[2])
 local time = redis.call('TIME')
@@ -257,14 +257,14 @@ return tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000) + tonumbe
 /// if it did, 0 when another owner acquired the thread. The token counter
 /// stays. `KEYS` as for [`ACQUIRE_LEASE_SCRIPT`]. Identical to
 /// `RedisCheckpointStore.ReleaseLeaseScript`.
-pub const RELEASE_LEASE_SCRIPT: &str = r"if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
+pub(crate) const RELEASE_LEASE_SCRIPT: &str = r"if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
 redis.call('DEL', KEYS[1])
 return 1";
 
 /// The lease a thread is held under: `{token, owner, expires_at}`, or nil when
 /// nobody holds it. `KEYS`: the thread's lease hash. Identical to
 /// `RedisCheckpointStore.GetLeaseScript`.
-pub const GET_LEASE_SCRIPT: &str = r"local held = redis.call('HMGET', KEYS[1], 'owner', 'token')
+pub(crate) const GET_LEASE_SCRIPT: &str = r"local held = redis.call('HMGET', KEYS[1], 'owner', 'token')
 if not held[1] then return false end
 local time = redis.call('TIME')
 return {tonumber(held[2]), held[1],
@@ -275,7 +275,7 @@ return {tonumber(held[2]), held[1],
 /// thread whose list is gone (it expired, or was deleted) is taken out of
 /// every set. Identical to `RedisCheckpointStore.IndexScript`. `KEYS` as for
 /// [`SAVE_SCRIPT`]; `ARGV`: the thread id.
-pub const INDEX_SCRIPT: &str = r"local latest = redis.call('LINDEX', KEYS[1], -1)
+pub(crate) const INDEX_SCRIPT: &str = r"local latest = redis.call('LINDEX', KEYS[1], -1)
 if not latest then
   for i = 2, #KEYS do redis.call('ZREM', KEYS[i], ARGV[1]) end
   return 0
@@ -320,7 +320,7 @@ return 1";
 /// blob hash. `ARGV`: the thread id, the score its latest checkpoint must be
 /// below, then the states to purge. Identical to
 /// `RedisCheckpointStore.PurgeScript`.
-pub const PURGE_SCRIPT: &str = r"local sets = #KEYS - 3
+pub(crate) const PURGE_SCRIPT: &str = r"local sets = #KEYS - 3
 local latest = redis.call('LINDEX', KEYS[1], -1)
 if not latest then
   for i = 2, sets do redis.call('ZREM', KEYS[i], ARGV[1]) end
@@ -350,7 +350,7 @@ return 1";
 /// while the page is read can't shift the ones after it. `ARGV[1]`/`ARGV[2]`
 /// are the cursor's score and thread id (empty for none). Identical to
 /// `RedisCheckpointStore.CandidatesScript`.
-pub const CANDIDATES_SCRIPT: &str = r"local start = 0
+pub(crate) const CANDIDATES_SCRIPT: &str = r"local start = 0
 if ARGV[1] ~= '' then
   local score = redis.call('ZSCORE', KEYS[1], ARGV[2])
   if score and tonumber(score) == tonumber(ARGV[1]) then
@@ -388,7 +388,7 @@ static CANDIDATES: LazyLock<redis::Script> =
 /// it writes nothing, and is run with `EVALSHA_RO` / `EVAL_RO`, so a Redis
 /// user allowed only read commands can run it, and the server refuses a
 /// write inside it.
-pub const NO_WRITES_FLAG: &str = "#!lua flags=no-writes\n";
+pub(crate) const NO_WRITES_FLAG: &str = "#!lua flags=no-writes\n";
 
 /// A read path's script as a read-only store runs it on Redis 7 and later:
 /// [`NO_WRITES_FLAG`] then the script, and its SHA-1.
@@ -512,6 +512,7 @@ impl RedisStoreOptions {
     /// For tests: `fault` is called at named points of a call
     /// (`"save:before"`, `"save:after"`, `"save:recheck"`), where `true` fails
     /// the call as a lost connection would.
+    #[cfg(any(test, feature = "test-hooks"))]
     #[doc(hidden)]
     pub fn with_fault(mut self, fault: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         self.fault = Some(Arc::new(fault));
@@ -519,11 +520,13 @@ impl RedisStoreOptions {
     }
 }
 
+test_hook! {
 /// Whether `code`, a Redis error reply's first word, says the server is
 /// there and can't answer yet (`design/34-Storage-Hardening.md`, "Retries"):
 /// it is loading its data, busy running a script, or asks to be tried again.
 pub fn is_transient_reply(code: &str) -> bool {
     matches!(code, "LOADING" | "BUSY" | "TRYAGAIN")
+}
 }
 
 impl From<redis::RedisError> for Failure {

@@ -10,7 +10,7 @@ use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
 use datalium_strata::context::RunConfig;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata_host::{DriverStatus, Host, StrataSettings, WakeDriver, check_store};
-use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+use datalium_strata_memory::SqliteCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 const STRATA_JSON: &str = include_str!("../../../../files/guides/production/hosting/strata.json");

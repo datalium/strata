@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use tracing::Span;
 
-use crate::ExecutionContext;
 use crate::checkpoint::{CancelReason, CheckpointStoreError, HOPS_KEY};
 use crate::graph::NodeFailure;
 use crate::history::HistoryStore;
@@ -508,16 +507,6 @@ impl NodeContext {
     /// committed, and in every run that isn't a recovery.
     pub fn is_recovery(&self) -> bool {
         self.is_recovery
-    }
-
-    /// An [`ExecutionContext`] (thread id, history and the run's metadata) for
-    /// code that takes one; `None` if the run has no history store.
-    pub fn execution_context(&self) -> Option<ExecutionContext> {
-        self.history().map(|history| {
-            let mut context = ExecutionContext::new(self.thread_id(), history);
-            context.metadata = (*self.metadata).clone();
-            context
-        })
     }
 
     pub(crate) fn metadata_arc(&self) -> Arc<HashMap<String, String>> {
