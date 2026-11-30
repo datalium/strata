@@ -1,0 +1,7 @@
+[
+  { "name": "session_id", "type": "TEXT", "notnull": true, "pk": 1 },
+  { "name": "sequence", "type": "INTEGER", "notnull": true, "pk": 2 },
+  { "name": "role", "type": "TEXT", "notnull": true, "pk": 0 },
+  { "name": "content", "type": "TEXT", "notnull": true, "pk": 0 },
+  { "name": "timestamp", "type": "TEXT", "notnull": true, "pk": 0 }
+]

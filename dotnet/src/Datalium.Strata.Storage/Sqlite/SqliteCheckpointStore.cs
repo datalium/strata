@@ -6,9 +6,12 @@ using Datalium.Strata.Interruption;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
-namespace Datalium.Strata.Storage.Memory;
+namespace Datalium.Strata.Storage.Sqlite;
 
-/// <summary>Options of <see cref="EfCoreCheckpointStore"/>. Mirrors <c>strata-memory</c>'s <c>SqliteStoreOptions</c>.</summary>
+/// <summary>
+/// Options of <see cref="SqliteCheckpointStore"/> and <see cref="SqliteHistoryStore"/>. Mirrors <c>strata-memory</c>'s
+/// <c>SqliteStoreOptions</c>. A history store uses none of them yet.
+/// </summary>
 public sealed record SqliteStoreOptions
 {
     /// <summary>
@@ -33,17 +36,26 @@ public sealed record SqliteStoreOptions
     /// </summary>
     public OffloadOptions? Offload { get; init; }
 
+    /// <summary>
+    /// The clock thread leases expire on (<c>design/32-Thread-Leases.md</c>). <see langword="null"/>:
+    /// <see cref="System.TimeProvider.System"/>. SQLite has no clock of its own that every process sharing the file
+    /// would agree on better than this.
+    /// </summary>
+    public TimeProvider? TimeProvider { get; init; }
+
     /// <summary>For tests: called as a group-commit flush starts (<c>"flush:start"</c>), where it may wait.</summary>
     internal Func<string, ValueTask>? Fault { get; init; }
 }
 
 /// <summary>
-/// SQLite/EF Core <see cref="ICheckpointStore"/> adapter, the persistent counterpart to
+/// SQLite <see cref="ICheckpointStore"/> adapter, the persistent counterpart to
 /// <see cref="InMemoryCheckpointStore"/> (per <c>design/03-Architecture.md</c>'s "in-memory ring
-/// buffer -&gt; SQLite/RocksDB -&gt; Redis/PostgreSQL" progression). Async with EF Core's async API
-/// (<c>design/19-Async-Queryable-Store.md</c>); a <see cref="SemaphoreSlim"/> serializes calls, since a
-/// <see cref="DbContext"/> isn't thread-safe and runs sharing one store call it concurrently. The
-/// synchronous members wrap the async ones.
+/// buffer -&gt; SQLite/RocksDB -&gt; Redis/PostgreSQL" progression). Opened by path with
+/// <see cref="OpenAsync"/> (or read-only with <see cref="OpenReadOnlyAsync"/>), or in memory with
+/// <see cref="CreateInMemory"/>; it keeps one connection to the file for its life, and a
+/// <see cref="SemaphoreSlim"/> serializes calls on it, since runs sharing one store call it concurrently
+/// (<c>design/19-Async-Queryable-Store.md</c>). The synchronous members wrap the async ones. EF Core runs
+/// underneath, as an implementation detail: none of its types is part of the store's API.
 ///
 /// The database is a language-agnostic <b>append-only checkpoint log</b> (see
 /// <c>schema/README.md</c>, "SQLite checkpoint log"): <see cref="SaveAsync"/> adds a row at the next
@@ -64,7 +76,7 @@ public sealed record SqliteStoreOptions
 /// <see cref="SqliteException"/>, not retried; run workers on one thread under leases, as on any store.
 /// One file suits the processes of one machine; for many writers, use Postgres.
 /// </summary>
-public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, ICheckpointRetention, IDisposable
+public sealed class SqliteCheckpointStore : ICheckpointStore, ICheckpointQuery, ICheckpointRetention, IDisposable
 {
     /// <summary>
     /// The canonical <c>checkpoints</c> table. Identical to <c>strata-memory</c>'s
@@ -196,7 +208,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     private const int SqliteReadOnlyRollback = 776;
 
     private readonly CheckpointDbContext _db;
-    private readonly SqliteConnection? _ownedConnection;
+    private readonly SqliteConnection _ownedConnection;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly TimeProvider _clock;
     private readonly GroupCommitQueue? _group;
@@ -212,31 +224,19 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     /// </summary>
     private readonly long? _readOnlyVersion;
 
-    /// <param name="timeProvider">
-    /// The clock thread leases expire on (<c>design/32-Thread-Leases.md</c>); the system clock when not given.
-    /// SQLite has no clock of its own that every process sharing the file would agree on better than this.
-    /// </param>
-    /// <param name="options">Group commit and deltas (<c>design/41-Checkpoint-Efficiency.md</c>); both off when not given.</param>
-    public EfCoreCheckpointStore(
-        CheckpointDbContext db,
-        SqliteConnection? ownedConnection = null,
-        TimeProvider? timeProvider = null,
-        SqliteStoreOptions? options = null)
-        : this(db, ownedConnection, timeProvider, laterSteps: [], options)
+    /// <summary>
+    /// A store over <paramref name="ownedConnection"/>, opened, which it owns from here on, migrated before this
+    /// returns (the connection is disposed if that fails). For tests, <paramref name="laterSteps"/> are steps this
+    /// build also knows, as a later build would.
+    /// </summary>
+    internal SqliteCheckpointStore(
+        SqliteConnection ownedConnection,
+        SqliteStoreOptions? options = null,
+        IReadOnlyList<SchemaStep>? laterSteps = null)
     {
-    }
-
-    /// <summary>For tests: a store that also knows <paramref name="laterSteps"/>, as a later build would.</summary>
-    internal EfCoreCheckpointStore(
-        CheckpointDbContext db,
-        SqliteConnection? ownedConnection,
-        TimeProvider? timeProvider,
-        IReadOnlyList<SchemaStep> laterSteps,
-        SqliteStoreOptions? options = null)
-    {
-        _db = db;
+        _db = Context(ownedConnection);
         _ownedConnection = ownedConnection;
-        _clock = timeProvider ?? TimeProvider.System;
+        _clock = options?.TimeProvider ?? TimeProvider.System;
         _fault = options?.Fault;
         if (options?.GroupCommit is { } groupCommit)
         {
@@ -248,14 +248,42 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
         _blobs = options?.Offload?.Blobs;
         try
         {
-            Migrate(laterSteps);
+            Migrate(laterSteps ?? []);
         }
         catch
         {
-            _ownedConnection?.Dispose();
+            _db.Dispose();
+            _ownedConnection.Dispose();
             throw;
         }
     }
+
+    /// <summary>
+    /// Opens the SQLite database <paramref name="dataSource"/> and brings its checkpoint tables up to date
+    /// (<c>design/34-Storage-Hardening.md</c>, "Migrations"): creates them in a new file, migrates an older one, and
+    /// refuses one newer than this build. The store keeps the connection until it is disposed.
+    /// </summary>
+    /// <param name="dataSource">
+    /// A file path, <c>:memory:</c> (a database that lives as long as the store), or a Microsoft.Data.Sqlite
+    /// connection string (one that names <c>Data Source</c> or <c>Filename</c>). A path is opened without connection
+    /// pooling, so disposing the store releases the file.
+    /// </param>
+    /// <param name="options">
+    /// Group commit, deltas, offload (<c>design/41-Checkpoint-Efficiency.md</c>) and the clock: all off, and the system
+    /// clock, when not given.
+    /// </param>
+    /// <param name="cancellationToken">Cancels opening the file.</param>
+    /// <exception cref="InvalidOperationException">The file is newer than this build.</exception>
+    public static async Task<SqliteCheckpointStore> OpenAsync(
+        string dataSource, SqliteStoreOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var connection = await SqliteFiles.OpenAsync(dataSource, cancellationToken).ConfigureAwait(false);
+        return new SqliteCheckpointStore(connection, options);
+    }
+
+    /// <summary>EF Core's context over <paramref name="connection"/>, which stays the store's to close.</summary>
+    private static CheckpointDbContext Context(SqliteConnection connection) =>
+        new(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite(connection).Options);
 
     /// <summary>
     /// Brings the checkpoint component up to date in one immediate transaction, so concurrent first opens
@@ -373,11 +401,11 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     private int Count(string sql) => _db.Database.SqlQueryRaw<int>(sql).AsEnumerable().Single();
 
     /// <summary>A read-only store over <paramref name="connection"/>, already checked by <see cref="OpenReadOnlyAsync"/>.</summary>
-    private EfCoreCheckpointStore(CheckpointDbContext db, SqliteConnection connection, SqliteStoreOptions? options, long version)
+    private SqliteCheckpointStore(SqliteConnection connection, SqliteStoreOptions? options, long version)
     {
-        _db = db;
+        _db = Context(connection);
         _ownedConnection = connection;
-        _clock = TimeProvider.System;
+        _clock = options?.TimeProvider ?? TimeProvider.System;
         _blobs = options?.Offload?.Blobs;
         _readOnlyVersion = version;
     }
@@ -387,15 +415,15 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     /// nothing, never migrates, its reads never write, and every write on it is refused. The file is opened in SQLite's
     /// read-only mode with <c>PRAGMA query_only</c>, so SQLite refuses a write too, and checked before this returns: it
     /// must hold a Strata checkpoint log at a <c>checkpoints</c> schema version from 1 to the one this build knows.
-    /// Of <paramref name="options"/> only <see cref="OffloadOptions.Blobs"/> is used, to read offloaded values from;
-    /// the write options have no effect. Leases are read on the system clock.
+    /// Of <paramref name="options"/> only <see cref="OffloadOptions.Blobs"/> is used, to read offloaded values from, and
+    /// <see cref="SqliteStoreOptions.TimeProvider"/>, the clock leases are read on; the write options have no effect.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The file doesn't exist, has no Strata checkpoint log, is at version 0 or newer than this build, or has an
     /// unfinished write (a hot journal) that only a writer can roll back.
     /// </exception>
     /// <exception cref="DirectoryNotFoundException">The options name a blob directory that doesn't exist.</exception>
-    public static async Task<EfCoreCheckpointStore> OpenReadOnlyAsync(
+    public static async Task<SqliteCheckpointStore> OpenReadOnlyAsync(
         string path, SqliteStoreOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -421,8 +449,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
             }
 
             var version = await ReadOnlyVersionAsync(connection, path, cancellationToken).ConfigureAwait(false);
-            var contextOptions = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite(connection).Options;
-            return new EfCoreCheckpointStore(new CheckpointDbContext(contextOptions), connection, options, version);
+            return new SqliteCheckpointStore(connection, options, version);
         }
         catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == SqliteReadOnlyRollback)
         {
@@ -490,18 +517,11 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     internal SqliteConnection? ReadOnlyConnection => IsReadOnly ? _ownedConnection : null;
 
     /// <summary>
-    /// A self-contained in-memory SQLite database for tests: owns and keeps open the
-    /// <see cref="SqliteConnection"/> a SQLite in-memory database needs to stay alive for
-    /// (closing the last connection to a <c>:memory:</c> database deletes it), and disposes it
-    /// alongside the <see cref="CheckpointDbContext"/> in <see cref="Dispose"/>.
+    /// A store over a database in memory that lives as long as the store: for tests and development. Closing the
+    /// last connection to a <c>:memory:</c> database deletes it, so the store keeps its own open until it is disposed.
     /// </summary>
-    public static EfCoreCheckpointStore CreateInMemory(TimeProvider? timeProvider = null, SqliteStoreOptions? options = null)
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var contextOptions = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite(connection).Options;
-        return new EfCoreCheckpointStore(new CheckpointDbContext(contextOptions), connection, timeProvider, options);
-    }
+    public static SqliteCheckpointStore CreateInMemory(SqliteStoreOptions? options = null) =>
+        new(SqliteFiles.Open(":memory:"), options);
 
     /// <summary>Synchronous <see cref="SaveAsync"/>.</summary>
     public void Save(Checkpoint checkpoint) => SaveAsync(checkpoint).AsTask().GetAwaiter().GetResult();
@@ -1261,7 +1281,7 @@ public sealed class EfCoreCheckpointStore : ICheckpointStore, ICheckpointQuery, 
     {
         _group?.DrainAsync().AsTask().GetAwaiter().GetResult();
         _db.Dispose();
-        _ownedConnection?.Dispose();
+        _ownedConnection.Dispose();
         _gate.Dispose();
     }
 }

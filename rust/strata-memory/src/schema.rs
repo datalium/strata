@@ -2,18 +2,11 @@
 //!
 //! Must stay in lockstep with the JSON Schema file and with the C#
 //! equivalent in `Datalium.Strata.Storage/Schema/HistoryRecord.cs`. See
-//! `schema/README.md`.
+//! `schema/README.md`. The role is the engine's own
+//! [`MessageRole`], which serde writes by its wire name.
 
+use datalium_strata::history::MessageRole;
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MessageRole {
-    System,
-    User,
-    Assistant,
-    Tool,
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HistoryRecord {

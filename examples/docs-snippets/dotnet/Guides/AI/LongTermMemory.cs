@@ -101,7 +101,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.AI.LongTermMemory
                 // docs:show
 
                 // Postgres with pgvector, here with an HNSW index
-                store = await PostgresMemoryStore.OpenAsync(
+                store = await PostgresMemoryStore.ConnectAsync(
                     connectionString, new PostgresMemoryOptions { Dimensions = 1536, Index = MemoryIndex.Hnsw() });
                 // docs:hide
                 opened.Add(store);

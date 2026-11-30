@@ -54,11 +54,39 @@ public sealed class RedisStoreTests
         new(MessageRole.Assistant, content.AsMemory(), DateTimeOffset.FromUnixTimeSeconds(1_700_000_000));
 
     [Fact]
-    public void AnUnreachableServerIsAnErrorNotAHang()
+    public async Task AnUnreachableServerIsAnErrorNotAHang()
     {
         var started = Stopwatch.StartNew();
-        Assert.ThrowsAny<Exception>(() => RedisCheckpointStore.Connect("redis://127.0.0.1:1"));
+        await Assert.ThrowsAnyAsync<Exception>(() => RedisCheckpointStore.ConnectAsync("redis://127.0.0.1:1"));
+        await Assert.ThrowsAnyAsync<Exception>(() => RedisHistoryStore.ConnectAsync("redis://127.0.0.1:1", null, CancellationToken.None));
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(30));
+    }
+
+    /// <summary>The obsolete prefix-only <c>Connect</c> and constructors (<c>design/52</c>, AR-ST-14) still work, under their prefix.</summary>
+    [RedisFact]
+    public async Task TheObsoletePrefixOverloadsStillUseThePrefix()
+    {
+        using var sandbox = new RedisSandbox("obsolete");
+#pragma warning disable CS0618
+        Assert.ThrowsAny<Exception>(() => RedisCheckpointStore.Connect("redis://127.0.0.1:1"));
+        using (var connected = RedisCheckpointStore.Connect(TestBackends.RedisUrl, sandbox.Prefix))
+        using (var history = RedisHistoryStore.Connect(TestBackends.RedisUrl, sandbox.Prefix))
+        {
+            await connected.SaveAsync(Frozen());
+            await history.AppendAsync("s1", Message("under the prefix"));
+        }
+
+        var constructed = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var constructedHistory = new RedisHistoryStore(sandbox.Database, sandbox.Prefix);
+#pragma warning restore CS0618
+        StoreContracts.AssertSame(Frozen(), await constructed.LoadAsync(Frozen().ThreadId));
+        var count = 0;
+        await foreach (var _ in constructedHistory.GetHistoryAsync("s1"))
+        {
+            count++;
+        }
+
+        Assert.Equal(1, count);
     }
 
     [Fact]
@@ -90,7 +118,7 @@ public sealed class RedisStoreTests
     public void ACheckpointIsOneListElementHoldingTheWireJson()
     {
         using var sandbox = new RedisSandbox("layout");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         var fixture = Frozen();
         store.Save(fixture);
 
@@ -112,7 +140,7 @@ public sealed class RedisStoreTests
     public void ANestedCheckpointIsOneListElementHoldingTheChildInsideIt()
     {
         using var sandbox = new RedisSandbox("nested");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         var wire = NestedJson();
         var fixture = Checkpoint.FromWireJson(wire);
         store.Save(fixture);
@@ -131,7 +159,7 @@ public sealed class RedisStoreTests
         // The reader side of the contract: the wire JSON pushed by anything else (the Rust store,
         // redis-cli) is readable through Load.
         using var sandbox = new RedisSandbox("reader");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         var fixture = Frozen();
 
         sandbox.Database.ListRightPush($"{sandbox.Prefix}:checkpoints:{fixture.ThreadId}", FrozenJson().ToJsonString());
@@ -143,7 +171,7 @@ public sealed class RedisStoreTests
     public async Task AMessageIsOneListElementWithRoleContentAndTimestamp()
     {
         using var sandbox = new RedisSandbox("history_layout");
-        var store = new RedisHistoryStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisHistoryStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await store.AppendAsync("s1", Message("hello"));
 
         var elements = sandbox.Database.ListRange($"{sandbox.Prefix}:history:s1");
@@ -162,7 +190,7 @@ public sealed class RedisStoreTests
     {
         // The exact element the Rust store writes (`2023-11-14T22:13:20Z`, no fractional seconds).
         using var sandbox = new RedisSandbox("history_reader");
-        var store = new RedisHistoryStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisHistoryStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         sandbox.Database.ListRightPush(
             $"{sandbox.Prefix}:history:s1",
             """{"role":"assistant","content":"from rust","timestamp":"2023-11-14T22:13:20Z"}""");
@@ -184,10 +212,10 @@ public sealed class RedisStoreTests
     {
         using var a = new RedisSandbox("ns_a");
         using var b = new RedisSandbox("ns_b");
-        var storeA = new RedisCheckpointStore(a.Database, a.Prefix);
-        var storeB = new RedisCheckpointStore(b.Database, b.Prefix);
-        var historyA = new RedisHistoryStore(a.Database, a.Prefix);
-        var historyB = new RedisHistoryStore(b.Database, b.Prefix);
+        var storeA = new RedisCheckpointStore(a.Database, new RedisStoreOptions { Prefix = a.Prefix });
+        var storeB = new RedisCheckpointStore(b.Database, new RedisStoreOptions { Prefix = b.Prefix });
+        var historyA = new RedisHistoryStore(a.Database, new RedisStoreOptions { Prefix = a.Prefix });
+        var historyB = new RedisHistoryStore(b.Database, new RedisStoreOptions { Prefix = b.Prefix });
 
         storeA.Save(Frozen());
         await historyA.AppendAsync("s1", Message("only in a"));
@@ -209,16 +237,17 @@ public sealed class RedisStoreTests
     }
 
     [RedisFact]
-    public void ACheckpointSurvivesIndependentStoreInstances()
+    public async Task ACheckpointSurvivesIndependentStoreInstances()
     {
         using var sandbox = new RedisSandbox("persist");
-        using (var store = RedisCheckpointStore.Connect(TestBackends.RedisUrl, sandbox.Prefix))
+        var options = new RedisStoreOptions { Prefix = sandbox.Prefix };
+        using (var store = await RedisCheckpointStore.ConnectAsync(TestBackends.RedisUrl, options, CancellationToken.None))
         {
-            store.Save(Frozen());
+            await store.SaveAsync(Frozen());
         }
 
-        using var reopened = RedisCheckpointStore.Connect(TestBackends.RedisUrl, sandbox.Prefix);
-        StoreContracts.AssertSame(Frozen(), reopened.Load(Frozen().ThreadId));
+        using var reopened = await RedisCheckpointStore.ConnectAsync(TestBackends.RedisUrl, options);
+        StoreContracts.AssertSame(Frozen(), await reopened.LoadAsync(Frozen().ThreadId));
     }
 
     [RedisFact]
@@ -238,8 +267,9 @@ public sealed class RedisStoreTests
         var tasks = Enumerable.Range(0, writers).Select(writer => Task.Factory.StartNew(
             () =>
             {
-                using var checkpoints = RedisCheckpointStore.Connect(TestBackends.RedisUrl, sandbox.Prefix);
-                using var history = RedisHistoryStore.Connect(TestBackends.RedisUrl, sandbox.Prefix);
+                var options = new RedisStoreOptions { Prefix = sandbox.Prefix };
+                using var checkpoints = RedisCheckpointStore.ConnectAsync(TestBackends.RedisUrl, options).GetAwaiter().GetResult();
+                using var history = RedisHistoryStore.ConnectAsync(TestBackends.RedisUrl, options).GetAwaiter().GetResult();
                 start.Wait();
                 for (var n = 0; n < each; n++)
                 {
@@ -256,7 +286,7 @@ public sealed class RedisStoreTests
         Assert.Equal(writers * each, sandbox.Database.ListLength($"{sandbox.Prefix}:checkpoints:{Frozen().ThreadId}"));
 
         var history = new List<string>();
-        await foreach (var message in new RedisHistoryStore(sandbox.Database, sandbox.Prefix).GetHistoryAsync("contended", writers * each + 10))
+        await foreach (var message in new RedisHistoryStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix }).GetHistoryAsync("contended", writers * each + 10))
         {
             history.Add(message.Content.ToString());
         }

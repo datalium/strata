@@ -2,9 +2,9 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 
 namespace Datalium.Strata.Tests.Backends;
 
@@ -183,10 +183,10 @@ public sealed class CheckpointQueryContractTests
     [Fact]
     public async Task SqliteStoreAnswersTheSharedQueryCases()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await SaveSeedAsync(store);
         await RunCasesAsync(store, exact: true);
-        using var other = EfCoreCheckpointStore.CreateInMemory();
+        using var other = SqliteCheckpointStore.CreateInMemory();
         await LogContractAsync(other);
     }
 
@@ -206,10 +206,10 @@ public sealed class CheckpointQueryContractTests
     public async Task RedisStoreAnswersTheSharedQueryCases()
     {
         using var sandbox = new RedisSandbox("query");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await SaveSeedAsync(store);
         await RunCasesAsync(store, exact: false);
         using var otherSandbox = new RedisSandbox("log");
-        await LogContractAsync(new RedisCheckpointStore(otherSandbox.Database, otherSandbox.Prefix));
+        await LogContractAsync(new RedisCheckpointStore(otherSandbox.Database, new RedisStoreOptions { Prefix = otherSandbox.Prefix }));
     }
 }

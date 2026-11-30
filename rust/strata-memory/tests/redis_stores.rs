@@ -13,6 +13,7 @@ use common::{RedisSandbox, backend_url, fixture, query_seed, save_query_seed};
 use datalium_strata::checkpoint::{CheckpointQuery, CheckpointStore, ThreadQuery};
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::schema::Checkpoint;
+use datalium_strata_memory::RedisStoreOptions;
 use datalium_strata_memory::redis_store::{RedisCheckpointStore, RedisHistoryStore};
 use redis::Commands;
 use serde_json::{Value, json};
@@ -31,9 +32,12 @@ fn message(content: String) -> ChatMessage {
 }
 
 async fn store(sandbox: &RedisSandbox) -> RedisCheckpointStore {
-    RedisCheckpointStore::connect_with_prefix(&sandbox.url, &sandbox.prefix)
-        .await
-        .unwrap()
+    RedisCheckpointStore::connect_with(
+        &sandbox.url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap()
 }
 
 /// The index sets under `prefix`, in the shape of `checkpoint-log/redis-index.json`.
@@ -265,9 +269,12 @@ async fn a_message_is_one_list_element_with_role_content_and_timestamp() {
         return;
     };
     let sandbox = RedisSandbox::new(&url, "history_layout");
-    let store = RedisHistoryStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisHistoryStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     store
         .append("s1", message("hello".to_string()))
         .await
@@ -297,12 +304,14 @@ async fn different_prefixes_are_different_namespaces_on_one_redis() {
     let b = RedisSandbox::new(&url, "ns_b");
     let store_a = store(&a).await;
     let store_b = store(&b).await;
-    let history_a = RedisHistoryStore::connect_with_prefix(&url, &a.prefix)
-        .await
-        .unwrap();
-    let history_b = RedisHistoryStore::connect_with_prefix(&url, &b.prefix)
-        .await
-        .unwrap();
+    let history_a =
+        RedisHistoryStore::connect_with(&url, RedisStoreOptions::new().with_prefix(&a.prefix))
+            .await
+            .unwrap();
+    let history_b =
+        RedisHistoryStore::connect_with(&url, RedisStoreOptions::new().with_prefix(&b.prefix))
+            .await
+            .unwrap();
 
     store_a.save(frozen()).await.unwrap();
     history_a
@@ -326,6 +335,42 @@ async fn different_prefixes_are_different_namespaces_on_one_redis() {
         Some(frozen())
     );
     assert_eq!(history_a.get_history("s1", 10).await.unwrap().len(), 1);
+}
+
+/// The deprecated prefix-only constructors (`design/52`, AR-ST-14) still
+/// connect under their prefix, as `connect_with` does.
+#[tokio::test]
+#[allow(deprecated)]
+async fn the_deprecated_prefix_constructors_still_connect_under_the_prefix() {
+    let Some(url) = backend_url(common::REDIS_VAR) else {
+        return;
+    };
+    let sandbox = RedisSandbox::new(&url, "deprecated");
+    let checkpoints = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
+        .await
+        .unwrap();
+    let history = RedisHistoryStore::connect_with_prefix(&url, &sandbox.prefix)
+        .await
+        .unwrap();
+    checkpoints.save(frozen()).await.unwrap();
+    history
+        .append("s1", message("under the prefix".to_string()))
+        .await
+        .unwrap();
+
+    let options = RedisStoreOptions::new().with_prefix(&sandbox.prefix);
+    let reread = RedisHistoryStore::connect_with(&url, options)
+        .await
+        .unwrap();
+    assert_eq!(
+        store(&sandbox)
+            .await
+            .load(&frozen().thread_id)
+            .await
+            .unwrap(),
+        Some(frozen())
+    );
+    assert_eq!(reread.get_history("s1", 10).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -363,12 +408,18 @@ async fn concurrent_writers_never_lose_a_checkpoint_or_a_message() {
         .map(|writer| {
             let (barrier, url, prefix) = (barrier.clone(), url.clone(), sandbox.prefix.clone());
             tokio::spawn(async move {
-                let checkpoints = RedisCheckpointStore::connect_with_prefix(&url, &prefix)
-                    .await
-                    .unwrap();
-                let history = RedisHistoryStore::connect_with_prefix(&url, &prefix)
-                    .await
-                    .unwrap();
+                let checkpoints = RedisCheckpointStore::connect_with(
+                    &url,
+                    RedisStoreOptions::new().with_prefix(&prefix),
+                )
+                .await
+                .unwrap();
+                let history = RedisHistoryStore::connect_with(
+                    &url,
+                    RedisStoreOptions::new().with_prefix(&prefix),
+                )
+                .await
+                .unwrap();
                 barrier.wait().await;
                 for n in 0..EACH {
                     let mut checkpoint = frozen();
@@ -396,12 +447,15 @@ async fn concurrent_writers_never_lose_a_checkpoint_or_a_message() {
         .unwrap();
     assert_eq!(checkpoints as usize, WRITERS * EACH);
 
-    let history = RedisHistoryStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap()
-        .get_history("contended", WRITERS * EACH + 10)
-        .await
-        .unwrap();
+    let history = RedisHistoryStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap()
+    .get_history("contended", WRITERS * EACH + 10)
+    .await
+    .unwrap();
     assert_eq!(history.len(), WRITERS * EACH);
     for writer in 0..WRITERS {
         let mine: Vec<usize> = history

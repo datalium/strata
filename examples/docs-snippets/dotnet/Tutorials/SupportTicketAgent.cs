@@ -11,10 +11,9 @@ using System.Text.Json;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 using Datalium.Strata.Streaming;
 using Datalium.Strata.Tools;
-using Microsoft.EntityFrameworkCore;
 
 // docs:hide
 using Microsoft.Data.Sqlite;
@@ -71,10 +70,8 @@ internal static class FullProgram
             File.Delete(DbPath); // a new ticket starts from an empty file
         }
 
-        using var checkpoints = new EfCoreCheckpointStore(new CheckpointDbContext(
-            new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={DbPath}").Options));
-        using var history = new EfCoreHistoryStore(new HistoryDbContext(
-            new DbContextOptionsBuilder<HistoryDbContext>().UseSqlite($"Data Source={DbPath}").Options));
+        using var checkpoints = await SqliteCheckpointStore.OpenAsync(DbPath);
+        using var history = await SqliteHistoryStore.OpenAsync(DbPath);
         var options = new RunOptions { History = history };
 
         if (args is ["approve"])
@@ -176,10 +173,8 @@ internal static class Step5Program
             File.Delete(DbPath); // a new ticket starts from an empty file
         }
 
-        using var checkpoints = new EfCoreCheckpointStore(new CheckpointDbContext(
-            new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={DbPath}").Options));
-        using var history = new EfCoreHistoryStore(new HistoryDbContext(
-            new DbContextOptionsBuilder<HistoryDbContext>().UseSqlite($"Data Source={DbPath}").Options));
+        using var checkpoints = await SqliteCheckpointStore.OpenAsync(DbPath);
+        using var history = await SqliteHistoryStore.OpenAsync(DbPath);
         var options = new RunOptions { History = history };
 
         var ticket = new Ticket(TicketId, "My invoice total looks wrong this month");
@@ -263,10 +258,8 @@ internal static class Step7Program
             File.Delete(DbPath); // a new ticket starts from an empty file
         }
 
-        using var checkpoints = new EfCoreCheckpointStore(new CheckpointDbContext(
-            new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={DbPath}").Options));
-        using var history = new EfCoreHistoryStore(new HistoryDbContext(
-            new DbContextOptionsBuilder<HistoryDbContext>().UseSqlite($"Data Source={DbPath}").Options));
+        using var checkpoints = await SqliteCheckpointStore.OpenAsync(DbPath);
+        using var history = await SqliteHistoryStore.OpenAsync(DbPath);
         var options = new RunOptions { History = history };
 
         var ticket = new Ticket(TicketId, "My invoice total looks wrong this month");
@@ -355,10 +348,8 @@ internal static class Step8Program
             File.Delete(DbPath); // a new ticket starts from an empty file
         }
 
-        using var checkpoints = new EfCoreCheckpointStore(new CheckpointDbContext(
-            new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={DbPath}").Options));
-        using var history = new EfCoreHistoryStore(new HistoryDbContext(
-            new DbContextOptionsBuilder<HistoryDbContext>().UseSqlite($"Data Source={DbPath}").Options));
+        using var checkpoints = await SqliteCheckpointStore.OpenAsync(DbPath);
+        using var history = await SqliteHistoryStore.OpenAsync(DbPath);
         var options = new RunOptions { History = history };
 
         // docs:begin tutorials/support-ticket-agent/approve

@@ -3,11 +3,10 @@ using System.Text.Json.Nodes;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -150,11 +149,7 @@ public sealed class DeltaCheckpointTests
         return new Backend
         {
             Name = "sqlite",
-            OpenStore = (deltas, groupCommit, fault) => new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options),
-                ownedConnection: null,
-                timeProvider: null,
-                new SqliteStoreOptions { Deltas = deltas, GroupCommit = groupCommit, Fault = fault }),
+            OpenStore = (deltas, groupCommit, fault) => new SqliteCheckpointStore(SqliteFiles.Open(path), new SqliteStoreOptions { Deltas = deltas, GroupCommit = groupCommit, Fault = fault }),
             Raw = async threadId =>
             {
                 await using var connection = Raw();
@@ -665,9 +660,9 @@ public sealed class DeltaCheckpointTests
     public async Task Sqlite_Satisfies_The_Store_Contracts_With_Deltas()
     {
         using var backend = Sqlite();
-        await ContractsAsync((EfCoreCheckpointStore)backend.Open(On));
+        await ContractsAsync((SqliteCheckpointStore)backend.Open(On));
         using var grouped = Sqlite();
-        await ContractsAsync((EfCoreCheckpointStore)grouped.Open(On, OneAtATime));
+        await ContractsAsync((SqliteCheckpointStore)grouped.Open(On, OneAtATime));
     }
 
     [PostgresFact]
@@ -704,6 +699,6 @@ public sealed class DeltaCheckpointTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeltaOptions { CachedThreads = 0 }.Checked());
         Assert.Equal((16, 10_000), (On.FullEvery, On.CachedThreads));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            EfCoreCheckpointStore.CreateInMemory(options: new SqliteStoreOptions { Deltas = new DeltaOptions { FullEvery = 0 } }));
+            SqliteCheckpointStore.CreateInMemory(options: new SqliteStoreOptions { Deltas = new DeltaOptions { FullEvery = 0 } }));
     }
 }

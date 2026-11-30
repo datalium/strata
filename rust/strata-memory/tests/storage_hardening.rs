@@ -1077,9 +1077,12 @@ async fn the_redis_store_purges_finished_threads() {
         return;
     };
     let sandbox = RedisSandbox::new(&url, "purge");
-    let store = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisCheckpointStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     run_purge_contract(&store).await;
 
     // Nothing of the purged threads is left under the prefix: no list, no
@@ -1158,9 +1161,12 @@ async fn a_finished_redis_thread_expires_and_one_that_runs_again_does_not() {
     assert!(pttl(&mut conn, &tokens) > 0);
 
     // A store without the option never sets one.
-    let plain = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let plain = RedisCheckpointStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     plain
         .save(checkpoint(
             "u",
@@ -1193,9 +1199,12 @@ async fn a_listing_or_a_rebuild_drops_a_thread_whose_list_is_gone() {
         return;
     };
     let sandbox = RedisSandbox::new(&url, "expired");
-    let store = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisCheckpointStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     let mut conn = sandbox.connection();
     let key = |suffix: &str| format!("{}:{suffix}", sandbox.prefix);
     let score = |conn: &mut redis::Connection, set: &str, thread_id: &str| -> Option<f64> {

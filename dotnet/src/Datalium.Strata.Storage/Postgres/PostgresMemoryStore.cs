@@ -62,7 +62,7 @@ public sealed record PostgresMemoryOptions
 /// <c>schema/fixtures/memory/postgres-columns.json</c>, so either runtime reads what the other wrote.
 ///
 /// No constructor touches the database (<c>design/34-Storage-Hardening.md</c>): the first call, or
-/// <see cref="MigrateAsync"/> or <see cref="OpenAsync(string, PostgresMemoryOptions, CancellationToken)"/>, creates
+/// <see cref="MigrateAsync"/> or <see cref="ConnectAsync(string, PostgresMemoryOptions, CancellationToken)"/>, creates
 /// the <c>vector</c> extension if the database lacks it (refusing with <c>memory needs pgvector: …</c> when that
 /// fails), the table and its indexes, records the <c>memory</c> component at version 1 in
 /// <c>strata_schema_version</c>, and refuses a table made with other dimensions. Every call is repeated after a
@@ -146,7 +146,17 @@ public sealed partial class PostgresMemoryStore : IMemoryStore, IMemoryRetention
     /// out at startup that the database can't be reached, lacks pgvector, is newer than this build or holds
     /// vectors of another size. Owns its pool.
     /// </summary>
-    public static async Task<PostgresMemoryStore> OpenAsync(
+    [Obsolete("Use ConnectAsync: a server's store connects, a file's opens (design/52, R7). OpenAsync is removed at 2.0.")]
+    public static Task<PostgresMemoryStore> OpenAsync(
+        string connectionString, PostgresMemoryOptions options, CancellationToken cancellationToken = default) =>
+        ConnectAsync(connectionString, options, cancellationToken);
+
+    /// <summary>
+    /// A store over <paramref name="connectionString"/> (an Npgsql connection string or a <c>postgres://</c> URL)
+    /// whose table has been made and checked: the way to find out at startup that the database can't be reached,
+    /// lacks pgvector, is newer than this build or holds vectors of another size. Owns its pool.
+    /// </summary>
+    public static async Task<PostgresMemoryStore> ConnectAsync(
         string connectionString, PostgresMemoryOptions options, CancellationToken cancellationToken = default)
     {
         var store = new PostgresMemoryStore(connectionString, options);

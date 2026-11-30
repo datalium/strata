@@ -107,7 +107,7 @@ Each SQL database records the layout it holds in `strata_schema_version`, one ro
 | Component | Tables | Current version | Steps |
 |:--|:--|:--|:--|
 | `checkpoints` | the log, its head table, the leases; `checkpoint_blobs` from 2 | **2** | 0 → 1 the baseline (creates the tables, or adds what an older layout lacks); 1 → 2 creates `checkpoint_blobs` |
-| `history` | the history log (Postgres) | **1** | 0 → 1 the baseline |
+| `history` | the history log (Postgres and SQLite) | **1** | 0 → 1 the baseline (creates `history_records`; in SQLite, folds in the `"HistoryRecords"` table a .NET build before `1.0.0-rc.1` wrote) |
 | `memory` | the memory store's table (`design/45`) | **1** | created at 1; in Redis, the key `{prefix}:memory:schema` |
 
 The rules:
@@ -164,7 +164,9 @@ Two kinds of test prove an implementation conforms. Both run in CI on every pull
 - **an older database**, at the `checkpoints` component's version 1, holding every `checkpoint-lifecycle` fixture (`1.0.0` to `1.7.0`), and
 - **a current database**, written by a store with deltas and offload on, holding a run that died mid-way: rows at `1.9.0`, `1.8.0` and `1.8.0`.
 
-Then the other engine opens them with its current stores. It must migrate the older database to version 2, load every checkpoint exactly as its fixture, list every thread, and resume or recover a thread at `1.0.0`, `1.6.0` and `1.7.0` to completion. For the current database, it must decode the other engine's deltas and offloaded values and recover the run, with the node in flight running again under the idempotency key the writer's hop count gives it. Last, the CLI reads the .NET engine's databases after the Rust engine has continued them. Without the job's variables, each engine runs the same test against databases it wrote itself, so the code runs in every build.
+And in SQLite, **a history file** written by its history store, and **a legacy history file** as a .NET build before `1.0.0-rc.1` left it (the `"HistoryRecords"` table, roles `"User"`), written with no store.
+
+Then the other engine opens them with its current stores. It must migrate the older database to version 2, load every checkpoint exactly as its fixture, list every thread, and resume or recover a thread at `1.0.0`, `1.6.0` and `1.7.0` to completion. For the current database, it must decode the other engine's deltas and offloaded values and recover the run, with the node in flight running again under the idempotency key the writer's hop count gives it. It must read the history file's sessions as written, and migrate the legacy one to `history_records` at version 1 and read it. Last, the CLI reads the .NET engine's databases after the Rust engine has continued them. Without the job's variables, each engine runs the same test against databases it wrote itself, so the code runs in every build.
 
 A new record version, database step or store encoding must come with fixtures for both kinds: a shared fixture, and a case in the cross-engine scenario if it changes what a store leaves in a database.
 
@@ -275,5 +277,7 @@ Written after the build: it describes what `0.9.0-preview.3` writes and reads, a
 - **escape `%`, `/` and `#` in the thread id and the run id** inside the key. A key whose ids hold none of them is unchanged.
 
 Thread ids aren't refused, because they are the caller's data and `/` is common in them. The one cost is at the upgrade: a durable thread whose id holds `%`, `/` or `#`, started before `1.0.0-rc.1` and recovered after it, runs its node in flight under a key its earlier attempt didn't use, so a system that deduplicates on the key sees a new request once. Checked by breaking it, then restoring it: with the escaping removed, the three new `idempotency-key` cases fail in each engine.
+
+**Changed 2026-11-30, for `1.0.0-rc.1`: one SQLite history layout** (`design/52`, fix PR 4, S1). The .NET SQLite history store wrote a table of its own (`"HistoryRecords"`, PascalCase columns, roles `"User"`), so section 3's "the history stores" held for Postgres and Redis only. It now writes `history_records` with lowercase roles, as Rust always did, both engines record the `history` component in SQLite (section 6), and a .NET file from before is migrated on open. The cross-engine test gained the history step (section 9), and `schema/fixtures/history-log/sqlite-columns.json` pins the table.
 
 **Not covered:** Redis has no migrations to test (section 6, rule 5), and the Cloud store's wire contract is Cloud's (`design/30`, `design/43`).

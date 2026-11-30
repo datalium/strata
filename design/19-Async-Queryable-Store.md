@@ -540,7 +540,7 @@ Built 2026-10-02 in both engines, every adapter and the CLI, in one change, as s
   - The executor awaits `SaveAsync` / `LoadAsync` with `CancellationToken.None`. `CancelAt` and `FreezeAroundChild` became `…Async`.
 - **.NET storage:**
   - `CheckpointListing` (internal) holds the status names and `PageFromLatest`.
-  - `EfCoreCheckpointStore` is async behind a `SemaphoreSlim`. It runs its migration in `BEGIN IMMEDIATE` (Microsoft.Data.Sqlite's non-deferred transaction) and lists over ADO on the context's connection.
+  - `EfCoreCheckpointStore` is async behind a `SemaphoreSlim`. It runs its migration in `BEGIN IMMEDIATE` (Microsoft.Data.Sqlite's non-deferred transaction) and lists over ADO on the context's connection. Since `design/52`, fix PR 4 it is `Sqlite.SqliteCheckpointStore`, opened by path with `OpenAsync`, and keeps one connection for its life; EF Core is internal to it, and the history store no longer uses it.
   - `PostgresCheckpointStore` is async Npgsql throughout. Its migration runs in the constructor under the DDL lock, as before, through the new `PostgresSchema.DdlLock`.
   - `RedisCheckpointStore` indexes an unindexed prefix in its constructor. It reads each candidate's latest checkpoint and log length in one `MULTI` per chunk, as Rust does, so a summary's sequence matches its checkpoint.
   - In all three, the synchronous members wrap the async ones.

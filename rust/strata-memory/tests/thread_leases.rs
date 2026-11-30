@@ -27,12 +27,12 @@ use datalium_strata::context::RunConfig;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus, SCHEMA_VERSION};
 use datalium_strata::store::LeasedSave;
-use datalium_strata_memory::Clock;
 use datalium_strata_memory::checkpoint::{
     CHECKPOINT_LOG_DDL, CHECKPOINT_THREADS_DDL, InMemoryCheckpointStore, SqliteCheckpointStore,
 };
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::redis_store::RedisCheckpointStore;
+use datalium_strata_memory::{Clock, RedisStoreOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -670,9 +670,12 @@ async fn opening_a_postgres_log_from_before_leases_creates_the_table() {
 async fn redis_store(label: &str) -> Option<(RedisSandbox, RedisCheckpointStore)> {
     let url = backend_url(common::REDIS_VAR)?;
     let sandbox = RedisSandbox::new(&url, label);
-    let store = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisCheckpointStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     Some((sandbox, store))
 }
 

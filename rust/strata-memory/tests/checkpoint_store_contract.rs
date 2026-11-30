@@ -534,9 +534,12 @@ async fn postgres_store() -> Option<(PgSandbox, PostgresCheckpointStore)> {
 async fn redis_store() -> Option<(RedisSandbox, RedisCheckpointStore)> {
     let url = backend_url(common::REDIS_VAR)?;
     let sandbox = RedisSandbox::new(&url, "checkpoint");
-    let store = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisCheckpointStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     Some((sandbox, store))
 }
 

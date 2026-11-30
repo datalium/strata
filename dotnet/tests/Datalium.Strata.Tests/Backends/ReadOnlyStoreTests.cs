@@ -4,11 +4,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
 using StackExchange.Redis;
@@ -236,11 +235,8 @@ public sealed class ReadOnlyStoreTests
     }
 
     /// <summary>A writable store on the file at <paramref name="path"/>, not pooled, so nothing keeps the file open after it.</summary>
-    private static EfCoreCheckpointStore WritableSqlite(string path, SqliteStoreOptions? options = null) => new(
-        new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path};Pooling=False").Options),
-        ownedConnection: null,
-        timeProvider: null,
-        options);
+    private static SqliteCheckpointStore WritableSqlite(string path, SqliteStoreOptions? options = null) =>
+        new(SqliteFiles.Open(path), options);
 
     /// <summary>A SQLite file seeded by <see cref="SeedAsync"/>, written with deltas and offload.</summary>
     private static async Task<string> SeededSqliteAsync(TempDirectory dir, string name = "store.db")
@@ -288,7 +284,7 @@ public sealed class ReadOnlyStoreTests
         Assert.Single(Directory.GetFiles(dir.Path));
 
         string readOnly;
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path))
         {
             Assert.True(store.IsReadOnly);
             readOnly = await ReadEverythingAsync(store, SeededThreads);
@@ -315,7 +311,7 @@ public sealed class ReadOnlyStoreTests
         using var dir = new TempDirectory();
         var path = await SeededSqliteAsync(dir);
         string expected;
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path))
         {
             expected = await ReadEverythingAsync(store, SeededThreads);
         }
@@ -325,7 +321,7 @@ public sealed class ReadOnlyStoreTests
         File.SetUnixFileMode(dir.Path, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
         try
         {
-            using var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path);
+            using var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path);
             Assert.Equal(expected, await ReadEverythingAsync(store, SeededThreads));
         }
         finally
@@ -347,7 +343,7 @@ public sealed class ReadOnlyStoreTests
             await CheckpointQueryContractTests.SaveSeedAsync(writable);
         }
 
-        using var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path);
+        using var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path);
         await CheckpointQueryContractTests.RunCasesAsync(store, exact: true);
     }
 
@@ -356,7 +352,7 @@ public sealed class ReadOnlyStoreTests
     {
         using var dir = new TempDirectory();
         var path = dir.File("missing.db");
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path));
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(path));
         Assert.Equal(OpenError("missing_sqlite_file", ("path", path)), refused.Message);
         Assert.Empty(Directory.GetFileSystemEntries(dir.Path));
     }
@@ -372,7 +368,7 @@ public sealed class ReadOnlyStoreTests
         var before = FilesOf(dir.Path);
         foreach (var path in (string[])[empty, other])
         {
-            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path));
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(path));
             Assert.Equal(OpenError("no_strata_log", ("store", path)), refused.Message);
         }
 
@@ -386,14 +382,14 @@ public sealed class ReadOnlyStoreTests
 
         // A log from before the version table: the checkpoints table only.
         var zero = dir.File("zero.db");
-        await ExecuteSqliteAsync(zero, EfCoreCheckpointStore.CheckpointLogDdl);
+        await ExecuteSqliteAsync(zero, SqliteCheckpointStore.CheckpointLogDdl);
         var newer = await SeededSqliteAsync(dir, "newer.db");
         await ExecuteSqliteAsync(newer, $"UPDATE strata_schema_version SET version = {Known + 1} WHERE component = 'checkpoints'");
         var before = FilesOf(dir.Path);
 
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(zero));
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(zero));
         Assert.Equal(OpenError("version_zero", ("known", Known)), refused.Message);
-        refused = await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(newer));
+        refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(newer));
         Assert.Equal(OpenError("newer_version", ("found", Known + 1), ("known", Known)), refused.Message);
 
         Assert.Equal(before, FilesOf(dir.Path));
@@ -436,7 +432,7 @@ public sealed class ReadOnlyStoreTests
         }
 
         var before = FilesOf(dir.Path);
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(crashed));
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(crashed));
         Assert.Equal(OpenError("hot_journal", ("path", crashed)), refused.Message);
         Assert.Equal(before, FilesOf(dir.Path));
     }
@@ -463,7 +459,7 @@ public sealed class ReadOnlyStoreTests
         }
 
         Assert.Equal(file, FilesOf(dir.Path));
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path))
         {
             Assert.Equal(expected, await ReadEverythingAsync(store, SeededThreads));
         }
@@ -483,7 +479,7 @@ public sealed class ReadOnlyStoreTests
                 await change.ExecuteNonQueryAsync();
             }
 
-            using var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path);
+            using var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path);
             Assert.Empty((await store.GetLogAsync(LeasedThread)).Entries);
         }
     }
@@ -506,7 +502,7 @@ public sealed class ReadOnlyStoreTests
         SqliteConnection.ClearAllPools();
         var before = FilesOf(dir.Path);
 
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path))
         {
             await AssertOlderCheckpointsAsync(store);
         }
@@ -553,13 +549,13 @@ public sealed class ReadOnlyStoreTests
         }
 
         var before = FilesOf(dir.Path);
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(own))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(own))
         {
             await AssertOffloadedLogAsync(store);
         }
 
         var options = new SqliteStoreOptions { Offload = new OffloadOptions { Blobs = new FileSystemCheckpointBlobStore(blobDir) } };
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(elsewhere, options))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(elsewhere, options))
         {
             await AssertOffloadedLogAsync(store);
         }
@@ -596,7 +592,7 @@ public sealed class ReadOnlyStoreTests
         var path = await SeededSqliteAsync(dir);
         var blobs = Path.Combine(dir.Path, "no-blobs");
         var options = new SqliteStoreOptions { Offload = new OffloadOptions { Blobs = new FileSystemCheckpointBlobStore(blobs) } };
-        var refused = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path, options));
+        var refused = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(path, options));
         Assert.Equal(OpenError("missing_blob_directory", ("dir", blobs)), refused.Message);
         Assert.False(Directory.Exists(blobs));
     }
@@ -624,7 +620,7 @@ public sealed class ReadOnlyStoreTests
         var path = await SeededSqliteAsync(dir);
         var before = FilesOf(dir.Path);
         var options = new SqliteStoreOptions { Offload = new OffloadOptions { Blobs = new Unreachable() } };
-        var refused = await Assert.ThrowsAsync<IOException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path, options));
+        var refused = await Assert.ThrowsAsync<IOException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(path, options));
         Assert.Equal("the bucket 'evidence' is gone", refused.Message);
         Assert.Equal(before, FilesOf(dir.Path));
     }
@@ -635,7 +631,7 @@ public sealed class ReadOnlyStoreTests
         using var dir = new TempDirectory();
         var path = await SeededSqliteAsync(dir);
         var before = FilesOf(dir.Path);
-        using (var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path))
+        using (var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path))
         {
             var connection = store.ReadOnlyConnection!;
             await using (var queryOnly = connection.CreateCommand())
@@ -810,7 +806,7 @@ public sealed class ReadOnlyStoreTests
         string readOnly;
         await using (await HoldDdlLockAsync())
         {
-            await using var store = await PostgresCheckpointStore.OpenReadOnlyAsync(reader, cancellationToken: Patience);
+            await using var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(reader, cancellationToken: Patience);
             Assert.True(store.IsReadOnly);
             readOnly = await ReadEverythingAsync(store, SeededThreads);
             await AssertEveryWriteRefusedAsync(store, ("migrate", () => store.MigrateAsync()));
@@ -832,7 +828,7 @@ public sealed class ReadOnlyStoreTests
             await CheckpointQueryContractTests.SaveSeedAsync(writable);
         }
 
-        await using var store = await PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(sandbox.Schema));
+        await using var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(sandbox.Schema));
         await CheckpointQueryContractTests.RunCasesAsync(store, exact: true);
     }
 
@@ -855,13 +851,13 @@ public sealed class ReadOnlyStoreTests
         await using (await HoldDdlLockAsync())
         {
             var refused = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(empty.Schema), cancellationToken: Patience));
+                () => PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(empty.Schema), cancellationToken: Patience));
             Assert.Equal(OpenError("no_strata_log", ("store", database)), refused.Message);
             refused = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(zero.Schema), cancellationToken: Patience));
+                () => PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(zero.Schema), cancellationToken: Patience));
             Assert.Equal(OpenError("version_zero", ("known", Known)), refused.Message);
             refused = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(newer.Schema), cancellationToken: Patience));
+                () => PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(newer.Schema), cancellationToken: Patience));
             Assert.Equal(OpenError("newer_version", ("found", Known + 1), ("known", Known)), refused.Message);
         }
 
@@ -877,7 +873,7 @@ public sealed class ReadOnlyStoreTests
         {
             await CrossEngineTests.WriteOlderPostgresAsync(TestBackends.PostgresUrl, schema);
             var before = await PostgresSnapshotAsync(schema);
-            await using (var store = await PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(schema)))
+            await using (var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(schema)))
             {
                 await AssertOlderCheckpointsAsync(store);
             }
@@ -911,13 +907,13 @@ public sealed class ReadOnlyStoreTests
 
         Assert.True(await PostgresScalarAsync(InSchema(own.Schema), "SELECT COUNT(*) FROM checkpoint_blobs") is > 0L);
         var before = (await PostgresSnapshotAsync(own.Schema), await PostgresSnapshotAsync(elsewhere.Schema), FilesOf(dir.Path));
-        await using (var store = await PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(own.Schema)))
+        await using (var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(own.Schema)))
         {
             await AssertOffloadedLogAsync(store);
         }
 
         var options = new PostgresStoreOptions { Offload = new OffloadOptions { Blobs = blobs } };
-        await using (var store = await PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(elsewhere.Schema), options))
+        await using (var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(elsewhere.Schema), options))
         {
             await AssertOffloadedLogAsync(store);
         }
@@ -925,7 +921,7 @@ public sealed class ReadOnlyStoreTests
         Assert.Equal(before, (await PostgresSnapshotAsync(own.Schema), await PostgresSnapshotAsync(elsewhere.Schema), FilesOf(dir.Path)));
 
         var missing = Path.Combine(dir.Path, "no-blobs");
-        var refused = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => PostgresCheckpointStore.OpenReadOnlyAsync(
+        var refused = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => PostgresCheckpointStore.ConnectReadOnlyAsync(
             InSchema(own.Schema), new PostgresStoreOptions { Offload = new OffloadOptions { Blobs = new FileSystemCheckpointBlobStore(missing) } }));
         Assert.Equal(OpenError("missing_blob_directory", ("dir", missing)), refused.Message);
         Assert.False(Directory.Exists(missing));
@@ -943,7 +939,7 @@ public sealed class ReadOnlyStoreTests
         var before = await PostgresSnapshotAsync(sandbox.Schema);
 
         // As the role that owns the tables: only the session setting stands in the way.
-        await using (var store = await PostgresCheckpointStore.OpenReadOnlyAsync(InSchema(sandbox.Schema)))
+        await using (var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(InSchema(sandbox.Schema)))
         {
             await using (var show = store.DataSource.CreateCommand("SHOW default_transaction_read_only"))
             {
@@ -1006,7 +1002,7 @@ public sealed class ReadOnlyStoreTests
         Assert.Equal(before, await RedisSnapshotAsync(sandbox));
         Assert.NotNull(await sandbox.Database.SortedSetScoreAsync($"{sandbox.Prefix}:threads", StaleThread));
 
-        var again = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var again = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         Assert.False(again.IsReadOnly);
         Assert.Equal(await ReadEverythingAsync(again, threads, exactPages: false), readOnly);
 
@@ -1018,7 +1014,7 @@ public sealed class ReadOnlyStoreTests
     public async Task A_read_only_Redis_store_answers_the_shared_query_cases()
     {
         using var sandbox = new RedisSandbox("ro_cases");
-        await CheckpointQueryContractTests.SaveSeedAsync(new RedisCheckpointStore(sandbox.Database, sandbox.Prefix));
+        await CheckpointQueryContractTests.SaveSeedAsync(new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix }));
         using var store = await RedisCheckpointStore.ConnectReadOnlyAsync(TestBackends.RedisUrl, Prefixed(sandbox));
         await CheckpointQueryContractTests.RunCasesAsync(store, exact: false);
     }
@@ -1027,7 +1023,7 @@ public sealed class ReadOnlyStoreTests
     public async Task A_read_only_Redis_store_ignores_write_options_a_writable_store_would_refuse()
     {
         using var sandbox = new RedisSandbox("ro_write_options");
-        await CheckpointQueryContractTests.SaveSeedAsync(new RedisCheckpointStore(sandbox.Database, sandbox.Prefix));
+        await CheckpointQueryContractTests.SaveSeedAsync(new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix }));
 
         // Each of these makes the writable constructor throw; the read-only store doesn't write, so it opens.
         using var store = await RedisCheckpointStore.ConnectReadOnlyAsync(
@@ -1115,7 +1111,7 @@ public sealed class ReadOnlyStoreTests
             return;
         }
 
-        var writable = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var writable = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await CheckpointQueryContractTests.SaveSeedAsync(writable);
         Assert.NotNull((await writable.TryAcquireLeaseAsync(LeasedThread, "worker-1", LeaseTtl)).Lease);
         await server.ExecuteAsync(

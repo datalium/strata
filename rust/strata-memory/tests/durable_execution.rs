@@ -279,8 +279,11 @@ async fn redis_store_runs_durably() {
         return;
     };
     let sandbox = RedisSandbox::new(&url, "durable_run");
-    let store = RedisCheckpointStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisCheckpointStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     run_durable_run(Arc::new(store)).await;
 }

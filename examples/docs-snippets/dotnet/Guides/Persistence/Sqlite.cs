@@ -7,8 +7,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
 {
     // docs:begin guides/persistence/sqlite/open
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
-    using Microsoft.EntityFrameworkCore;
+    using Datalium.Strata.Storage.Sqlite;
 
     // docs:hide
     using Microsoft.Data.Sqlite;
@@ -24,16 +23,13 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
             // docs:hide
             path = file.Path;
             // docs:show
-            using var checkpoints = new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                    .UseSqlite($"Data Source={path}").Options),
-                options: new SqliteStoreOptions { GroupCommit = new GroupCommitOptions() });
-            using var history = new EfCoreHistoryStore(
-                new HistoryDbContext(new DbContextOptionsBuilder<HistoryDbContext>()
-                    .UseSqlite($"Data Source={path}").Options));
+            using var checkpoints = await SqliteCheckpointStore.OpenAsync(
+                path, new SqliteStoreOptions { GroupCommit = new GroupCommitOptions() });
+            using var history = await SqliteHistoryStore.OpenAsync(path);
             // docs:end guides/persistence/sqlite/open
 
-            // The missing file was created, with the tables the page lists, at checkpoints schema version 2.
+            // The missing file was created, with the tables the page lists, at checkpoints schema version 2 and
+            // history schema version 1.
             await using (var connection = new SqliteConnection($"Data Source={path}"))
             {
                 await connection.OpenAsync();
@@ -51,7 +47,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 foreach (var table in new[]
                 {
                     "checkpoints", "checkpoint_threads", "checkpoint_leases", "checkpoint_blobs", "strata_schema_version",
-                    "HistoryRecords",
+                    "history_records",
                 })
                 {
                     Assert.Contains(table, tables);
@@ -60,6 +56,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 await using var version = connection.CreateCommand();
                 version.CommandText = "SELECT version FROM strata_schema_version WHERE component = 'checkpoints'";
                 Assert.Equal(2L, await version.ExecuteScalarAsync());
+                version.CommandText = "SELECT version FROM strata_schema_version WHERE component = 'history'";
+                Assert.Equal(1L, await version.ExecuteScalarAsync());
 
                 // A file that a newer version of Strata wrote is refused, and left as it is.
                 await using var newer = connection.CreateCommand();
@@ -67,9 +65,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 await newer.ExecuteNonQueryAsync();
             }
 
-            var refused = Assert.Throws<InvalidOperationException>(() => new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                    .UseSqlite($"Data Source={path}").Options)));
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenAsync(path));
             Assert.Equal(
                 "database is at checkpoints schema version 3, and this build knows 2: upgrade the runtime", refused.Message);
         }
@@ -83,9 +79,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
     using Datalium.Strata.Interruption;
     using Datalium.Strata.Memory;
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
+    using Datalium.Strata.Storage.Sqlite;
     using Microsoft.Data.Sqlite;
-    using Microsoft.EntityFrameworkCore;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
@@ -97,10 +92,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
         public async Task ManyThreads()
         {
             using var file = new TempSqliteFile();
-            using var checkpoints = new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                    .UseSqlite($"Data Source={file.Path}").Options),
-                options: new SqliteStoreOptions { GroupCommit = new GroupCommitOptions() });
+            using var checkpoints = await SqliteCheckpointStore.OpenAsync(file.Path, new SqliteStoreOptions { GroupCommit = new GroupCommitOptions() });
             var graph = Refunds.Build();
 
             // docs:begin guides/persistence/sqlite/many-threads
@@ -147,8 +139,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 // The host opens the file when it starts.
                 await host.StartAsync();
                 Assert.True(File.Exists(file.Path));
-                Assert.IsType<EfCoreCheckpointStore>(host.Services.GetRequiredService<ICheckpointStore>());
-                Assert.IsType<EfCoreHistoryStore>(host.Services.GetRequiredService<IHistoryStore>());
+                Assert.IsType<SqliteCheckpointStore>(host.Services.GetRequiredService<ICheckpointStore>());
+                Assert.IsType<SqliteHistoryStore>(host.Services.GetRequiredService<IHistoryStore>());
                 await host.StopAsync();
             }
 
@@ -193,12 +185,11 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
 {
     // docs:begin guides/persistence/sqlite/read-only
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
+    using Datalium.Strata.Storage.Sqlite;
 
     // docs:hide
     using Datalium.Strata.Interruption;
     using Microsoft.Data.Sqlite;
-    using Microsoft.EntityFrameworkCore;
 
     public partial class SqliteSamples
     {
@@ -209,9 +200,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
             var blobs = Directory.CreateTempSubdirectory("docs-sqlite-blobs-");
             try
             {
-                using (var writable = new EfCoreCheckpointStore(
-                    new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                        .UseSqlite($"Data Source={file.Path}").Options)))
+                using (var writable = await SqliteCheckpointStore.OpenAsync(file.Path))
                 {
                     await Refunds.Build().RunAsync("refund-1042", new Refund("acme", 120m, "new"), writable);
                 }
@@ -221,7 +210,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 // docs:hide
                 path = file.Path;
                 // docs:show
-                using var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path, new SqliteStoreOptions
+                using var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path, new SqliteStoreOptions
                 {
                     // Where the application puts offloaded values. The write options have no effect here.
                     Offload = new OffloadOptions { Blobs = new FileSystemCheckpointBlobStore("blobs") },
@@ -239,7 +228,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 // The refusals the page shows. A blob directory that doesn't exist:
                 var noBlobs = Path.Combine(blobs.FullName, "missing");
                 var refused = await Assert.ThrowsAsync<DirectoryNotFoundException>(() =>
-                    EfCoreCheckpointStore.OpenReadOnlyAsync(path, new SqliteStoreOptions
+                    SqliteCheckpointStore.OpenReadOnlyAsync(path, new SqliteStoreOptions
                     {
                         Offload = new OffloadOptions { Blobs = new FileSystemCheckpointBlobStore(noBlobs) },
                     }));
@@ -249,18 +238,18 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Sqlite
                 await ExecuteAsync(path, "UPDATE strata_schema_version SET version = 3 WHERE component = 'checkpoints'");
                 Assert.Equal(
                     "database is at checkpoints schema version 3, and this build knows 2: upgrade the runtime",
-                    (await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path))).Message);
+                    (await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(path))).Message);
                 await ExecuteAsync(path, "DROP TABLE strata_schema_version");
                 Assert.Equal(
                     "database is at checkpoints schema version 0, and a read-only store reads 1 to 2: open it once with a runtime to migrate it",
-                    (await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(path))).Message);
+                    (await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(path))).Message);
 
                 // A SQLite file that isn't a Strata store.
                 using var other = new TempSqliteFile();
                 await ExecuteAsync(other.Path, "CREATE TABLE notes (body TEXT)");
                 Assert.Equal(
                     $"'{other.Path}' has no Strata checkpoint log",
-                    (await Assert.ThrowsAsync<InvalidOperationException>(() => EfCoreCheckpointStore.OpenReadOnlyAsync(other.Path))).Message);
+                    (await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteCheckpointStore.OpenReadOnlyAsync(other.Path))).Message);
             }
             finally
             {

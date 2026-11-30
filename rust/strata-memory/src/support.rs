@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use datalium_strata::checkpoint::{
     CheckpointStoreError, ThreadCursor, ThreadPage, ThreadQuery, ThreadSummary,
 };
+use datalium_strata::history::{HistoryStoreError, MessageRole};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::store::updated_at_text;
 
@@ -64,6 +65,13 @@ pub(crate) fn json_err(err: serde_json::Error) -> CheckpointStoreError {
 
 pub(crate) fn poisoned() -> CheckpointStoreError {
     CheckpointStoreError::new("checkpoint store lock poisoned".to_string())
+}
+
+/// The role a history row names by its wire name, or the history stores'
+/// refusal of one this build doesn't know.
+pub(crate) fn parse_role(role: &str) -> Result<MessageRole, HistoryStoreError> {
+    MessageRole::parse(role)
+        .ok_or_else(|| HistoryStoreError::new(format!("unknown role '{role}' in history store")))
 }
 
 pub(crate) fn status_str(status: CheckpointStatus) -> &'static str {

@@ -9,9 +9,9 @@ using Datalium.Strata.Memory;
 using Datalium.Strata.Observability;
 using Datalium.Strata.Scheduling;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Datalium.Strata.Tests.Backends;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -477,7 +477,7 @@ public class HostingTests
             builder.Services.AddStrata().AddSqliteCheckpoints().AddPostgresHistory();
             using (var host = builder.Build())
             {
-                Assert.True(((EfCoreCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).GroupCommits);
+                Assert.True(((SqliteCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).GroupCommits);
                 var postgres = host.Services.GetRequiredService<IOptions<StrataPostgresOptions>>().Value.GroupCommit;
                 Assert.Equal(new GroupCommitOptions { MaxBatch = 64, MaxConcurrentFlushes = 2 }, postgres.ToOptions());
             }
@@ -486,7 +486,7 @@ public class HostingTests
             plain.Services.AddStrata().AddSqliteCheckpoints();
             using (var host = plain.Build())
             {
-                Assert.False(((EfCoreCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).GroupCommits);
+                Assert.False(((SqliteCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).GroupCommits);
             }
         }
         finally
@@ -515,7 +515,7 @@ public class HostingTests
             builder.Services.AddStrata().AddSqliteCheckpoints().AddPostgresHistory();
             using (var host = builder.Build())
             {
-                var store = (EfCoreCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>();
+                var store = (SqliteCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>();
                 Assert.True(store.Offloads.On);
                 Assert.Equal(blobs, Assert.IsType<FileSystemCheckpointBlobStore>(store.Offloads.Blobs).Root);
                 await store.SaveAsync(Finished("t", "2026-09-16T00:00:00Z"));
@@ -573,7 +573,7 @@ public class HostingTests
             builder.Services.AddStrata().AddSqliteCheckpoints().AddPostgresHistory().AddRedisHistory();
             using (var host = builder.Build())
             {
-                Assert.True(((EfCoreCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).WritesDeltas);
+                Assert.True(((SqliteCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).WritesDeltas);
                 Assert.Equal(
                     new DeltaOptions { FullEvery = 8 },
                     host.Services.GetRequiredService<IOptions<StrataPostgresOptions>>().Value.Deltas.ToOptions());
@@ -586,7 +586,7 @@ public class HostingTests
             plain.Services.AddStrata().AddSqliteCheckpoints();
             using (var host = plain.Build())
             {
-                Assert.False(((EfCoreCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).WritesDeltas);
+                Assert.False(((SqliteCheckpointStore)host.Services.GetRequiredService<ICheckpointStore>()).WritesDeltas);
             }
         }
         finally
@@ -608,7 +608,7 @@ public class HostingTests
             {
                 await host.StartAsync();
                 var store = host.Services.GetRequiredService<ICheckpointStore>();
-                Assert.IsType<EfCoreCheckpointStore>(store);
+                Assert.IsType<SqliteCheckpointStore>(store);
                 await store.SaveAsync(Finished("t", "2026-09-16T00:00:00Z"));
                 await host.Services.GetRequiredService<IHistoryStore>().AppendAsync(
                     "s", new ChatMessage(MessageRole.User, "hello".AsMemory(), Noon));

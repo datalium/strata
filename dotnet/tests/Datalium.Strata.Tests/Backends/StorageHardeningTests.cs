@@ -4,11 +4,10 @@ using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using StackExchange.Redis;
@@ -572,12 +571,9 @@ public class StorageHardeningTests
         var path = Path.Combine(Path.GetTempPath(), $"strata_versions_{Guid.NewGuid():N}.sqlite");
         try
         {
-            EfCoreCheckpointStore Open(IReadOnlyList<SchemaStep>? laterSteps = null)
+            SqliteCheckpointStore Open(IReadOnlyList<SchemaStep>? laterSteps = null)
             {
-                var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path};Pooling=False").Options;
-                return laterSteps is null
-                    ? new EfCoreCheckpointStore(new CheckpointDbContext(options))
-                    : new EfCoreCheckpointStore(new CheckpointDbContext(options), ownedConnection: null, timeProvider: null, laterSteps);
+                return new SqliteCheckpointStore(SqliteFiles.Open(path), laterSteps: laterSteps);
             }
 
             T Scalar<T>(string sql)
@@ -645,7 +641,7 @@ public class StorageHardeningTests
     [Fact]
     public async Task TheSqliteStorePurgesFinishedThreads()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.PurgeContractAsync(store);
     }
 
@@ -661,7 +657,7 @@ public class StorageHardeningTests
     public async Task TheRedisStorePurgesFinishedThreads()
     {
         using var sandbox = new RedisSandbox("purge");
-        await StoreContracts.PurgeContractAsync(new RedisCheckpointStore(sandbox.Database, sandbox.Prefix));
+        await StoreContracts.PurgeContractAsync(new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix }));
 
         // Nothing of the purged threads is left under the prefix: no list, no token counter, no index entry.
         Assert.Null(await sandbox.Database.SortedSetScoreAsync($"{sandbox.Prefix}:threads", "old-ended"));
@@ -700,7 +696,7 @@ public class StorageHardeningTests
         Assert.NotNull(await sandbox.Database.KeyTimeToLiveAsync($"{sandbox.Prefix}:lease-tokens:t"));
 
         // A store without the option never sets one.
-        var plain = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var plain = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await plain.SaveAsync(Finished("u", CheckpointStatus.Completed, "2026-09-16T00:00:00Z"));
         Assert.Null(await sandbox.Database.KeyTimeToLiveAsync($"{sandbox.Prefix}:checkpoints:u"));
     }
@@ -709,7 +705,7 @@ public class StorageHardeningTests
     public async Task AListingOrARebuildDropsAThreadWhoseListIsGone()
     {
         using var sandbox = new RedisSandbox("expired");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await store.SaveAsync(Finished("gone", CheckpointStatus.Completed, "2026-09-16T00:00:00Z"));
         await store.SaveAsync(Finished("gone-too", CheckpointStatus.Completed, "2026-09-16T00:00:00Z"));
         await store.SaveAsync(StoreContracts.Checkpoint("here", "2026-09-17T00:00:00Z"));
@@ -749,7 +745,7 @@ public class StorageHardeningTests
 
         // The same for a conditional save, except that before the store looks, another writer takes its place:
         // it lost the race, and says so.
-        var other = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var other = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         var before = FaultAt("save:before", Gone);
         store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions
         {

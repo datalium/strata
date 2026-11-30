@@ -883,9 +883,10 @@ async fn stores(options: &Options, scratch: &Scratch, report: &mut Report) {
     let mut redis = None;
     if let Some(url) = backend_url(REDIS_VAR, report) {
         let prefix = format!("strata_bench_{}", std::process::id());
-        let store = RedisCheckpointStore::connect_with_prefix(&url, &prefix)
-            .await
-            .expect("a Redis store");
+        let store =
+            RedisCheckpointStore::connect_with(&url, RedisStoreOptions::new().with_prefix(&prefix))
+                .await
+                .expect("a Redis store");
         targets.push(Target {
             name: "redis",
             store: Arc::new(store),

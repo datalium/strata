@@ -6,7 +6,7 @@ using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Scheduling;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Datalium.Strata.DocsSnippets.Guides.Production.MultipleWorkers;
@@ -65,7 +65,7 @@ public class MultipleWorkersSamples
     }
 
     // docs:begin guides/production/multiple-workers/show-running
-    static async Task ShowRunningAsync(EfCoreCheckpointStore store)
+    static async Task ShowRunningAsync(SqliteCheckpointStore store)
     {
         var query = new ThreadQuery
         {
@@ -94,7 +94,7 @@ public class MultipleWorkersSamples
     public async Task ShowRunning()
     {
         Console.Lines.Clear();
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
 
         // invoice-7 is in Draft under worker-a's lease, invoice-9 in Draft with no lease, invoice-10 waits for
         // approval, and receipt-1 is a running thread of another graph.

@@ -8,9 +8,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
     using Datalium.Strata.Graph;
     using Datalium.Strata.Interruption;
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
+    using Datalium.Strata.Storage.Sqlite;
     using Microsoft.Data.Sqlite;
-    using Microsoft.EntityFrameworkCore;
 
     /// <summary>The order the purge sample runs: it waits at <c>Check</c> for approval.</summary>
     internal sealed record Order(string Item, bool Shipped);
@@ -39,10 +38,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
             }
         }
 
-        public static EfCoreCheckpointStore Sqlite(string path, SqliteStoreOptions? options = null) =>
-            new(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options),
-                options: options);
+        public static Task<SqliteCheckpointStore> Sqlite(string path, SqliteStoreOptions? options = null) =>
+            SqliteCheckpointStore.OpenAsync(path, options);
     }
 
     /// <summary>The report graph of "Turn on deltas and offload": 100 KB of evidence, then three counter steps.</summary>
@@ -77,7 +74,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
             var path = Files.TempSqlite("purge");
             try
             {
-                using var store = Files.Sqlite(path);
+                using var store = await Files.Sqlite(path);
 
                 // Four orders wait at Check; three are approved and complete, and order-4 still waits.
                 var graph = new StateGraph<Order>()
@@ -144,7 +141,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
 {
     using Datalium.Strata.Hosting;
     using Datalium.Strata.Interruption;
-    using Datalium.Strata.Storage.Memory;
+    using Datalium.Strata.Storage.Sqlite;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
@@ -182,7 +179,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
                 {
                     var retention = host.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
                     Assert.Equal((TimeSpan.FromHours(1), TimeSpan.FromDays(30), 1000), (retention.Interval, retention.OlderThan, retention.BatchSize));
-                    Assert.IsType<EfCoreCheckpointStore>(host.Services.GetRequiredService<ICheckpointStore>());
+                    Assert.IsType<SqliteCheckpointStore>(host.Services.GetRequiredService<ICheckpointStore>());
                     await host.StartAsync();
                     await host.StopAsync();
                 }
@@ -247,8 +244,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
     // docs:begin guides/persistence/retention-and-storage-size/deltas-and-offload
     using Datalium.Strata.Graph;
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
-    using Microsoft.EntityFrameworkCore;
+    using Datalium.Strata.Storage.Sqlite;
 
     // docs:hide
     using Datalium.Strata.Interruption;
@@ -278,10 +274,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
                 Deltas = new DeltaOptions(),     // a whole row every 16
                 Offload = new OffloadOptions(),  // values of 64 KiB or more, into this file
             };
-            using var store = new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                    .UseSqlite("Data Source=reports.sqlite").Options),
-                options: options);
+            using var store = await SqliteCheckpointStore.OpenAsync("reports.sqlite", options);
 
             var graph = new StateGraph<Report>()
                 .AddNode("Gather", r => r with { Evidence = new string('x', 100_000) })
@@ -346,7 +339,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
 {
     using Datalium.Strata.Interruption;
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
+    using Datalium.Strata.Storage.Sqlite;
 
     public partial class RetentionAndStorageSizeSamples
     {
@@ -365,7 +358,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.RetentionAndStorageSiz
                 };
                 // docs:end guides/persistence/retention-and-storage-size/filesystem-blobs
 
-                using var store = Files.Sqlite(path, options);
+                using var store = await Files.Sqlite(path, options);
                 var graph = Reports.Build<Report>(r => r with { Evidence = new string('x', 100_000) }, r => r with { Step = r.Step + 1 });
                 Assert.IsType<GraphExecutionResult<Report>.Completed>(await graph.RunAsync("report-1", new Report("", 0), store));
 

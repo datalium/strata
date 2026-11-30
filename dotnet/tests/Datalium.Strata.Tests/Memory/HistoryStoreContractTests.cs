@@ -1,12 +1,13 @@
 using Datalium.Strata.Memory;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage;
+using Datalium.Strata.Storage.Sqlite;
 
 namespace Datalium.Strata.Tests.Memory;
 
 /// <summary>
 /// Shared <see cref="IHistoryStore"/> contract test suite (Phase 6 exit criterion): the exact
 /// same test methods run against both <see cref="InMemoryHistoryStore"/> and
-/// <see cref="EfCoreHistoryStore"/> via subclasses overriding <see cref="CreateStore"/> — the
+/// <see cref="SqliteHistoryStore"/> via subclasses overriding <see cref="CreateStore"/> — the
 /// xUnit equivalent of the Rust suite's shared <c>run_contract(&amp;dyn HistoryStore)</c>
 /// function in <c>rust/strata-memory/tests/history_store_contract.rs</c>.
 /// </summary>
@@ -73,13 +74,13 @@ public sealed class InMemoryHistoryStoreContractTests : HistoryStoreContractTest
     protected override IHistoryStore CreateStore() => new InMemoryHistoryStore();
 }
 
-public sealed class EfCoreHistoryStoreContractTests : HistoryStoreContractTests, IDisposable
+public sealed class SqliteHistoryStoreContractTests : HistoryStoreContractTests, IDisposable
 {
-    private readonly List<EfCoreHistoryStore> _createdStores = [];
+    private readonly List<SqliteHistoryStore> _createdStores = [];
 
     protected override IHistoryStore CreateStore()
     {
-        var store = EfCoreHistoryStore.CreateInMemory();
+        var store = SqliteHistoryStore.CreateInMemory();
         _createdStores.Add(store);
         return store;
     }

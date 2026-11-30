@@ -595,12 +595,15 @@ async fn shared_rows(backend: Backend, blobs: Blobs) {
     assert_eq!(page[0].checkpoint, decoded[2]);
 
     if let Backend::Redis(sandbox) = &backend {
-        RedisCheckpointStore::connect_with_prefix(&sandbox.url, &sandbox.prefix)
-            .await
-            .unwrap()
-            .rebuild_index()
-            .await
-            .unwrap();
+        RedisCheckpointStore::connect_with(
+            &sandbox.url,
+            RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+        )
+        .await
+        .unwrap()
+        .rebuild_index()
+        .await
+        .unwrap();
     }
     let threads = store
         .list_threads(&ThreadQuery::default())

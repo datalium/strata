@@ -5,11 +5,10 @@ using System.Text.Json.Nodes;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -206,11 +205,7 @@ public sealed class OffloadTests
         return new Backend
         {
             Name = "sqlite",
-            OpenStore = options => new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options),
-                ownedConnection: null,
-                timeProvider: null,
-                new SqliteStoreOptions { Deltas = options.Deltas, Offload = options.Offload, GroupCommit = options.GroupCommit }),
+            OpenStore = options => new SqliteCheckpointStore(SqliteFiles.Open(path), new SqliteStoreOptions { Deltas = options.Deltas, Offload = options.Offload, GroupCommit = options.GroupCommit }),
             Raw = async threadId =>
             {
                 await using var connection = Raw();
@@ -795,8 +790,8 @@ public sealed class OffloadTests
     public async Task A_Version_One_Sqlite_File_Gains_The_Blob_Table()
     {
         var path = Path.Combine(Path.GetTempPath(), $"strata-offload-v2-{Guid.NewGuid():N}.db");
-        EfCoreCheckpointStore Open() =>
-            new(new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options));
+        SqliteCheckpointStore Open() =>
+            new(SqliteFiles.Open(path));
         try
         {
             Open().Dispose();
@@ -1028,12 +1023,12 @@ public sealed class OffloadTests
     public async Task Sqlite_Satisfies_The_Store_Contracts_With_Offload()
     {
         using var backend = Sqlite();
-        await ContractsAsync((EfCoreCheckpointStore)backend.Open(new Options(new DeltaOptions(), Everything)));
+        await ContractsAsync((SqliteCheckpointStore)backend.Open(new Options(new DeltaOptions(), Everything)));
         using var grouped = Sqlite();
-        await ContractsAsync((EfCoreCheckpointStore)grouped.Open(new Options(new DeltaOptions(), Everything, new GroupCommitOptions())));
+        await ContractsAsync((SqliteCheckpointStore)grouped.Open(new Options(new DeltaOptions(), Everything, new GroupCommitOptions())));
         using var files = Blobs.Files();
         using var elsewhere = Sqlite();
-        await ContractsAsync((EfCoreCheckpointStore)elsewhere.Open(new Options(Offload: Everything with { Blobs = files.Store })));
+        await ContractsAsync((SqliteCheckpointStore)elsewhere.Open(new Options(Offload: Everything with { Blobs = files.Store })));
     }
 
     [PostgresFact]
@@ -1070,7 +1065,7 @@ public sealed class OffloadTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new OffloadOptions { Threshold = 0 }.Checked());
         Assert.Equal(64 * 1024, new OffloadOptions().Threshold);
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            EfCoreCheckpointStore.CreateInMemory(options: new SqliteStoreOptions { Offload = new OffloadOptions { Threshold = 0 } }));
+            SqliteCheckpointStore.CreateInMemory(options: new SqliteStoreOptions { Offload = new OffloadOptions { Threshold = 0 } }));
         // No constructor touches the database, so the refusal needs none.
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new PostgresCheckpointStore("Host=localhost", new PostgresStoreOptions { Offload = new OffloadOptions { Threshold = 0 } }));

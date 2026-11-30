@@ -10,11 +10,10 @@ using System.Text.Json.Nodes;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -325,13 +324,13 @@ public static class Profile
         }
     }
 
-    private static EfCoreCheckpointStore OpenSqlite(
+    private static SqliteCheckpointStore OpenSqlite(
         string path, GroupCommitOptions? groupCommit = null, DeltaOptions? deltas = null, OffloadOptions? offload = null)
     {
-        var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options;
-        return new EfCoreCheckpointStore(
-            new CheckpointDbContext(options),
-            options: new SqliteStoreOptions { GroupCommit = groupCommit, Deltas = deltas, Offload = offload });
+        // Opening a local file: nothing here is worth an async profile run.
+        return SqliteCheckpointStore.OpenAsync(path, new SqliteStoreOptions { GroupCommit = groupCommit, Deltas = deltas, Offload = offload })
+            .GetAwaiter()
+            .GetResult();
     }
 
     /// <summary>The size of a SQLite database: its file and its write-ahead log, if any.</summary>
@@ -462,7 +461,7 @@ public static class Profile
             if (BackendUrl(RedisVar, report) is { } redisUrl)
             {
                 redis = await RedisConnection.ConnectAsync(redisUrl);
-                targets.Add(new Target("redis", new RedisCheckpointStore(redis.GetDatabase(), sandbox), remote, remoteRuns));
+                targets.Add(new Target("redis", new RedisCheckpointStore(redis.GetDatabase(), new RedisStoreOptions { Prefix = sandbox }), remote, remoteRuns));
             }
 
             var template = await Scenarios.SampleCheckpointAsync();
