@@ -5,7 +5,7 @@
 **Relates to:** FR-SG-01 to FR-SG-13 (states them normatively), FR-CV-04 (the end of a run), OI-006 (resolves it)  
 **Introduces:** none
 
-This spec says what a conforming engine **must** and **must not** do when it compiles and runs a graph: how a node is dispatched, how a run routes, counts and stops, which checkpoint it writes when, and what each result guarantees. It is written from what both engines do today (`rust/strata-core`, `dotnet/src/Datalium.Strata`), not from what the design docs first planned. Where the two engines differ, section 19 records the difference as an open decision; it doesn't pick one. "Must", "must not" and "may" are used as in RFC 2119.
+This spec says what a conforming engine **must** and **must not** do when it compiles and runs a graph: how a node is dispatched, how a run routes, counts and stops, which checkpoint it writes when, and what each result guarantees. It is written from what both engines do today (`rust/strata-core`, `dotnet/src/Datalium.Strata`), not from what the design docs first planned. Where the two engines differed when it was written, section 19 records the difference and what was decided: a fix in both engines, or an allowed difference. "Must", "must not" and "may" are used as in RFC 2119.
 
 The wire formats, the crash contract and the idempotency key are STRATA-SPEC-005's (its sections 4 to 6 and 10); validation is STRATA-SPEC-004's; streaming chunks are STRATA-SPEC-001's; the interrupt boundary's Freeze, Flush and Evict is STRATA-SPEC-002's. This spec points to them and doesn't restate them.
 
@@ -317,6 +317,9 @@ Run events, spans and metrics are `design/18`'s; stream chunks are STRATA-SPEC-0
 | The deadline and the clock | `Instant`; drivers take `now` | `DateTimeOffset`; `RunOptions.TimeProvider` | `design/52`, AR-EX-14 |
 | Refusals that name the API | `use run_streaming instead of run` | `use RunStreaming instead of RunAsync` | `design/21` |
 | Option names | `CompileOptions`, `with_migration`, `RunSlot` | `CompilationOptions`, `Migrate`, `Admission` | `design/52`, AR-EX-13 |
+| A state that can't be serialized when the loop saves it (D4) | `Failed` (`ExecutionAborted`) | the serializer's exception propagates | this spec, section 19 |
+| A store failure for one thread during `wake_due` / `recover_stale` (D5) | the thread is skipped, with the reason, and the sweep goes on | the store's exception ends the sweep | `design/29`, `design/33`; this spec, section 19 |
+| Which key an override clash names; the type `strata.recoveries` is read as (D12) | the smallest key; `u32` | the first key added; `int` | this spec, section 19 |
 
 ---
 
@@ -370,9 +373,9 @@ A rule changed in one engine must come with its twin test changed in the other, 
 
 ---
 
-### 19. Open Decisions
+### 19. Differences Found, and the Decisions
 
-Writing this spec found the differences and test gaps below. None changes a wire format. Each is for the maintainer to decide: a fix in both engines before `1.0.0-rc.1`, or a decision recorded here. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
+Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
 
 #### Behaviour that differs between the engines
 
@@ -381,71 +384,83 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - .NET: a plain `Failed("no outgoing edge condition matched for node '<node>'")` (`dotnet/src/Datalium.Strata/Graph/CompiledGraph.Interruption.cs:1525` and `:1592`), so a caller can only match the message. The message is the same in both. (Run.)
 - Options: (a) add `GraphExecutionResult<TState>.NoMatchingEdge(string Node) : Failed` in .NET, as `NodeFailed` is; (b) record it as an allowed difference.
 - **Recommendation: (a).** It is additive (code matching `Failed` still catches it), so it can land before rc.1 or in a 1.x.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D2. A resume, end or recovery of a thread with no checkpoint.**
 - Rust: `StrataError::NodeNotFound("no checkpoint found for thread '<id>'")` (`checkpoint.rs:1608`, `:3320`, `:3545`). Its `Display`, which the run event, the span and the logs carry, wraps the message again: `node 'no checkpoint found for thread '<id>'' not found` (`observability.rs:2621`).
 - .NET: `Failed("no checkpoint found for thread '<id>'")` (`CompiledGraph.Interruption.cs:367`, `CompiledGraph.End.cs:71`, `CompiledGraph.Recovery.cs:102`). (Run.)
 - Options: (a) Rust returns `ExecutionAborted` with the .NET message, as for its other refusals; (b) keep `NodeNotFound` but give it the plain message; (c) record it.
 - **Recommendation: (a), before rc.1:** it changes what a Rust caller matches, which rc.1 is the last chance to do. The doubled text is a defect either way.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D3. A subgraph's child that fails for a reason other than a node failure.** The message goes into the parent's `failed` checkpoint (`error`), so the other engine and the CLI read it.
 - Rust: `subgraph '<name>' failed: <Debug of the error>`, e.g. `subgraph 'Work' failed: ExecutionAborted("node 'Talk' is a streaming node …")` (`rust/strata-core/src/subgraph.rs:260`).
 - .NET: `subgraph '<name>': <message>`, e.g. `subgraph 'Work': node 'Talk' is a streaming node …` (`dotnet/src/Datalium.Strata/Graph/Subgraph.cs:164-165`). A map item's failure (no subgraph name) differs the same way. (Run.)
 - Options: (a) Rust uses the error's message (`observability::error_message`) and .NET's form; (b) record it.
 - **Recommendation: (a).** The tests check only substrings (`subgraph_streaming.rs`, `SubgraphStreamingTests.cs`), which is why it survived; the fix pins the full text in both.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D4. A state that can't be serialized when the loop saves it** (before a durable run's first node, after a node, at a freeze, a failure, a cancellation, a subgraph's progress).
 - Rust: `Failed { error: ExecutionAborted("failed to persist state …" / "failed to freeze state …") }` (`checkpoint.rs:1415`, `:2488`, `:2555`, `:2605`, `:2731`, `:2956`, `:3028`, `:3097`, `:3147`), then a durable run's `failed` in place of its `running`.
 - .NET: `JsonSerializer.SerializeToNode` throws out of the run (`CompiledGraph.Interruption.cs:92`, `:1124`, `:1288`, `:1323`, `:1536`, `:1575`, `:1601`). (Read.)
 - Options: (a) .NET catches it and returns `Failed`; (b) record it as an allowed difference, as `design/52` R4 did for a store's failure.
 - **Recommendation: (b).** It is a failure outside the graph, which is what .NET reports with an exception.
+- **Decided: recorded as an allowed difference (section 17).**
 
 **D5. A store failure for one thread during a sweep** (`wake_due` / `WakeDueAsync`, `recover_stale` / `RecoverStaleAsync`).
 - Rust skips the thread and goes on: `its checkpoint can't be loaded: …` (`checkpoint.rs:4053-4058`, `:3772`), `its lease can't be read: …` (`:3757`), and a store failure inside a recovered run is that thread's `Failed { Store }` in the report.
 - .NET lets the exception out of the sweep (`CompiledGraph.Waits.cs:146`, `CompiledGraph.Recovery.cs:338-358`), and a recovered run's store exception stops the sweep once the runs in flight finish (`:240-250`, `:315`). `design/33` documents this for `recover_stale`; nothing does for `wake_due`. (Read.)
 - Options: (a) .NET skips the thread as Rust does; (b) record it, and say it in `design/29` as `design/33` does.
 - **Recommendation: (b),** for the same reason as D4, unless operators need a sweep to survive one bad thread, in which case (a).
+- **Decided: recorded as an allowed difference (section 17).**
 
 **D6. `recover_stale` with a migration.**
 - Rust passes the migrated checkpoint into the recovery (`checkpoint.rs:3796-3817`).
 - .NET migrates to check the thread (`CompiledGraph.Recovery.cs:388`) but passes the stored one (`:401`), so the recovery migrates it again (`CompiledGraph.Interruption.cs:470`): the migration runs twice per thread, and `RunStarted`'s node and the adopted run metadata are the stored level's, not the migrated one's. .NET's own wake driver passes the migrated one (`CompiledGraph.Waits.cs:174`). (Read.)
 - Options: (a) .NET passes the migrated checkpoint; (b) record it.
 - **Recommendation: (a).** A migration must be pure, so the outcome is the same today, but the events differ and the fix is one line. No test covers a migration through a recovery in either engine (T10).
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D7. A `FirstMatching` join's predicate.**
 - Rust calls it for every success it records, also after the join is decided (`rust/strata-core/src/parallel.rs:883-890`); .NET only before (`dotnet/src/Datalium.Strata/Graph/FanOutRunner.cs:274`).
 - A predicate that fails: in Rust only a panic, which unwinds and completes every branch's events; in .NET a `NodeException` from it becomes the group's recovery-managed failure, and another exception leaves the other branches without `BranchCompleted` (`FanOutRunner.cs:176`; `Observability/RunTelemetry.cs` has no fallback for an unfinished branch). (Read.)
 - Options: (a) both call the predicate only before the join is decided, and treat a throwing predicate as a bug that still completes every branch; (b) record it.
 - **Recommendation: (a)** for the call count and the events; the `NodeException` case can be recorded as .NET idiom.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D8. Branches that had already settled when a group gives up.**
 - A branch that panicked or threw a bug just before the give-up: Rust re-raises it (`parallel.rs:995-1006`), so the run panics although the join was met; .NET drops it, unreported, and that branch gets no `BranchCompleted` (`FanOutRunner.cs:341-364`, `:372`).
 - The order such branches are reported in: .NET declaration order (`FanOutRunner.cs:356`), as `design/26` says; Rust the order they settled in (`parallel.rs:996`). (Read.) Both need two branches to settle in the same instant.
 - Options: (a) both re-raise the bug and report in declaration order; (b) record it.
 - **Recommendation: (a).** A bug should never be swallowed, and event order is cheap to make the same.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D9. A map item that succeeds as its own `item_timeout` / `ItemTimeout` fires.**
 - Rust reports it `TimedOut` whatever its child returned (`parallel.rs:838-842`).
 - .NET reports it `Succeeded` (`FanOutRunner.cs:465`, `:481`), as `design/27` says. (Read.)
 - Options: (a) Rust counts a success as a success; (b) record it.
 - **Recommendation: (a).** The work is done and its result is in hand.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D10. A blank node or branch name.**
 - .NET refuses a null, empty or whitespace name when it is added (`StateGraph.cs:90` and every `Add*`; `ParallelBranches.cs:60`).
 - Rust accepts it (`graph.rs:398-412`, `parallel.rs:114-120`): a node named `""` compiles and runs, and a branch named `""` runs at path `G/` with the key `t/G/#1`, which STRATA-SPEC-005's key grammar (a segment of one or more characters) doesn't allow. The validator checks neither, so `strata graph validate` accepts both. (Run.)
 - Options: (a) the shared validator reports a blank node or branch name as `STRATA_ERR_INVALID_NAME`, with a fixture in `graph-validation/`, so both engines and the CLI refuse it; (b) only Rust's builder refuses it; (c) record it.
 - **Recommendation: (a), before rc.1.** It is a refusal that could break a graph that compiles today, which is rc.1's to make.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D11. Which configuration error `compile` reports first.**
 - A duplicate branch name: Rust names the first repeat (`graph.rs:1057-1063`), .NET the first name that has a duplicate (`StateGraph.cs:866-870`): for branches `a, b, b, a`, `'b'` against `'a'`.
 - Rust walks groups in `HashMap` order (`graph.rs:1050`), so with two bad groups which one it names can change from run to run. The order of the categories differs too (`graph.rs:1043-1149`, `StateGraph.cs:850-911`). (Read.)
 - Options: (a) both check in node order and name the first repeat; (b) record that the first error is unspecified.
 - **Recommendation: (a) for Rust's `HashMap` order,** which isn't deterministic; (b) for the rest.
+- **Decided: fix before `1.0.0-rc.1`, as recommended.**
 
 **D12. Smaller differences.**
 - An override given as both a string and a typed value: Rust names the smallest such key (`checkpoint.rs:177-184`), .NET the first in insertion order (`dotnet/src/Datalium.Strata/Interruption/HumanSignal.cs:87-91`).
 - `strata.recoveries` is read as a `u32` in Rust (`recovery.rs:35-43`) and an `int` in .NET (`dotnet/src/Datalium.Strata/Graph/Recovery.cs:101-107`), so a value above 2³¹−1 reads differently.
 - **Recommendation: record both.** Neither is reachable in practice.
+- **Decided: recorded as an allowed difference (section 17).**
 
 #### Rules pinned in one engine only, or in neither
 
@@ -469,7 +484,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 | ID | Change |
 |:---|:-------|
 | FR-SG-01 to FR-SG-13 | None. This spec states them normatively, from what both engines do |
-| FR-SG-02 | None, but .NET has no `NoMatchingEdge` type (D1) |
+| FR-SG-02 | None. .NET gains a `NoMatchingEdge` result before `1.0.0-rc.1` (D1) |
 | FR-SG-07 | None. No default hop limit, and no 1.x release may add one (section 6) |
 | FR-SG-08 | Wording: a `NodeContext` has no deadline of its own. The deadline reaches a node through its cancellation token (section 4.2) |
 | OI-006 | Resolved. The open decisions (section 19) are decided one by one |

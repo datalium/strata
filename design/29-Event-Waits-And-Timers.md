@@ -222,6 +222,7 @@ impl<S> CompiledGraph<S> {
 
 - **No token on `WakeDueAsync`'s store calls**, as everywhere (`design/19`). Its cancellation token (Rust: `WakeOptions`' `RunConfig`) reaches every run it starts and is checked between threads.
 - **One thread at a time.** A woken run runs to its next freeze or to completion before the next due thread is woken. Concurrency is the caller's: run several drivers, each filtered to its share of threads, or call it more often.
+- **A store failure for one thread** skips that thread in Rust, with the reason in the report, and the sweep goes on; in .NET the store's exception ends the sweep, as a load error does in `recover_stale` (`33-Durable-Execution.md`). Both are allowed (STRATA-SPEC-006, section 17).
 
 ---
 
