@@ -156,6 +156,7 @@ The [Known limitations](https://strata.datalium.dev/reference/known-limitations/
 - **Bugs and feature requests:** [GitHub Issues](https://github.com/datalium/strata/issues)
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md). Every commit is signed off under the DCO
 - **Stability and support:** [STABILITY.md](STABILITY.md): what 1.x promises, how an API is retired, what's supported, and paid support
+- **Testing:** [TESTING.md](TESTING.md): how both engines are tested, and what CI runs on each change
 - **Security issues:** [SECURITY.md](SECURITY.md). Please don't open a public issue
 - **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
