@@ -175,6 +175,7 @@ Construction names follow one rule in both engines: **a file's store opens, a se
 
 ### Changes
 
+- **The stability promise is written down:** [STABILITY.md](STABILITY.md) says what every 1.x release promises (no break to the public API, the wire formats or the settings keys), how an API is retired (deprecated in 1.x, removed only in 2.0), the wire formats every 1.x version reads, what is supported, which versions get fixes, and where to get help.
 - **The Rust API is open to growth** (`design/52`, R1 and S3): the enums and structs that will grow are `#[non_exhaustive]`, with constructors for what code outside Strata builds, and `GraphExecutionResult` has struct variants and accessors. See "Upgrading" above. `datalium-strata-mcp`, not yet published, follows the same rule: `McpError::{Http, Protocol, Timeout}` and `TraceContext` (with `TraceContext::new` and `with_tracestate`) are `#[non_exhaustive]`. Nothing else changes, besides the HNSW check above.
 - **Errors carry their cause** (`design/52`, R4), in Rust. See "Upgrading" above.
   - `StrataError` and `NodeError` implement `Display` and `std::error::Error`, so `?` takes them into `Box<dyn Error>` or `anyhow`. `StrataError`'s `Display` is the message its run event and span carry, and `source()` is the store error for `Store`.
