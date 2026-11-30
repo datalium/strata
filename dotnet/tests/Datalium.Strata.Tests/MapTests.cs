@@ -550,6 +550,25 @@ public class MapTests
         Assert.Contains(events, e => e is HopLimitExceeded && e.NodePath == "Investigate/a/summarize");
     }
 
+    [Fact]
+    public async Task An_Item_Whose_Child_Fails_Other_Than_At_A_Node_Is_Named_With_The_Childs_Message()
+    {
+        // STRATA-SPEC-006, section 9, rule 5: a routing gap, not a node failure. The item's message is the
+        // child's, and the map adds the item's name.
+        var gap = new StateGraph<Probe>()
+            .AddNode("assess", p => Passed(p, "assess"))
+            .AddNode("summarize", p => Passed(p, "summarize"))
+            .AddConditionalEdge("assess", "summarize", _ => false)
+            .Compile();
+
+        var (result, _) = await Run(Mapping(gap).Compile(), NewCase("a"));
+
+        var failed = Assert.IsType<GraphExecutionResult<Case>.NodeFailed>(result);
+        Assert.Equal(
+            ("Investigate", 1, "item 'a': no outgoing edge condition matched for node 'assess'"),
+            (failed.Node, failed.Attempts, failed.Message));
+    }
+
     // --- Compile-time checks ---------------------------------------------------------------
 
     [Fact]

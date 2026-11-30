@@ -204,8 +204,9 @@ public class SubgraphStreamingTests
         var result = await ParentAround(child).RunAsync("t", NewJob(), new InMemoryCheckpointStore());
 
         var failed = Assert.IsType<GraphExecutionResult<Job>.Failed>(result);
-        Assert.Contains("'Work'", failed.Message);
-        Assert.Contains("RunStreaming", failed.Message);
+        Assert.Equal(
+            "node 'Work' is a parallel group with a streaming branch, or a subgraph that streams, but this run has no StreamContext — use RunStreaming instead of RunAsync",
+            failed.Message);
         Assert.Equal(0, ran);
     }
 
@@ -227,7 +228,9 @@ public class SubgraphStreamingTests
         var result = await ParentAround(child).RunAsync("t", NewJob(), new InMemoryCheckpointStore());
 
         var failed = Assert.IsType<GraphExecutionResult<Job>.Failed>(result);
-        Assert.Contains("'Work'", failed.Message);
+        Assert.Equal(
+            "node 'Work' is a parallel group with a streaming branch, or a subgraph that streams, but this run has no StreamContext — use RunStreaming instead of RunAsync",
+            failed.Message);
         Assert.Equal(0, ran);
     }
 
@@ -433,9 +436,13 @@ public class SubgraphStreamingTests
 
         var result = await graph.ResumeAsync("t", NoSignal(), store);
 
+        // A child failure that isn't a node failure is its message, after the subgraph's name, and the
+        // parent's failed checkpoint keeps it.
+        const string Message =
+            "subgraph 'Work': node 'Talk' is a streaming node but this run has no StreamContext — use RunStreaming instead of RunAsync";
         var failed = Assert.IsType<GraphExecutionResult<Job>.NodeFailed>(result);
         Assert.Equal("Work", failed.Node);
-        Assert.Contains("'Talk'", failed.Message);
-        Assert.Contains("no StreamContext", failed.Message);
+        Assert.Equal(Message, failed.Message);
+        Assert.Equal(Message, store.Load("t")!.Metadata!["error"]);
     }
 }
