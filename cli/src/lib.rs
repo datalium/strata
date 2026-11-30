@@ -62,8 +62,8 @@ pub enum GraphCommand {
 pub enum ThreadCommand {
     /// List threads and their current status.
     List {
-        /// A SQLite file, or a `postgres://` or `redis://` URL (a Redis key
-        /// prefix other than `strata` goes in `?prefix=<name>`).
+        /// A SQLite file, or a `postgres://`, `redis://` or `rediss://` URL (a
+        /// Redis key prefix other than `strata` goes in `?prefix=<name>`).
         #[arg(long)]
         storage: String,
         /// Only threads in this state: interrupted, failed, cancelled,
@@ -97,8 +97,8 @@ pub enum ThreadCommand {
     /// Show full detail for one thread's latest checkpoint.
     Inspect {
         thread_id: String,
-        /// A SQLite file, or a `postgres://` or `redis://` URL (a Redis key
-        /// prefix other than `strata` goes in `?prefix=<name>`).
+        /// A SQLite file, or a `postgres://`, `redis://` or `rediss://` URL (a
+        /// Redis key prefix other than `strata` goes in `?prefix=<name>`).
         #[arg(long)]
         storage: String,
         /// The directory of a filesystem blob store that holds the offloaded
@@ -116,8 +116,8 @@ pub enum CheckpointCommand {
     /// Print the historical timeline of checkpoints for a thread.
     Log {
         thread_id: String,
-        /// A SQLite file, or a `postgres://` or `redis://` URL (a Redis key
-        /// prefix other than `strata` goes in `?prefix=<name>`).
+        /// A SQLite file, or a `postgres://`, `redis://` or `rediss://` URL (a
+        /// Redis key prefix other than `strata` goes in `?prefix=<name>`).
         #[arg(long)]
         storage: String,
         /// The directory of a filesystem blob store that holds the offloaded
@@ -135,8 +135,8 @@ pub enum CheckpointCommand {
         seq_a: i64,
         #[arg(long = "seq-b")]
         seq_b: i64,
-        /// A SQLite file, or a `postgres://` or `redis://` URL (a Redis key
-        /// prefix other than `strata` goes in `?prefix=<name>`).
+        /// A SQLite file, or a `postgres://`, `redis://` or `rediss://` URL (a
+        /// Redis key prefix other than `strata` goes in `?prefix=<name>`).
         #[arg(long)]
         storage: String,
         /// The directory of a filesystem blob store that holds the offloaded
@@ -152,8 +152,8 @@ pub enum CheckpointCommand {
         thread_id: String,
         #[arg(long)]
         sequence: i64,
-        /// A SQLite file, or a `postgres://` or `redis://` URL (a Redis key
-        /// prefix other than `strata` goes in `?prefix=<name>`).
+        /// A SQLite file, or a `postgres://`, `redis://` or `rediss://` URL (a
+        /// Redis key prefix other than `strata` goes in `?prefix=<name>`).
         #[arg(long)]
         storage: String,
         /// The directory of a filesystem blob store that holds the offloaded

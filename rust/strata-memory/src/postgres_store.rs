@@ -44,9 +44,13 @@
 //! taken with `pg_advisory_xact_lock(hashtextextended(..))`, which is computed
 //! server-side, so both runtimes contend on the same lock.
 //!
-//! **Not built:** TLS (`connect` uses `NoTls`; build a `tokio_postgres::Client`
-//! with your own connector and pass it to `from_client`, which then can't
-//! reconnect or pool). Postgres `TEXT` cannot hold a NUL
+//! **TLS** (`design/34-Storage-Hardening.md`, "TLS"): the URL's `sslmode`,
+//! `sslrootcert`, `sslcert` and `sslkey`, or [`PostgresStoreOptions::with_tls`],
+//! with rustls. A URL without `sslmode` is `prefer`: TLS when the server
+//! offers it, checking nothing, as Npgsql's default. `from_client` is still
+//! there for a connector of your own (it then can't reconnect or pool).
+//!
+//! **Not built:** Postgres `TEXT` cannot hold a NUL
 //! character, so a history message containing one is rejected with a store
 //! error.
 
@@ -72,8 +76,9 @@ use datalium_strata::store::{
 };
 use deadpool_postgres::{Manager, ManagerConfig, Object, Pool, PoolError, RecyclingMethod};
 use tokio::sync::{Mutex, MutexGuard};
+use tokio_postgres::config::SslMode;
 use tokio_postgres::types::ToSql;
-use tokio_postgres::{Client, Config, NoTls, Row, Statement, Transaction};
+use tokio_postgres::{Client, Config, Row, Statement, Transaction};
 
 use crate::deltas::{
     self, CheckpointWriter, Decoded, DeltaOptions, ENCODED_VERSIONS_SQL, Encoding, depth_of,
@@ -89,6 +94,7 @@ use crate::schema_versions::{self, SchemaStep};
 use crate::support::{
     ACQUIRE_ATTEMPTS, from_millis, json_err, lease_kept_changing, parse_status, status_str,
 };
+use crate::tls::{PostgresTls, PostgresTlsMode, PostgresUrl, StoreTls};
 
 test_hook! {
 /// The canonical Postgres `checkpoints` table. Identical to
@@ -391,6 +397,7 @@ pub struct PostgresStoreOptions {
     group_commit: Option<GroupCommitOptions>,
     deltas: Option<DeltaOptions>,
     offload: Option<OffloadOptions>,
+    tls: Option<StoreTls>,
     fault: Option<FaultHook>,
     later_steps: Vec<SchemaStep>,
 }
@@ -407,6 +414,7 @@ impl Default for PostgresStoreOptions {
             group_commit: None,
             deltas: None,
             offload: None,
+            tls: None,
             fault: None,
             later_steps: Vec::new(),
         }
@@ -422,6 +430,7 @@ impl std::fmt::Debug for PostgresStoreOptions {
             .field("group_commit", &self.group_commit)
             .field("deltas", &self.deltas)
             .field("offload", &self.offload)
+            .field("tls", &self.tls)
             .finish_non_exhaustive()
     }
 }
@@ -505,6 +514,23 @@ impl PostgresStoreOptions {
         self.offload.as_ref()
     }
 
+    /// Connects over TLS, checking the server as `tls` says
+    /// (`design/34-Storage-Hardening.md`, "TLS"). It decides over the URL's
+    /// own `sslmode`, `sslrootcert`, `sslcert` and `sslkey`, and a URL that
+    /// says `sslmode=disable` with it is refused. Without it the URL
+    /// decides, and a URL with no `sslmode` is `prefer`: TLS when the server
+    /// offers it, with nothing checked, as Npgsql's default. A store built
+    /// from a client has that client's connection, and ignores it.
+    pub fn with_tls(mut self, tls: StoreTls) -> Self {
+        self.tls = Some(tls);
+        self
+    }
+
+    /// The TLS the stores connect with, if the options set one.
+    pub fn tls(&self) -> Option<&StoreTls> {
+        self.tls.as_ref()
+    }
+
     /// For tests: `fault` is called at named points of a call
     /// (`"save:before-commit"`, `"save:commit"`, `"save:after-commit"`,
     /// `"save:recheck"`, `"lease:after-commit"`, `"append:after-commit"`),
@@ -543,9 +569,29 @@ pub fn config_from_url(url: &str) -> Result<Config, String> {
     parse_config(url).map_err(|e| e.to_string())
 }
 
+/// What a store connects to `url` with: the parsed URL, its TLS parameters
+/// taken out, with the `sslmode` `tokio-postgres` knows, and the connector,
+/// as the URL and the options' `tls` say (`design/34-Storage-Hardening.md`,
+/// "TLS").
+pub(crate) fn connection(
+    url: &str,
+    tls: Option<&StoreTls>,
+) -> Result<(Config, PostgresTls), Failure> {
+    let split = PostgresUrl::split(url)?;
+    let (mode, resolved) = split.resolve(tls)?;
+    let mut config = parse_config(&split.rest)?;
+    config.ssl_mode(match mode {
+        PostgresTlsMode::Disable => SslMode::Disable,
+        PostgresTlsMode::Prefer => SslMode::Prefer,
+        PostgresTlsMode::Tls(_) => SslMode::Require,
+    });
+    Ok((config, PostgresTls::new(&resolved)?))
+}
+
 #[cfg(any(test, feature = "test-hooks"))]
-async fn open(url: &str) -> Result<Client, tokio_postgres::Error> {
-    let (client, connection) = parse_config(url)?.connect(NoTls).await?;
+async fn open(url: &str) -> Result<Client, Failure> {
+    let (config, tls) = connection(url, None)?;
+    let (client, connection) = config.connect(tls).await?;
     tokio::spawn(async move {
         // The task ends when the client is dropped or the connection breaks;
         // a broken connection surfaces on the client's next call.
@@ -554,12 +600,12 @@ async fn open(url: &str) -> Result<Client, tokio_postgres::Error> {
     Ok(client)
 }
 
-/// For tests: connects to `url`, with no TLS, and spawns the connection task
-/// on the current runtime.
+/// For tests: connects to `url`, with the TLS its parameters ask for, and
+/// spawns the connection task on the current runtime.
 #[cfg(any(test, feature = "test-hooks"))]
 #[doc(hidden)]
 pub async fn connect(url: &str) -> Result<Client, String> {
-    open(url).await.map_err(|e| e.to_string())
+    open(url).await.map_err(|e| e.message)
 }
 
 test_hook! {
@@ -585,6 +631,11 @@ impl From<tokio_postgres::Error> for Failure {
                 state.code().to_string(),
             ),
             None if err.is_closed() => (true, "closed".to_string()),
+            None if crate::tls::is_tls_failure(&err) => {
+                // A certificate that doesn't verify, a handshake the server
+                // refused: the same again on every attempt.
+                (false, "tls".to_string())
+            }
             None => {
                 // A connection that broke under a call, or couldn't be made:
                 // an I/O error somewhere beneath (a timeout is one).
@@ -879,12 +930,14 @@ impl Link {
         options: &PostgresStoreOptions,
         operation: &'static str,
     ) -> Result<Self, Failure> {
-        Self::connect_config(parse_config(url)?, options, operation).await
+        let (config, tls) = connection(url, options.tls.as_ref())?;
+        Self::connect_config(config, tls, options, operation).await
     }
 
-    /// [`Self::connect_for`] with a parsed `config`.
+    /// [`Self::connect_for`] with a parsed `config` and its connector.
     async fn connect_config(
         config: Config,
+        tls: PostgresTls,
         options: &PostgresStoreOptions,
         operation: &'static str,
     ) -> Result<Self, Failure> {
@@ -895,7 +948,7 @@ impl Link {
         }
         let manager = Manager::from_config(
             config,
-            NoTls,
+            tls,
             ManagerConfig {
                 // A connection whose socket has closed is dropped and replaced
                 // when it is next taken.
@@ -1487,7 +1540,8 @@ impl PostgresCheckpointStore {
         Self::prepared(link, options).await
     }
 
-    /// Wraps an already-connected client — the way to use TLS, a custom
+    /// Wraps an already-connected client: the way to use a TLS setup
+    /// [`PostgresStoreOptions::with_tls`] can't express, a custom
     /// `search_path`, or a connection your application already manages. The
     /// store can't replace a client it didn't make: once its connection
     /// drops, every later call fails.
@@ -1514,17 +1568,17 @@ impl PostgresCheckpointStore {
     /// version 0 or at a version newer than this build's; versions 1 to this
     /// build's are read. Nothing is migrated.
     ///
-    /// Of `options`, the retry policy, the pool size and the offload's blob
-    /// store (where offloaded values are read from, checked to be there) are
-    /// used. Group commit, deltas, auto-migrate and the offload threshold
-    /// have no effect. Every write method, and [`Self::migrate`], returns
+    /// Of `options`, the retry policy, the pool size, the TLS and the
+    /// offload's blob store (where offloaded values are read from, checked
+    /// to be there) are used. Group commit, deltas, auto-migrate and the
+    /// offload threshold have no effect. Every write method, and [`Self::migrate`], returns
     /// `the store was opened read-only: <operation> is refused`.
     pub async fn connect_read_only(
         url: &str,
         options: PostgresStoreOptions,
     ) -> Result<Self, CheckpointStoreError> {
         let blobs = read_only::blobs(options.offload.as_ref())?;
-        let mut config = parse_config(url).map_err(Failure::from)?;
+        let (mut config, tls) = connection(url, options.tls.as_ref())?;
         let session = match config.get_options() {
             Some(own) if !own.trim().is_empty() => {
                 format!("{own} -c default_transaction_read_only=on")
@@ -1532,7 +1586,7 @@ impl PostgresCheckpointStore {
             _ => "-c default_transaction_read_only=on".to_string(),
         };
         config.options(&session);
-        let mut link = Link::connect_config(config, &options, "load").await?;
+        let mut link = Link::connect_config(config, tls, &options, "load").await?;
         link.blobs = blobs;
         let version = link.retry.run("load", || link.read_only_version()).await?;
         link.blob_table = version >= 2;

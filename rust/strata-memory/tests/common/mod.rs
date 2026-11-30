@@ -26,6 +26,11 @@ use serde_json::{Value, json};
 
 pub const POSTGRES_VAR: &str = "STRATA_TEST_POSTGRES_URL";
 pub const REDIS_VAR: &str = "STRATA_TEST_REDIS_URL";
+/// The TLS servers (`docker-compose.yml`'s `postgres-tls` and `redis-tls`) and
+/// the directory of their certificates (`.github/scripts/tls-certs.sh`).
+pub const POSTGRES_TLS_VAR: &str = "STRATA_TEST_POSTGRES_TLS_URL";
+pub const REDIS_TLS_VAR: &str = "STRATA_TEST_REDIS_TLS_URL";
+pub const TLS_DIR_VAR: &str = "STRATA_TEST_TLS_DIR";
 
 /// The URL in `var`, or `None` (after saying so) if the test should skip.
 pub fn backend_url(var: &str) -> Option<String> {

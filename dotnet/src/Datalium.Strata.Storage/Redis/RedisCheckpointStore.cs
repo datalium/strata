@@ -30,8 +30,9 @@ namespace Datalium.Strata.Storage.Redis;
 /// prefix is indexed once, automatically, the first time a store is created for it.
 ///
 /// Not built: expiry/eviction (a list grows until you delete it -- Redis is not told a thread is
-/// finished), Redis Cluster/Sentinel (one save's keys hash to different slots), and TLS beyond what
-/// StackExchange.Redis offers through your own <see cref="IDatabase"/>. Whether a checkpoint survives a
+/// finished), Redis Cluster/Sentinel (one save's keys hash to different slots), and TLS beyond a
+/// <c>rediss://</c> URL (<see cref="RedisConnection.ToConfigurationOptions"/>) and what StackExchange.Redis offers
+/// through your own <see cref="IDatabase"/>. Whether a checkpoint survives a
 /// Redis restart is up to Redis's RDB/AOF settings, not this adapter.
 /// </summary>
 public sealed class RedisCheckpointStore : ICheckpointStore, ICheckpointQuery, ICheckpointRetention, IDisposable

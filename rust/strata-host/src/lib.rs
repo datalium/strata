@@ -42,7 +42,7 @@ pub use host::{
 pub use settings::{
     DeltaSettings, GroupCommitSettings, LeaseSettings, MemoryIndexKind, MemoryIndexSettings,
     MemorySettings, OffloadSettings, PostgresSettings, RedisSettings, RetrySettings, RunSettings,
-    SchedulerSettings, SlotReservationSettings, SqliteSettings, StrataSettings,
+    SchedulerSettings, SlotReservationSettings, SqliteSettings, StrataSettings, TlsSettings,
 };
 // Its name before 1.0, deprecated (design/52-API-Review-1.0.md, R7).
 #[allow(deprecated)]

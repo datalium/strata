@@ -27,7 +27,7 @@ use datalium_strata_memory::{
     DeltaOptions, FileSystemCheckpointBlobStore, GroupCommitOptions, MemoryIndex, OffloadOptions,
     PostgresMemoryOptions, PostgresMemoryStore, PostgresStoreOptions, RedisMemoryOptions,
     RedisMemoryStore, RedisStoreOptions, SqliteMemoryOptions, SqliteMemoryStore,
-    SqliteStoreOptions, StoreRetryPolicy,
+    SqliteStoreOptions, StoreRetryPolicy, StoreTls, TlsMode,
 };
 use serde::Deserialize;
 
@@ -39,7 +39,8 @@ use crate::{duration, named};
 ///
 /// The keys are .NET's `Strata:` configuration keys in `snake_case`, with a
 /// few exceptions (`postgres.url` for `ConnectionString`, a Rust-only
-/// `postgres.pool_size`, no `cloud` section yet): the map is
+/// `postgres.pool_size`, Rust-only `postgres.tls` and `redis.tls`, no `cloud`
+/// section yet): the map is
 /// `design/35-Hosting-Integration.md`, "Settings keys".
 ///
 /// - **A duration** is a number of **seconds** (`30`, `"30"`, `1.5`), a
@@ -224,6 +225,68 @@ impl OffloadSettings {
     }
 }
 
+/// TLS for the Postgres or Redis stores (`design/34-Storage-Hardening.md`,
+/// "TLS"): `postgres.tls` and `redis.tls`. A section turns TLS on, and
+/// decides over the URL's own TLS parameters, as [`StoreTls`] does; an empty
+/// one verifies the server against the operating system's trusted roots.
+/// Rust only: .NET puts the same in the connection string (Npgsql's
+/// `SSL Mode`, `Root Certificate`, `SSL Certificate`, `SSL Key`;
+/// StackExchange.Redis's `ssl=true`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct TlsSettings {
+    /// `require`, `verify-ca` or `verify-full` (the default), in any case.
+    /// `verify-ca` is Postgres's only.
+    #[serde(deserialize_with = "named::tls_mode")]
+    pub mode: TlsMode,
+    /// A PEM file of the roots to trust instead of the operating system's.
+    pub ca_file: Option<String>,
+    /// A PEM client certificate to present; needs `client_key_file`.
+    pub client_cert_file: Option<String>,
+    /// The client certificate's PEM private key; needs `client_cert_file`.
+    pub client_key_file: Option<String>,
+}
+
+impl Default for TlsSettings {
+    fn default() -> Self {
+        Self {
+            mode: TlsMode::VerifyFull,
+            ca_file: None,
+            client_cert_file: None,
+            client_key_file: None,
+        }
+    }
+}
+
+impl TlsSettings {
+    /// The stores' TLS these settings describe. A client certificate is in it
+    /// only when both of its files are set; the stores' `open` refuses one
+    /// without the other.
+    pub fn store_tls(&self) -> StoreTls {
+        let mut tls = StoreTls::new().with_mode(self.mode);
+        if let Some(ca_file) = &self.ca_file {
+            tls = tls.with_ca_file(ca_file);
+        }
+        if let (Some(certificate), Some(key)) = (&self.client_cert_file, &self.client_key_file) {
+            tls = tls.with_client_certificate(certificate, key);
+        }
+        tls
+    }
+}
+
+/// Refuses a `tls` section with half a client certificate.
+fn check_tls(tls: &Option<TlsSettings>, section: &str) -> Result<(), String> {
+    match tls {
+        Some(tls) if tls.client_cert_file.is_some() != tls.client_key_file.is_some() => {
+            Err(format!(
+                "{section}.tls sets one of client_cert_file and client_key_file: a client certificate needs both"
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The Postgres stores' settings.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
@@ -241,6 +304,11 @@ pub struct PostgresSettings {
     pub group_commit: GroupCommitSettings,
     pub deltas: DeltaSettings,
     pub offload: OffloadSettings,
+    /// TLS (`design/34-Storage-Hardening.md`, "TLS"), when the section is
+    /// there; without it the URL decides (`sslmode`, `sslrootcert`,
+    /// `sslcert`, `sslkey`). Rust only: .NET puts the same in the connection
+    /// string.
+    pub tls: Option<TlsSettings>,
 }
 
 impl Default for PostgresSettings {
@@ -253,6 +321,7 @@ impl Default for PostgresSettings {
             group_commit: GroupCommitSettings::default(),
             deltas: DeltaSettings::default(),
             offload: OffloadSettings::default(),
+            tls: None,
         }
     }
 }
@@ -272,12 +341,16 @@ impl PostgresSettings {
         if let Some(offload) = self.offload.offload() {
             options = options.with_offload(offload);
         }
+        if let Some(tls) = &self.tls {
+            options = options.with_tls(tls.store_tls());
+        }
         options
     }
 
     /// Connects, and migrates or checks the checkpoint tables: a database
     /// that is behind, or can't be reached, is the error.
     pub async fn open(&self) -> Result<PostgresCheckpointStore, CheckpointStoreError> {
+        check_tls(&self.tls, "postgres").map_err(CheckpointStoreError::new)?;
         let url = self.url.as_deref().ok_or_else(|| {
             CheckpointStoreError::new(
                 "Strata's Postgres store has no url: set postgres.url".to_string(),
@@ -288,6 +361,7 @@ impl PostgresSettings {
 
     /// [`Self::open`] for the history store.
     pub async fn open_history(&self) -> Result<PostgresHistoryStore, HistoryStoreError> {
+        check_tls(&self.tls, "postgres").map_err(HistoryStoreError::new)?;
         let url = self.url.as_deref().ok_or_else(|| {
             HistoryStoreError::new(
                 "Strata's Postgres store has no url: set postgres.url".to_string(),
@@ -327,6 +401,10 @@ impl PostgresSettings {
         if let Some(table) = &memory.table {
             options = options.with_table(table);
         }
+        check_tls(&self.tls, "postgres").map_err(MemoryStoreError::new)?;
+        if let Some(tls) = &self.tls {
+            options = options.with_tls(tls.store_tls());
+        }
         Ok(options)
     }
 }
@@ -347,6 +425,10 @@ pub struct RedisSettings {
     pub retry: RetrySettings,
     pub deltas: DeltaSettings,
     pub offload: OffloadSettings,
+    /// TLS (`design/34-Storage-Hardening.md`, "TLS"), when the section is
+    /// there, for a `redis://` URL too; without it the URL decides
+    /// (`rediss://`). Rust only: .NET puts the same in the connection string.
+    pub tls: Option<TlsSettings>,
 }
 
 impl Default for RedisSettings {
@@ -358,6 +440,7 @@ impl Default for RedisSettings {
             retry: RetrySettings::default(),
             deltas: DeltaSettings::default(),
             offload: OffloadSettings::default(),
+            tls: None,
         }
     }
 }
@@ -376,11 +459,15 @@ impl RedisSettings {
         if let Some(offload) = self.offload.offload() {
             options = options.with_offload(offload);
         }
+        if let Some(tls) = &self.tls {
+            options = options.with_tls(tls.store_tls());
+        }
         options
     }
 
     /// Connects, and indexes a prefix an older runtime wrote to.
     pub async fn open(&self) -> Result<RedisCheckpointStore, CheckpointStoreError> {
+        check_tls(&self.tls, "redis").map_err(CheckpointStoreError::new)?;
         let url = self.url.as_deref().ok_or_else(|| {
             CheckpointStoreError::new("Strata's Redis store has no url: set redis.url".to_string())
         })?;
@@ -389,6 +476,7 @@ impl RedisSettings {
 
     /// [`Self::open`] for the history store.
     pub async fn open_history(&self) -> Result<RedisHistoryStore, HistoryStoreError> {
+        check_tls(&self.tls, "redis").map_err(HistoryStoreError::new)?;
         let url = self.url.as_deref().ok_or_else(|| {
             HistoryStoreError::new("Strata's Redis store has no url: set redis.url".to_string())
         })?;
@@ -421,10 +509,15 @@ impl RedisSettings {
             .as_deref()
             .filter(|prefix| !prefix.trim().is_empty())
             .unwrap_or(&self.prefix);
-        Ok(RedisMemoryOptions::new(memory.required_dimensions()?)
+        let options = RedisMemoryOptions::new(memory.required_dimensions()?)
             .with_prefix(prefix)
             .with_index(memory.index.index()?)
-            .with_retry(self.retry.policy()))
+            .with_retry(self.retry.policy());
+        check_tls(&self.tls, "redis").map_err(MemoryStoreError::new)?;
+        Ok(match &self.tls {
+            Some(tls) => options.with_tls(tls.store_tls()),
+            None => options,
+        })
     }
 }
 

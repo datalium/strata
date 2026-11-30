@@ -42,3 +42,6 @@ BenchmarkDotNet.Artifacts/
 
 # The cross-engine test's shared directory, when run locally (CLAUDE.md)
 /cross-engine/
+
+# The TLS tests' throwaway certificates and keys (.github/scripts/tls-certs.sh). Never committed.
+/.tls/

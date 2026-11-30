@@ -79,8 +79,8 @@ public static class RedisConnection
     public const string DefaultPrefix = "strata";
 
     /// <summary>
-    /// Connects to <paramref name="url"/>. Accepts the same <c>redis://[:password@]host[:port][/db]</c> URL
-    /// the Rust adapters take (so one <c>STRATA_TEST_REDIS_URL</c> works for both runtimes), or a
+    /// Connects to <paramref name="url"/>. Accepts the same <c>redis://[:password@]host[:port][/db]</c> and
+    /// <c>rediss://</c> URLs the Rust adapters take (so one <c>STRATA_TEST_REDIS_URL</c> works for both runtimes), or a
     /// StackExchange.Redis configuration string such as <c>localhost:6379,password=...</c>. Fails after 5 s
     /// rather than hanging on an unreachable server.
     /// </summary>
@@ -104,12 +104,21 @@ public static class RedisConnection
     }
 
     /// <summary>
-    /// Converts <paramref name="url"/> (a <c>redis://</c> URL or a StackExchange.Redis configuration
-    /// string) to <see cref="ConfigurationOptions"/>.
+    /// Converts <paramref name="url"/> (a <c>redis://</c> or <c>rediss://</c> URL, or a StackExchange.Redis
+    /// configuration string) to <see cref="ConfigurationOptions"/>.
     /// </summary>
+    /// <remarks>
+    /// <c>rediss://</c> is TLS (<c>design/34-Storage-Hardening.md</c>, "TLS"), as in the Rust stores:
+    /// <see cref="ConfigurationOptions.Ssl"/> on, with <see cref="ConfigurationOptions.SslHost"/> the URL's host,
+    /// so the server's certificate is checked against the machine's trusted roots and that name. A server whose
+    /// certificate a CA of your own signed needs <see cref="ConfigurationOptions.TrustIssuer(string)"/> on the
+    /// result. <c>rediss://…#insecure</c> encrypts and checks nothing, as the Rust stores' <c>TlsMode::Require</c>;
+    /// any other fragment on a <c>rediss://</c> URL is refused, as the Rust stores refuse it.
+    /// </remarks>
     public static ConfigurationOptions ToConfigurationOptions(string url)
     {
-        if (!url.StartsWith("redis://", StringComparison.OrdinalIgnoreCase))
+        var tls = url.StartsWith("rediss://", StringComparison.OrdinalIgnoreCase);
+        if (!tls && !url.StartsWith("redis://", StringComparison.OrdinalIgnoreCase))
         {
             return ConfigurationOptions.Parse(url);
         }
@@ -117,6 +126,21 @@ public static class RedisConnection
         var uri = new Uri(url);
         var options = new ConfigurationOptions();
         options.EndPoints.Add(uri.Host, uri.IsDefaultPort ? 6379 : uri.Port);
+        if (tls)
+        {
+            options.Ssl = true;
+            options.SslHost = uri.Host;
+            switch (uri.Fragment)
+            {
+                case "":
+                    break;
+                case "#insecure":
+                    options.CertificateValidation += (_, _, _, _) => true;
+                    break;
+                default:
+                    throw new ArgumentException("Only #insecure is supported as a rediss:// URL's fragment.", nameof(url));
+            }
+        }
 
         if (!string.IsNullOrEmpty(uri.UserInfo))
         {

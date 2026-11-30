@@ -6,6 +6,7 @@
 use std::fmt;
 
 use datalium_strata::store::ThreadState;
+use datalium_strata_memory::TlsMode;
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 
 use crate::settings::MemoryIndexKind;
@@ -79,6 +80,47 @@ pub(crate) fn memory_index_kind<'de, D: Deserializer<'de>>(
     deserializer.deserialize_str(Kind)
 }
 
+/// `#[serde(deserialize_with = "named::tls_mode")]`, for `postgres.tls.mode`
+/// and `redis.tls.mode`: `require`, `verify-ca` or `verify-full`, in any case,
+/// with or without the dash (`VerifyFull`, as .NET writes Npgsql's modes).
+pub(crate) fn tls_mode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TlsMode, D::Error> {
+    struct Mode;
+
+    impl Visitor<'_> for Mode {
+        type Value = TlsMode;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a TLS mode: require, verify-ca or verify-full")
+        }
+
+        fn visit_str<E: de::Error>(self, name: &str) -> Result<Self::Value, E> {
+            tls_mode_named(name).ok_or_else(|| {
+                E::custom(format!(
+                    "tls.mode: '{name}' is not a TLS mode: use require, verify-ca or verify-full"
+                ))
+            })
+        }
+    }
+
+    deserializer.deserialize_str(Mode)
+}
+
+/// The mode `name` names, in any case, with or without its dash.
+pub(crate) fn tls_mode_named(name: &str) -> Option<TlsMode> {
+    let plain: String = name
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '-' | '_'))
+        .collect::<String>()
+        .to_ascii_lowercase();
+    match plain.as_str() {
+        "require" => Some(TlsMode::Require),
+        "verifyca" => Some(TlsMode::VerifyCa),
+        "verifyfull" => Some(TlsMode::VerifyFull),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,5 +134,14 @@ mod tests {
             thread_state("finished"),
             Err("retention.states: 'finished' is not a thread state: use interrupted, failed, cancelled, resumed, completed, ended, running".to_string())
         );
+    }
+
+    #[test]
+    fn a_tls_mode_is_read_in_any_case_with_or_without_its_dash() {
+        assert_eq!(tls_mode_named("verify-full"), Some(TlsMode::VerifyFull));
+        assert_eq!(tls_mode_named("VerifyCA"), Some(TlsMode::VerifyCa));
+        assert_eq!(tls_mode_named(" REQUIRE "), Some(TlsMode::Require));
+        assert_eq!(tls_mode_named("prefer"), None);
+        assert_eq!(tls_mode_named("disable"), None);
     }
 }

@@ -226,10 +226,12 @@ The configuration keys are a public contract: renaming one breaks deployments, n
 | `Postgres:GroupCommit:{Enabled, MaxBatch, MaxConcurrentFlushes}` | `postgres.group_commit.{enabled, max_batch, max_concurrent_flushes}` | |
 | `Postgres:Deltas:{Enabled, FullEvery, CachedThreads}` | `postgres.deltas.{enabled, full_every, cached_threads}` | |
 | `Postgres:Offload:{Enabled, Threshold, Path}` | `postgres.offload.{enabled, threshold, path}` | |
+| — | `postgres.tls.{mode, ca_file, client_cert_file, client_key_file}` | **Rust only** (FR-MP-09, `design/34`, "TLS"). .NET puts TLS in the connection string: Npgsql's `SSL Mode`, `Root Certificate`, `SSL Certificate` and `SSL Key`, or a URL's `sslmode`, `sslrootcert`, `sslcert` and `sslkey`, which both engines read. |
 | `Redis:ConnectionString` | `redis.url` | **Named differently,** as Postgres's. |
 | `Redis:ConnectionStringName` (default `strata-redis`), `Redis:UseRegisteredMultiplexer` | — | .NET only. |
 | `Redis:Prefix`, `Redis:FinishedThreadTtl` | `redis.prefix`, `redis.finished_thread_ttl` | |
 | `Redis:Retry`, `Redis:Deltas`, `Redis:Offload` | `redis.retry`, `redis.deltas`, `redis.offload` | The keys inside are Postgres's. |
+| — | `redis.tls.{mode, ca_file, client_cert_file, client_key_file}` | **Rust only**, as `postgres.tls`. .NET puts TLS in the connection string: a `rediss://` URL, or StackExchange.Redis's `ssl=true`. |
 | `Sqlite:Path`, `Sqlite:GroupCommit`, `Sqlite:Deltas`, `Sqlite:Offload` | `sqlite.path`, `sqlite.group_commit`, `sqlite.deltas`, `sqlite.offload` | |
 | `Cloud:{BaseUrl, ApiKey, ConnectTimeout, RequestTimeout}` | — | **Rust has no Cloud section yet** (after 1.0): build `StrataCloudOptions` in code. Neither engine binds the Cloud client's retry policy or gzip threshold; both are set in code. |
 | `Runs:Lease:{Owner, Ttl}` | `runs.lease.{owner, ttl}` | |
@@ -421,6 +423,8 @@ Built 2026-10-10 in both engines, as specified above. The review questions are s
 - **Typed fields:** `RetentionDriver::states` is a `Vec<ThreadState>` and `MemoryIndexSettings::kind` a `MemoryIndexKind` (`None`, `Hnsw`, `#[non_exhaustive]`, with `as_str` and `parse`). `MemoryIndexKind` is new, in `datalium-strata-host`: the memory crate's `MemoryIndex` carries HNSW's parameters, so it isn't a kind. Both read through `deserialize_with` helpers (`named.rs`; the core's `ThreadState` has no serde), in any case, and an unknown name fails when the settings are read, naming the field and the names it takes. The host's "the retention driver doesn't know the thread state" refusal is gone: no settings value can reach it.
 - **Names:** Rust's `ReservationSettings` is `SlotReservationSettings` (a deprecated alias keeps the old name); .NET's `RetentionOptions` and `MemoryRetentionOptions` are `RetentionDriverOptions` and `MemoryRetentionDriverOptions`, renamed with no forwards (R7: before rc.1 or never). The snippets above keep the old names. The remaining differences are by pattern, and listed under "Types" above.
 - **Not built:** a Rust Cloud section (`StrataCloudSettings`, after 1.0) and .NET's Cloud `Retry` and `GzipThresholdBytes` keys.
+
+**TLS (FR-MP-09, 2026-11-30, `design/34-Storage-Hardening.md`, "TLS"):** Rust's `PostgresSettings` and `RedisSettings` gain `tls: Option<TlsSettings>` (`mode`, `ca_file`, `client_cert_file`, `client_key_file`; `mode` read in any case, with or without its dash, `verify-full` by default), fed to the stores' `with_tls` by `options()`, `memory_options()` and every `open`. A section turns TLS on; one with only one of the two client files is refused when a store opens. Additive: `StrataSettings` keeps its shape, and the two rows are in "Settings keys" as Rust only, since .NET carries TLS in its connection strings.
 
 ## Not built (deliberately out of scope)
 

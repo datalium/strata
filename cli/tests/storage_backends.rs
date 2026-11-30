@@ -5,7 +5,11 @@
 //!
 //! The Postgres and Redis tests need `STRATA_TEST_POSTGRES_URL` /
 //! `STRATA_TEST_REDIS_URL` (the repo's `docker-compose.yml`); unset, they say
-//! `SKIPPED` and pass, unless `STRATA_REQUIRE_BACKENDS=1` (set in CI).
+//! `SKIPPED` and pass, unless `STRATA_REQUIRE_BACKENDS=1` (set in CI). Over TLS
+//! (`design/34-Storage-Hardening.md`, "TLS"), a Postgres URL with `sslmode`
+//! and `sslrootcert`, and a `rediss://` URL, read the same: they need
+//! `STRATA_TEST_POSTGRES_TLS_URL`, `STRATA_TEST_REDIS_TLS_URL` and
+//! `STRATA_TEST_TLS_DIR` (`docker-compose.yml`'s TLS servers).
 
 mod common;
 
@@ -314,4 +318,100 @@ async fn a_redis_url_answers_the_same() {
         .unwrap();
     let _: i64 = redis::cmd("DEL").arg(keys).query(&mut conn).unwrap();
     checked.unwrap();
+}
+
+/// The TLS servers' certificates (`.github/scripts/tls-certs.sh`).
+fn tls_dir() -> Option<std::path::PathBuf> {
+    backend_url("STRATA_TEST_TLS_DIR").map(std::path::PathBuf::from)
+}
+
+/// `path` as a URL parameter's value.
+fn encoded(path: &std::path::Path) -> String {
+    let mut text = String::new();
+    for byte in path.to_string_lossy().bytes() {
+        if byte.is_ascii_alphanumeric() || br"-._~/\:".contains(&byte) {
+            text.push(byte as char);
+        } else {
+            text.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    text
+}
+
+#[tokio::test]
+async fn a_postgres_url_with_tls_parameters_answers_the_same() {
+    let Some(url) = backend_url("STRATA_TEST_POSTGRES_TLS_URL") else {
+        return;
+    };
+    let Some(dir) = tls_dir() else {
+        return;
+    };
+    // The server takes only TLS; the URL verifies it against the test CA.
+    let separator = if url.contains('?') { '&' } else { '?' };
+    let verified = format!(
+        "{url}{separator}sslmode=verify-full&sslrootcert={}",
+        encoded(&dir.join("ca.crt"))
+    );
+    let schema = unique("pg_tls");
+    let admin = datalium_strata_memory::postgres_store::connect(&verified)
+        .await
+        .unwrap();
+    admin
+        .batch_execute(&format!("CREATE SCHEMA {schema}"))
+        .await
+        .unwrap();
+    let storage = format!("{verified}&options=-c%20search_path%3D{schema}");
+
+    seed_storage(&storage).await;
+    let checked = std::panic::catch_unwind(|| assert_answers(&storage));
+    // Without the CA file, verify-full checks against the system's roots,
+    // which lack the test CA: the CLI says why it can't connect.
+    let unverified = strata()
+        .args(["thread", "list", "--storage"])
+        .arg(format!(
+            "{url}{separator}sslmode=verify-full&options=-c%20search_path%3D{schema}"
+        ))
+        .output()
+        .unwrap();
+    admin
+        .batch_execute(&format!("DROP SCHEMA {schema} CASCADE"))
+        .await
+        .unwrap();
+    checked.unwrap();
+    assert!(!unverified.status.success());
+    let stderr = String::from_utf8_lossy(&unverified.stderr);
+    assert!(stderr.contains("UnknownIssuer"), "{stderr}");
+}
+
+#[tokio::test]
+async fn a_rediss_url_answers_the_same() {
+    let Some(url) = backend_url("STRATA_TEST_REDIS_TLS_URL") else {
+        return;
+    };
+    // The CLI has no flag for a CA file, and the system doesn't trust the test
+    // CA: `#insecure` encrypts without checking.
+    let prefix = unique("redis_tls");
+    let storage = format!("{url}?prefix={prefix}#insecure");
+
+    seed_storage(&storage).await;
+    let checked = std::panic::catch_unwind(|| assert_answers(&storage));
+    // Without it, `rediss://` verifies, and the test CA isn't trusted.
+    let verified = strata()
+        .args(["thread", "list", "--storage"])
+        .arg(format!("{url}?prefix={prefix}"))
+        .output()
+        .unwrap();
+    let mut conn = redis::Client::open(format!("{url}#insecure"))
+        .unwrap()
+        .get_connection()
+        .unwrap();
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("{prefix}:*"))
+        .query(&mut conn)
+        .unwrap();
+    let _: i64 = redis::cmd("DEL").arg(keys).query(&mut conn).unwrap();
+    checked.unwrap();
+    assert!(!verified.status.success());
+    let stderr = String::from_utf8_lossy(&verified.stderr);
+    assert!(stderr.contains("UnknownIssuer"), "{stderr}");
 }

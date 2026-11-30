@@ -62,6 +62,7 @@ test_hook! {
 #[doc(hidden)]
 pub mod sqlite_memory;
 mod support;
+mod tls;
 
 pub use checkpoint::{InMemoryCheckpointStore, SqliteCheckpointStore, SqliteStoreOptions};
 pub use datalium_strata::Clock;
@@ -80,6 +81,7 @@ pub use redis_memory::{RedisMemoryOptions, RedisMemoryStore};
 pub use redis_store::{DEFAULT_PREFIX, RedisCheckpointStore, RedisHistoryStore, RedisStoreOptions};
 pub use retry::StoreRetryPolicy;
 pub use sqlite_memory::{SqliteMemoryOptions, SqliteMemoryStore};
+pub use tls::{StoreTls, TlsMode};
 
 /// The table the Postgres and SQLite memory stores keep their records in
 /// unless their options name another (`PostgresMemoryOptions::with_table`,
