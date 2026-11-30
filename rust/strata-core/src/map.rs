@@ -75,7 +75,9 @@ impl<T> MapOptions<T> {
     /// Each item's own timeout, from when it starts, on tokio's clock: a
     /// transient failure of that item only, reported as
     /// [`BranchStatus::TimedOut`](crate::parallel::BranchStatus::TimedOut),
-    /// its child wound down. `.compile()` refuses zero.
+    /// its child wound down. A child that completes as its timeout fires has
+    /// done its work, and its item counts as succeeded. `.compile()` refuses
+    /// zero.
     pub fn with_item_timeout(mut self, timeout: Duration) -> Self {
         self.item_timeout = Some(timeout);
         self

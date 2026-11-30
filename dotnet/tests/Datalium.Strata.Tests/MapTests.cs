@@ -426,6 +426,73 @@ public class MapTests
         Assert.Contains("decided Investigate first_success unmet []", Story(events));
     }
 
+    /// <summary>
+    /// An assess step that moves the run's clock to the item's 45 s timeout, which fires there and then, and
+    /// returns: it finishes as the timeout fires. <paramref name="told"/> says whether its token had fired.
+    /// </summary>
+    private static Func<Probe, NodeContext, CancellationToken, ValueTask<Probe>> DoneAsTheTimeoutFires(
+        FakeTimeProvider clock, StrongBox<bool> told) =>
+        (probe, _, ct) =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(45));
+            told.Value = ct.IsCancellationRequested;
+            return ValueTask.FromResult(Passed(probe, "assess"));
+        };
+
+    /// <summary>Runs <paramref name="graph"/> on <paramref name="clock"/>, which only its nodes move.</summary>
+    private static async Task<(GraphExecutionResult<Case> Result, List<RunEvent> Events)> RunOn(
+        FakeTimeProvider clock, CompiledGraph<Case> graph, Case start)
+    {
+        var channel = new RunEventChannel();
+        var result = await graph.RunAsync(
+                "t", start, new InMemoryCheckpointStore(), new RunOptions { Observer = channel, TimeProvider = clock })
+            .WaitAsync(Patience);
+        return (result, await Drain(channel));
+    }
+
+    [Fact]
+    public async Task An_Item_Whose_Child_Succeeds_As_Its_Timeout_Fires_Counts_As_Succeeded()
+    {
+        // STRATA-SPEC-006, section 8, rule 8: the child's last node finishes as the timeout fires, so the child
+        // completes and the work is in hand.
+        var clock = new FakeTimeProvider();
+        var told = new StrongBox<bool>();
+        var seen = new ConcurrentQueue<BranchOutcomes<Probe>>();
+        var last = new StateGraph<Probe>().AddFallibleNode("assess", DoneAsTheTimeoutFires(clock, told)).Compile();
+        var options = new MapOptions<Probe> { ItemTimeout = TimeSpan.FromSeconds(45) };
+
+        var (result, events) = await RunOn(clock, Mapping(last, options, seen).Compile(), NewCase("a"));
+
+        Assert.True(told.Value);
+        Assert.Equal(["a:assess"], Completed(result).Found);
+        var outcomes = Assert.Single(seen);
+        Assert.Equal((BranchStatus.Succeeded, null), (outcomes["a"]!.Status, outcomes["a"]!.Error));
+        Assert.True(outcomes.JoinMet);
+        Assert.Contains("item done Investigate/a Succeeded", Story(events));
+    }
+
+    [Fact]
+    public async Task An_Item_Whose_Child_Winds_Down_Cancelled_After_Its_Timeout_Times_Out()
+    {
+        // The same first node, but the child has a node after it, which it doesn't start once its token has
+        // fired: it stops cancelled.
+        var clock = new FakeTimeProvider();
+        var told = new StrongBox<bool>();
+        var options = new MapOptions<Probe> { ItemTimeout = TimeSpan.FromSeconds(45) };
+
+        var (result, events) = await RunOn(clock, Mapping(Child(DoneAsTheTimeoutFires(clock, told)), options).Compile(), NewCase("a"));
+
+        Assert.True(told.Value);
+        Assert.Equal(
+            "item 'a': item 'a' timed out after 45000 ms",
+            Assert.IsType<GraphExecutionResult<Case>.NodeFailed>(result).Message);
+        var story = Story(events);
+        Assert.True(
+            IndexOf(story, "node done Investigate/a/assess Committed") < IndexOf(story, "item done Investigate/a Failed TimedOut"),
+            string.Join('\n', story));
+        Assert.DoesNotContain("node Investigate/a/summarize", story);
+    }
+
     // --- Composition, streaming, retries, cancellation, hops ---------------------------------
 
     [Fact]

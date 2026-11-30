@@ -697,6 +697,77 @@ async fn an_empty_race_fails_fatally() {
     assert!(story(&events).contains(&"decided Investigate first_success unmet []".to_string()));
 }
 
+/// An assess step that returns only once its token fires: when the item's
+/// timeout does.
+fn done_when_told() -> Handler {
+    Box::new(|probe, ctx| {
+        Box::pin(async move {
+            ctx.cancellation().cancelled().await;
+            Ok(passed(probe, "assess"))
+        })
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_item_whose_child_succeeds_as_its_timeout_fires_counts_as_succeeded() {
+    // STRATA-SPEC-006, section 8, rule 8: the child's last node finishes as
+    // the timeout fires, so the child completes and the work is in hand.
+    let seen: Seen = Arc::default();
+    let last = Arc::new(
+        StateGraph::<Probe>::new()
+            .add_async_fallible_node("assess", done_when_told())
+            .compile()
+            .unwrap(),
+    );
+    let graph = mapping(
+        last,
+        MapOptions::new().with_item_timeout(Duration::from_secs(45)),
+        Some(seen.clone()),
+    )
+    .compile()
+    .unwrap();
+
+    let (result, events) = run(&graph, case(&["a"])).await;
+
+    assert_eq!(completed(result).found, ["a:assess"]);
+    let seen = seen.lock().unwrap();
+    let a = seen[0].get("a").unwrap();
+    assert_eq!(
+        (a.status, a.error.is_none()),
+        (BranchStatus::Succeeded, true)
+    );
+    assert!(seen[0].join_met());
+    assert!(story(&events).contains(&"item done Investigate/a Succeeded".to_string()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_item_whose_child_winds_down_cancelled_after_its_timeout_times_out() {
+    // The same first node, but the child has a node after it, which it
+    // doesn't start once its token has fired: it stops cancelled.
+    let graph = mapping(
+        child(done_when_told()),
+        MapOptions::new().with_item_timeout(Duration::from_secs(45)),
+        None,
+    )
+    .compile()
+    .unwrap();
+
+    let (result, events) = run(&graph, case(&["a"])).await;
+
+    assert_eq!(
+        node_failed(result).2,
+        "item 'a': item 'a' timed out after 45000 ms"
+    );
+    let story = story(&events);
+    assert!(
+        index_of(&story, "node done Investigate/a/assess Committed")
+            < index_of(&story, "item done Investigate/a Failed TimedOut"),
+        "{}",
+        story.join("\n")
+    );
+    assert!(!story.contains(&"node Investigate/a/summarize".to_string()));
+}
+
 // --- Composition, streaming, retries, cancellation, hops ---------------------------
 
 #[tokio::test(start_paused = true)]

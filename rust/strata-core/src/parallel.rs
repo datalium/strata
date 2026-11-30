@@ -832,16 +832,24 @@ where
                     self.settings.noun.one,
                     timeout.as_millis()
                 );
+                let siblings = winds_down.then(|| self.siblings.clone());
                 self.set.spawn(async move {
                     let expiry = tokio::time::sleep(timeout);
-                    let settled = if winds_down {
+                    let settled = if let Some(siblings) = siblings {
                         tokio::select! {
                             biased;
                             result = &mut work => as_wound_down(result, &token),
                             _ = expiry => {
                                 token.cancel();
-                                let _ = work.await;
-                                Settled::TimedOut(NodeError::Transient(message))
+                                // A child that succeeded as its timeout fired
+                                // has done its work, and counts as succeeded.
+                                // One that stopped timed out, unless its
+                                // siblings were told to stop too.
+                                match work.await {
+                                    Ok(Ok(state)) => Settled::Succeeded(state),
+                                    _ if siblings.is_cancelled() => Settled::Cancelled,
+                                    _ => Settled::TimedOut(NodeError::Transient(message)),
+                                }
                             }
                         }
                     } else {
