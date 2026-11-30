@@ -281,7 +281,7 @@ impl<S> StateGraph<S> {
 | `Quorum(n)` | n branches succeeded | fewer than n can still succeed | the first n to succeed |
 
 - **"First" is completion order**, the order the group saw branches settle. The reducer still gets everything in declaration order; `Deciding` keeps the completion order.
-- **The predicate** runs on the branch's result state, on the executor, once per succeeded branch, when the group sees it settle. (.NET calls it only until the join is decided; Rust also for a branch it records after: STRATA-SPEC-006, D7.) It must be cheap and must not throw; an exception from it is a bug and propagates like a reducer's.
+- **The predicate** runs on the branch's result state, on the executor, once per succeeded branch, when the group sees it settle, and only until the join is decided: a success after that counts for nothing and isn't asked about. It must be cheap and must not throw. An exception from it (a Rust panic, a .NET exception that isn't a `NodeException`) is a bug, and ends the group as a branch's bug does: every branch that started is completed, then it propagates (STRATA-SPEC-006, section 8, rule 12). A .NET `NodeException` from it fails the group, after completing every branch too.
 - **When the join is met** the branches still running are cancelled (their token, as for a failing sibling today) and reported `cancelled` with reason `LostRace`; branches the concurrency limit hadn't started never start. The group then reduces at once: it doesn't wait for the losers, and a sync loser runs on with its result discarded (`design/14`).
 
 ### Failures and `Partial`
@@ -449,7 +449,7 @@ Built 2026-10-05 in both engines, the shared validator, the schema and the CLI, 
 - **`JoinKind` and `PartialResults` are the definition's types too.** Both engines serialize the runtime enums (`first_success`, `keep_succeeded`, …) instead of mirroring them in the interop types, so the two can't drift.
 - **`described` is ignored except on `FirstMatching`** in Rust, and .NET's `Description` is only settable through `FirstMatching`, so a `condition` is never exported for a policy the schema forbids it on.
 - **A branch's token is its own.** Each branch gets a child of the group's siblings token, cancelled by its own timeout, so `BranchTimeout` stops that branch only. In Rust every branch now runs as a task in the `JoinSet` that races its work against its token and its timeout; a sync branch's work is still on the blocking pool, detached when the group gives up on it. Since `design/49-Burst-Throughput.md`, a group without a `BranchTimeout` gives its branches the siblings token itself, in both engines, and a Rust branch's task then has no timer: only the timeout ever cancelled a branch's own token, and a handler can't reach the siblings' (a .NET token can't be cancelled; a Rust handler's is a child of the branch's).
-- **Losers are reported at the moment the join is decided**, in declaration order (Rust reports the branches that had already settled in the order they settled: STRATA-SPEC-006, D8); a branch that had already settled when the group looked (a sync branch that finished in the same instant) is reported as what it was, not as a loser.
+- **Losers are reported at the moment the join is decided**, in declaration order; a branch that had already settled when the group looked (a sync branch that finished in the same instant) is reported as what it was, not as a loser, and those are recorded in declaration order too, whatever order they settled in. A bug among them (a panic, or a .NET exception that isn't a `NodeException`) propagates once every branch that started is completed.
 - **An unknown `schema_version` in the CLI tests moved from `1.2.0` to `1.9.0`**, since `1.2.0` is now known.
 
 **How it was built:**
@@ -479,6 +479,13 @@ Built 2026-10-05 in both engines, the shared validator, the schema and the CLI, 
   - Handing the plain reducer the deciding states in completion order fails 4 in .NET and 2 in Rust (.NET's older group suite checks the order in more places).
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `Join<S>` is `JoinPolicy<S>`, .NET's name; `Join` is a deprecated alias.
+
+**Changed 2026-11-30, for `1.0.0-rc.1` (STRATA-SPEC-006, D7 and D8):** the engines agree on the predicate and on the branches that had settled when a group gave up.
+
+- **D7:** Rust asked the predicate about every success it recorded, also after the join was decided; it now asks only until then, as .NET did. A .NET predicate that threw left the other branches without their `BranchCompleted`; it now completes every branch first, as a Rust predicate's panic did unwinding. Rust now catches that panic and raises it the same way.
+- **D8:** .NET dropped a bug from a branch that had settled as the group gave up, and that branch got no `BranchCompleted`; it now reports the branch failed and rethrows the bug once every branch is completed, as Rust re-raised it. Rust recorded such branches in the order they settled; it now records them in declaration order, as .NET did. Both engines end a fan-out for a bug in one place (`raise` / `Raise`).
+- **Tests** (`group_joins.rs`, `GroupJoinTests.cs`): the predicate asked once per success until the decision and never after; a predicate that fails as a bug; a bug in a branch that settled as the group gave up; branches that settled in reverse reported in declaration order. The branches settle before the group looks through gates (tokio's run queue and a `Notify` in Rust, the predicate releasing `TaskCompletionSource`s in .NET), not timing; each ran 30 times with no failure.
+- **Mutation checks:** asking the predicate after the decision fails 1 test in each engine; .NET's predicate exception not completing the branches fails 1 (.NET), and Rust's branch scopes not completing when dropped fails 1 (Rust); removing the sort of the settled branches fails 1 in each; dropping the settled bug fails 1 in each.
 
 ## Not built (deliberately out of scope)
 
