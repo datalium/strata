@@ -612,8 +612,10 @@ async fn a_resume_of_an_ended_nested_thread_is_refused() {
 #[tokio::test]
 async fn an_unknown_thread_is_refused() {
     let store = Arc::new(LogStore::default());
-    let message = refused(order_graph().end("nobody", store.clone()).await);
-    assert!(message.contains("no checkpoint found"), "{message}");
+    assert_eq!(
+        refused(order_graph().end("nobody", store.clone()).await),
+        r#"ExecutionAborted("no checkpoint found for thread 'nobody'")"#
+    );
 }
 
 #[tokio::test]

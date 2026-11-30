@@ -307,8 +307,10 @@ async fn a_plain_run_refuses_a_subgraph_whose_child_streams_before_running_any_o
             error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("'Work'"), "{message}");
-            assert!(message.contains("run_streaming"), "{message}");
+            assert_eq!(
+                message,
+                "node 'Work' is a parallel group with a streaming branch, or a subgraph that streams, but this run has no StreamContext \u{2014} use run_streaming instead of run"
+            );
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
     }
@@ -341,7 +343,10 @@ async fn a_plain_run_refuses_a_streaming_grandchild_at_the_outermost_subgraph_no
             error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("'Work'"), "{message}");
+            assert_eq!(
+                message,
+                "node 'Work' is a parallel group with a streaming branch, or a subgraph that streams, but this run has no StreamContext \u{2014} use run_streaming instead of run"
+            );
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
     }
@@ -600,9 +605,16 @@ async fn a_resume_that_reaches_a_streaming_child_node_fails_there_like_a_flat_gr
             error: StrataError::NodeFailed { node, message, .. },
             ..
         } => {
+            // A child failure that isn't a node failure is its message, after
+            // the subgraph's name, and the parent's failed checkpoint keeps it.
+            const MESSAGE: &str = "subgraph 'Work': node 'Talk' is a streaming node but this run has no StreamContext \u{2014} use run_streaming instead of run";
             assert_eq!(node, "Work");
-            assert!(message.contains("'Talk'"), "{message}");
-            assert!(message.contains("no StreamContext"), "{message}");
+            assert_eq!(message, MESSAGE);
+            let failed = store.load("t").await.unwrap().unwrap();
+            assert_eq!(
+                failed.metadata.unwrap().get("error").map(String::as_str),
+                Some(MESSAGE)
+            );
         }
         _ => panic!("expected Failed(NodeFailed)"),
     }

@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use datalium_strata::checkpoint::{
     CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
@@ -547,6 +548,101 @@ fn compile_validates_the_whole_hierarchy_and_its_verdicts_match_the_export() {
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert_eq!(errors[0].code, "STRATA_ERR_DUPLICATE_BRANCH");
     assert_eq!(errors[0].related_node.as_deref(), Some("B"));
+}
+
+#[test]
+fn a_blank_node_or_branch_name_is_refused_before_the_graph_runs() {
+    // STRATA-SPEC-005, section 10.2: a name is a segment of a node's path and
+    // its key. Rust refuses it at compile, with the shared validator's code;
+    // .NET as it is added.
+    let invalid = |graph: StateGraph<i32>| match graph.compile() {
+        Err(StrataError::GraphInvalid(result)) => result
+            .errors
+            .iter()
+            .map(|e| (e.code, e.node.clone(), e.related_node.clone()))
+            .collect::<Vec<_>>(),
+        Err(other) => panic!("expected GraphInvalid, got {other:?}"),
+        Ok(_) => panic!("expected compile to fail"),
+    };
+
+    assert_eq!(
+        invalid(StateGraph::<i32>::new().add_node("", noop)),
+        [("STRATA_ERR_INVALID_NAME", String::new(), None)]
+    );
+    assert_eq!(
+        invalid(StateGraph::<i32>::new().add_node(" \t", noop)),
+        [("STRATA_ERR_INVALID_NAME", " \t".to_string(), None)]
+    );
+    assert_eq!(
+        invalid(StateGraph::<i32>::new().add_parallel_group(
+            "G",
+            ParallelBranches::new().branch("", ok).branch("B", ok),
+            |s: &i32, _| *s,
+        )),
+        [(
+            "STRATA_ERR_INVALID_NAME",
+            "G".to_string(),
+            Some(String::new())
+        )]
+    );
+}
+
+#[test]
+fn a_repeated_branch_is_named_where_it_first_repeats() {
+    // STRATA-SPEC-006, section 3, rule 4: for `a, b, b, a`, `b`.
+    let graph = StateGraph::<i32>::new().add_parallel_group(
+        "G",
+        ParallelBranches::new()
+            .branch("a", ok)
+            .branch("b", ok)
+            .branch("b", ok)
+            .branch("a", ok),
+        |s: &i32, _| *s,
+    );
+    assert_eq!(
+        compile_error(graph),
+        "parallel group 'G' has more than one branch named 'b'"
+    );
+}
+
+#[test]
+fn of_two_errors_of_one_kind_compile_names_the_first_declared_every_time() {
+    // STRATA-SPEC-006, section 3, rule 4. Each graph hashes its own way, so
+    // eight bad groups in a hash map would be named in a new order each time.
+    const GROUPS: [&str; 8] = [
+        "Zeta", "Eta", "Theta", "Alpha", "Kappa", "Beta", "Iota", "Gamma",
+    ];
+    for _ in 0..20 {
+        let graph = GROUPS.iter().fold(StateGraph::<i32>::new(), |graph, name| {
+            graph.add_parallel_group(*name, ParallelBranches::new(), |s: &i32, _| *s)
+        });
+        assert_eq!(
+            compile_error(graph),
+            "parallel group 'Zeta' has no branches"
+        );
+    }
+
+    // Recovery policies in node order, whatever order they were set in.
+    let graph = StateGraph::<i32>::new()
+        .add_node("Zeta", noop)
+        .add_node("Alpha", noop)
+        .add_edge("Zeta", "Alpha")
+        .set_recovery_policy("Alpha", RecoveryPolicy::retry(1))
+        .set_recovery_policy("Zeta", RecoveryPolicy::retry(1));
+    assert_eq!(
+        compile_error(graph),
+        "recovery policy set for 'Zeta', which is not a fallible node"
+    );
+
+    // Names that aren't nodes after them, in ordinal order.
+    let graph = StateGraph::<i32>::new()
+        .add_node("A", noop)
+        .set_timeout("Ghost2", Duration::from_secs(1))
+        .set_timeout("Ghost1", Duration::from_secs(1));
+    assert_eq!(
+        compile_error(graph),
+        "timeout set for 'Ghost1', which does not exist"
+    );
 }
 
 #[test]

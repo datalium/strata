@@ -534,6 +534,32 @@ public class RunEventsTests
 
     // --- Tool calls (design/20-Tool-Dispatch-And-Registry.md) ------------------
 
+    [Theory]
+    [InlineData("resume")]
+    [InlineData("end")]
+    [InlineData("recover")]
+    public async Task A_Thread_With_No_Checkpoint_Is_Refused_With_Its_Message_Once_By_Resume_End_And_Recover(string mode)
+    {
+        // STRATA-SPEC-006, section 15: a refusal with the same message in both engines, which the run's last
+        // event carries as it is.
+        const string Message = "no checkpoint found for thread 'nobody'";
+        var graph = new StateGraph<Job>()
+            .AddNode("Only", Step("only"))
+            .Compile(new CompilationOptions { Checkpointing = CheckpointPolicy.EveryNode });
+        var channel = new RunEventChannel();
+        var options = new RunOptions { Observer = channel };
+
+        var result = await (mode switch
+        {
+            "resume" => graph.ResumeAsync("nobody", NoSignal(), new InMemoryCheckpointStore(), options),
+            "end" => graph.EndAsync("nobody", new ThreadEnd(), new InMemoryCheckpointStore(), options),
+            _ => graph.RecoverAsync("nobody", new InMemoryCheckpointStore(), options),
+        }).WaitAsync(Patience);
+
+        Assert.Equal(Message, Assert.IsType<GraphExecutionResult<Job>.Failed>(result).Message);
+        Assert.Equal([Message], (await Drain(channel)).OfType<RunCompleted>().Select(e => e.Error));
+    }
+
     private static ToolRegistry EventRegistry() =>
         new ToolRegistry().Register(new EventTools()).Subset("events.lookup", "events.hang", "events.foreign");
 

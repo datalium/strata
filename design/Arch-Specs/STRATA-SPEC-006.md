@@ -57,7 +57,7 @@ Only a compiled graph runs (FR-SG-04), and it can't be changed (FR-SG-05). `comp
 
    Rust returns `Err(StrataError::CompilationFailed(message))`. .NET throws `InvalidOperationException`, or `ArgumentException` for the identity and for a timeout route without a timeout, which it refuses when the route is added.
 3. **Option values.** A hop limit below 1, a zero timeout, delay or branch timeout, a `max_concurrency` / `MaxConcurrency` of 0 and a map's `max_items` / `MaxItems` of 0 must be refused. Rust refuses them at `compile` (`CompilationFailed`); .NET throws `ArgumentOutOfRangeException` when the value is set, or at `Compile` for `MaxNodeHops`. This is a language difference (section 17), not a gap.
-4. **Only the first configuration error is reported.** Which one comes first when a graph has several is not specified (section 19, D11). Validation errors are all reported, in STRATA-SPEC-004's order.
+4. **Only the first configuration error is reported.** Which kind of check comes first when a graph has errors of several kinds is not specified. Within one kind, the engine must check parallel groups, recovery policies and timeouts in node declaration order, then any name that isn't a node in ordinal order, so the same graph always names the same error; and a duplicate branch is named where it first repeats in declaration order (for branches `a, b, b, a`, `'b'`). Validation errors are all reported, in STRATA-SPEC-004's order.
 5. **What the compiled graph routes over** is the ordinary edges only. A fallback, a reject route and a timeout route are taken only by a failure, a resume or a wake, never by routing (section 5).
 6. **The entry point** is the one set with `set_entry_point` / `SetEntryPoint`, or the first node added (FR-SG-03).
 
@@ -112,7 +112,7 @@ An async handler receives a `NodeContext` (FR-SG-08). Both engines give it: the 
 
 1. **After a node commits, its outgoing edges are tried in the order they were added.** The first unconditional edge, or the first conditional edge whose predicate returns true for the committed state, is taken (FR-SG-02). An unconditional edge added after conditional ones is the "else". An edge added after an unconditional one is never taken.
 2. **A node with no outgoing edge ends the run.** The run is completed with the committed state.
-3. **A node whose edges all fail to match fails the run**, with the message `no outgoing edge condition matched for node '<name>'`. Rust returns `Failed { error: StrataError::NoMatchingEdge(node) }`; .NET returns `Failed` with that message (section 19, D1). No checkpoint records it in a run that isn't durable; a durable run saves `failed` in place of its last `running` checkpoint (section 7).
+3. **A node whose edges all fail to match fails the run**, with the message `no outgoing edge condition matched for node '<name>'`. Rust returns `Failed { error: StrataError::NoMatchingEdge(node) }`; .NET returns `NoMatchingEdge(Node)`, which refines `Failed` (section 15). No checkpoint records it in a run that isn't durable; a durable run saves `failed` in place of its last `running` checkpoint (section 7).
 4. **A boundary or a wait routes when it freezes,** after its node commits, with the same rules: the edge found is the checkpoint's `next_node`, none gives a `next_node` of null (`""` in the result), and no match fails the run before anything is frozen.
 5. **Routes that aren't edges.** A recovery-policy fallback is taken only when a node gives up. A boundary's reject route is taken only by a resume that rejects it, and a timeout route only by a wake that times it out (section 10). Validation counts all three as guarded edges (section 3).
 
@@ -186,7 +186,7 @@ The rules are `design/15` and `design/16`.
 2. **The child is a level of its own:** its edges, policies, timeouts and hop limit apply; its hop count starts from 0; its decision starts empty; its nodes' paths are `<subgraph>/<node>`; and its token is the subgraph node's attempt token, so a cancellation reaches every depth.
 3. **Checkpoints are built from the outside in.** The child's thread id is the subgraph node's name, and it saves to a store of its own whose last checkpoint the node keeps. When the child freezes, the parent must save one `interrupted` checkpoint suspended at the subgraph node, with `next_node` the subgraph node, the state the node started with, and the child's checkpoint in `nested`. A durable child hands its `running` checkpoints up to be nested the same way (STRATA-SPEC-005, section 10.1).
 4. **A child that freezes is not a failure.** No policy sees it, and the subgraph node gets no `NodeEnd`.
-5. **A child failure fails the node:** transiently, with the child's retry hint, if the child's own recovery ran out on a transient error; fatally otherwise, and always for a child that hit its hop limit or a routing gap. The parent's `failed` checkpoint nests the child's `failed` one, so a resume re-enters the child at the node that failed. For a message that isn't a node failure, see section 19, D3.
+5. **A child failure fails the node:** transiently, with the child's retry hint, if the child's own recovery ran out on a transient error; fatally otherwise, and always for a child that hit its hop limit or a routing gap. The parent's `failed` checkpoint nests the child's `failed` one, so a resume re-enters the child at the node that failed. A child failure that isn't a node failure (a routing gap, a refusal, a store's failure) fails the node with the child's message after the subgraph's name, `subgraph '<name>': <message>`; a map item's is the message alone, which the map names with the item (`item '<key>': <message>`). The message is the parent's `failed` checkpoint's `error`.
 6. **The parent's policy applies to the child as a whole:** a retry runs the child again from its entry point, or, if the node was resumed into, from the same nested checkpoint; a fallback runs on the state from before the subgraph node.
 7. **A timeout on the subgraph node** stops the child, which hands back a `cancelled` checkpoint; the node fails transiently, and its `failed` checkpoint nests the child's `cancelled` one. A cancelled run instead saves a `cancelled` checkpoint nesting the child's.
 8. **A checkpoint that nests a child under a node that isn't a subgraph** must be refused on resume: `checkpoint nests a child graph under '<node>', which is not a subgraph node`.
@@ -272,7 +272,8 @@ The rules are `design/40` and `design/49`.
 | Node failed | `Failed { error: StrataError::NodeFailed { node, attempts, message } }` | `NodeFailed(Node, Attempts, Message) : Failed` | A `failed` checkpoint at the node. |
 | Hop limit | `Failed { error: StrataError::HopLimitExceeded { node, hops, limit } }` | `HopLimitExceeded(Node, Hops, Limit) : Failed` | A `failed` checkpoint, `error_kind` `hop_limit`. |
 | Not admitted | `Failed { error: StrataError::NotAdmitted { reason, waited } }` | `NotAdmitted(Reason, Waited) : Failed` | Nothing, and nothing was loaded. |
-| Other failure | `Failed { error }`: `NoMatchingEdge`, `ExecutionAborted`, `NodeNotFound`, `Store`, `InvalidOptions` | `Failed(Message)`; a store's exception propagates | A refusal: nothing. A routing gap or a node the run can't execute: nothing, or in a durable run `failed` in place of the last `running`. |
+| Routing gap | `Failed { error: StrataError::NoMatchingEdge(node) }` | `NoMatchingEdge(Node) : Failed` | Nothing, or in a durable run `failed` in place of the last `running`. |
+| Other failure | `Failed { error }`: `ExecutionAborted`, `NodeNotFound`, `Store`, `InvalidOptions` | `Failed(Message)`; a store's exception propagates | A refusal: nothing. A thread with no checkpoint is one, for a resume, an end and a recovery alike: Rust `ExecutionAborted`, .NET `Failed`, both `no checkpoint found for thread '<id>'`. A node the run can't execute (`NodeNotFound`): nothing, or in a durable run `failed` in place of the last `running`. |
 | Cancelled, `Requested` or `Deadline` | `Cancelled { thread_id, node, reason, state, stopped_at }` | `Cancelled(ThreadId, Node, Reason, State, StoppedAt)` | A `cancelled` checkpoint. |
 | Cancelled, `Ended` | as above | as above | An `ended` checkpoint, or nothing for a thread already ended. |
 | Cancelled, `LeaseLost` | as above | as above | Nothing: the thread is another owner's. |
@@ -340,8 +341,8 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 
 | Rule | Rust | .NET | Tests |
 |:--|:--|:--|:--|
-| §3 Validation refuses at compile | `src/graph.rs` | `StateGraphTests.cs`, `GraphValidationParityTests.cs` | `missing_entry_point_is_rejected`, `orphan_node_is_rejected`, `unguarded_cycle_is_rejected`, `a_guarded_loop_with_no_way_out_is_rejected`; fixtures `graph-validation/` |
-| §3 Configuration refused at compile | `src/checkpoint.rs`, `tests/parallel_groups.rs`, `tests/map.rs` | `StateGraphRecoveryTests.cs`, `ParallelGroupTests.cs`, `MapTests.cs` | `compile_rejects_a_recovery_policy_on_a_node_that_is_not_fallible`, `compile_rejects_a_fallback_that_names_a_missing_node`, `a_child_with_an_interrupt_boundary_is_refused_at_compile_time` |
+| §3 Validation refuses at compile | `src/graph.rs`, `src/validate.rs`, `tests/graph_structure.rs` | `StateGraphTests.cs`, `GraphValidationParityTests.cs`, `GraphStructureTests.cs` | `missing_entry_point_is_rejected`, `orphan_node_is_rejected`, `unguarded_cycle_is_rejected`, `a_guarded_loop_with_no_way_out_is_rejected`, `a_blank_node_or_branch_name_is_rejected_at_every_level`, `a_blank_node_or_branch_name_is_refused_before_the_graph_runs` (Rust at compile, .NET when the name is added); fixtures `graph-validation/` |
+| §3 Configuration refused at compile | `src/checkpoint.rs`, `tests/parallel_groups.rs`, `tests/map.rs`, `tests/graph_structure.rs` | `StateGraphRecoveryTests.cs`, `ParallelGroupTests.cs`, `MapTests.cs`, `GraphStructureTests.cs` | `compile_rejects_a_recovery_policy_on_a_node_that_is_not_fallible`, `compile_rejects_a_fallback_that_names_a_missing_node`, `a_child_with_an_interrupt_boundary_is_refused_at_compile_time`, `a_repeated_branch_is_named_where_it_first_repeats`, `of_two_errors_of_one_kind_compile_names_the_first_declared_every_time` |
 | §3 Routes are guarded edges, not routing | `src/checkpoint.rs` | `StateGraphRecoveryTests.cs` | `a_fallback_only_node_is_reachable_only_through_the_recovery_policy` |
 | §4.1 A plain run refuses a streaming node | `src/checkpoint.rs`, `tests/async_execution.rs` | `StateGraphInterruptionTests.cs` (`Plain_RunAsync_Of_A_Graph_With_A_Streaming_Node_Fails_At_That_Node`), `AsyncExecutionTests.cs` | `plain_run_of_a_graph_with_a_streaming_node_fails_at_that_node`, `a_plain_run_refuses_an_async_streaming_node_before_running_it` |
 | §4.2 The node context | `tests/node_context.rs` | `NodeContextTests.cs` | `a_node_sees_the_thread_its_own_name_and_path`, `the_attempt_counts_retries_from_one`, `paths_qualify_subgraph_nodes_and_branches_and_the_thread_is_the_outermost`, `the_idempotency_key_is_the_nodes_even_when_it_is_asked_for_late` |
@@ -350,13 +351,13 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 | §4.3 Timeouts | `tests/cancellation.rs` | `CancellationTests.cs` | `a_timeout_is_a_transient_failure_that_is_retried`, `an_exhausted_timeout_fails_even_a_plain_node_with_a_failed_checkpoint`, `a_timeout_routes_to_the_fallback_with_the_pre_failure_state`, `a_timeout_abandons_a_sync_node` |
 | §4.3 A cancellation is not a failure | `tests/cancellation.rs` | `CancellationTests.cs` | `cancellation_is_not_a_failure_nothing_is_retried_and_no_fallback_runs` |
 | §4.3 A bug propagates | `tests/durable_execution.rs` | `DurableExecutionTests.cs` (`An_Exception_Out_Of_A_Node_Leaves_A_Failed_Checkpoint_And_Still_Propagates`) | `a_panic_out_of_a_node_leaves_a_failed_checkpoint_and_still_propagates` |
-| §5 Edges, "else", routing gap | `src/checkpoint.rs`, `tests/durable_execution.rs` | `StateGraphInterruptionTests.cs`, `DurableExecutionTests.cs` | `conditional_edge_routes_based_on_runtime_state`, `no_matching_conditional_edge_fails_at_runtime`, `guarded_cycle_terminates_via_its_condition`, `a_routing_gap_leaves_a_failed_checkpoint_that_can_be_resumed` |
+| §5 Edges, "else", routing gap | `src/checkpoint.rs`, `tests/durable_execution.rs` | `StateGraphInterruptionTests.cs`, `DurableExecutionTests.cs` | `conditional_edge_routes_based_on_runtime_state`, `no_matching_conditional_edge_fails_at_runtime`, `a_routing_gap_at_a_boundary_or_a_wait_fails_before_anything_is_frozen`, `guarded_cycle_terminates_via_its_condition`, `a_routing_gap_leaves_a_failed_checkpoint_that_can_be_resumed` |
 | §6 The hop limit | `tests/hop_limit.rs` | `HopLimitTests.cs` | every test in both files, among them `without_a_limit_a_long_loop_completes_and_checkpoints_carry_no_hop_count`, `a_loop_that_never_exits_is_stopped_before_hop_n_plus_one`, `retries_are_not_hops`, `a_fallback_node_is_a_hop`, `a_parallel_group_and_a_subgraph_are_one_hop_each`, `a_per_run_limit_replaces_the_compiled_one_at_the_outermost_graph_only`, `cancellation_wins_and_a_cancelled_checkpoint_counts_the_hops_before_its_node`, `a_malformed_hop_count_refuses_the_resume_before_anything_is_stamped` |
 | §7 The checkpoint policy | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_durable_run_writes_a_checkpoint_before_each_node_and_completes`, `a_run_without_the_policy_writes_nothing_between_nodes`, `a_boundary_writes_an_interrupted_checkpoint_and_no_running_one_after_it`, `a_failed_node_a_cancellation_and_a_hop_limit_leave_their_own_checkpoint`, `fifteen_nodes_write_sixteen_rows_and_none_without_the_policy`, `a_durable_run_writes_what_the_shared_fixtures_hold`; fixtures `checkpoint-lifecycle/` |
 | §8 Groups and joins | `tests/parallel_groups.rs`, `tests/group_controls.rs`, `tests/group_joins.rs` | `ParallelGroupTests.cs`, `GroupControlsTests.cs`, `GroupJoinTests.cs` | every test in the three pairs, among them `first_success_reduces_as_soon_as_one_branch_succeeds_and_cancels_the_rest` |
-| §8 Maps | `tests/map.rs` | `MapTests.cs` | every test in both files, among them `a_retried_map_reruns_every_item`, `the_default_concurrency_limit_is_eight` |
+| §8 Maps | `tests/map.rs` | `MapTests.cs` | every test in both files, among them `a_retried_map_reruns_every_item`, `the_default_concurrency_limit_is_eight`, `an_item_whose_child_fails_other_than_at_a_node_is_named_with_the_childs_message` |
 | §8 A group and a map are one checkpoint | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_parallel_group_and_a_map_are_one_checkpoint_each`, `a_crash_inside_a_group_or_a_map_runs_every_branch_and_item_again` |
-| §9 Subgraphs | `tests/subgraphs.rs`, `tests/nested_interrupts.rs` | `SubgraphTests.cs`, `NestedInterruptTests.cs` | every test in both pairs, among them `the_output_mapper_receives_the_state_the_node_started_with`, `a_transient_child_failure_is_transient_to_the_parent_and_a_retry_reruns_the_whole_child`, `a_child_routing_gap_is_a_fatal_failure`, `a_checkpoint_nesting_a_child_under_a_node_that_is_not_a_subgraph_is_refused` |
+| §9 Subgraphs | `tests/subgraphs.rs`, `tests/nested_interrupts.rs`, `tests/subgraph_streaming.rs` | `SubgraphTests.cs`, `NestedInterruptTests.cs`, `SubgraphStreamingTests.cs` | every test in the first two pairs, among them `the_output_mapper_receives_the_state_the_node_started_with`, `a_transient_child_failure_is_transient_to_the_parent_and_a_retry_reruns_the_whole_child`, `a_child_routing_gap_is_a_fatal_failure`, `a_checkpoint_nesting_a_child_under_a_node_that_is_not_a_subgraph_is_refused`; and `a_resume_that_reaches_a_streaming_child_node_fails_there_like_a_flat_graph` (a child failure that isn't a node failure, in full) |
 | §9 A subgraph's timeout and cancellation | `tests/cancellation.rs` | `CancellationTests.cs` | `a_subgraph_nodes_timeout_fails_it_and_nests_where_the_child_stopped`, `cancelled_inside_a_subgraph_nests_the_childs_checkpoint_and_resumes_there` |
 | §10 Freezing and resuming | `src/checkpoint.rs`, `tests/nested_interrupts.rs`, `tests/human_signals.rs` | `StateGraphInterruptionTests.cs`, `StateGraphRecoveryTests.cs`, `NestedInterruptTests.cs`, `HumanSignalTests.cs` | `run_freezes_at_the_interrupt_boundary_and_flushes_to_the_store`, `resume_injects_field_overrides_and_completes_the_graph`, `resume_without_a_checkpoint_fails`, `resume_of_an_already_resumed_checkpoint_fails`, `a_completed_checkpoint_cannot_be_resumed`, `a_failed_checkpoint_can_only_be_resumed_once_per_failure`, `a_rejection_continues_at_the_reject_route` |
 | §10 Waits, signals and wakes | `tests/event_waits.rs`, `tests/wake_through_resume.rs` | `EventWaitTests.cs`, `WakeThroughResumeTests.cs` | every test in both pairs |
@@ -366,6 +367,7 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 | §13 Leases | `tests/thread_leases.rs` | `ThreadLeaseTests.cs` | every test in both files |
 | §13 Recovery | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_crash_mid_run_is_recovered_and_the_node_in_flight_runs_again_with_the_same_key`, `a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_for_no_thread`, `a_live_lease_refuses_a_recovery_with_or_without_a_lease_of_its_own`, `of_two_recoveries_one_runs`, `every_idempotency_key_fixture_holds` (.NET `An_Idempotency_Key_Fixture_Holds`); fixtures `idempotency-key/` |
 | §14 The scheduler | `tests/scheduler.rs`, `tests/scheduler_engine.rs` | `Scheduling/RunSchedulerTests.cs`, `Scheduling/SchedulerEngineTests.cs` | `every_shared_case` (.NET `Shared_case`), and every test in `scheduler_engine.rs`; fixtures `scheduler/` |
+| §15 A thread with no checkpoint | `src/checkpoint.rs`, `tests/end_thread.rs`, `tests/durable_execution.rs`, `tests/run_events.rs` | `StateGraphInterruptionTests.cs`, `EndThreadTests.cs`, `DurableExecutionTests.cs`, `RunEventsTests.cs` | `resume_without_a_checkpoint_fails`, `an_unknown_thread_is_refused`, `a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_for_no_thread`, `a_thread_with_no_checkpoint_is_refused_with_its_message_once_by_resume_end_and_recover` |
 | §16 Events | `tests/run_events.rs`, `tests/hop_limit.rs` | `RunEventsTests.cs`, `HopLimitTests.cs` | `a_flat_run_with_a_retry_and_a_boundary_emits_the_documented_sequence`, `a_subgraph_boundary_and_its_resume_emit_the_documented_sequence`, `a_refused_streaming_node_is_started_and_completed_as_failed`, `the_trip_is_a_run_event_between_the_last_node_and_the_checkpoint`, `a_streaming_run_sends_nothing_for_the_refused_node` |
 | §16 Streaming | `src/checkpoint.rs`, `tests/cancellation.rs` | `StateGraphInterruptionTests.cs`, `StateGraphRecoveryTests.cs`, `CancellationTests.cs` | `run_streaming_emits_tokens_and_lifecycle_chunks_and_completes`, `run_streaming_emits_an_error_chunk_when_a_fallible_node_gives_up`, `a_cancelled_stream_ends_with_no_node_end_for_the_stopped_node` (.NET `RunStreaming_Emits_Tokens_And_Lifecycle_Chunks_And_Completes`, `RunStreaming_Emits_An_Error_Chunk_When_A_Fallible_Node_Gives_Up`, `A_Cancelled_Stream_Ends_With_No_NodeEnd_For_The_Stopped_Node`) |
 
@@ -375,7 +377,7 @@ A rule changed in one engine must come with its twin test changed in the other, 
 
 ### 19. Differences Found, and the Decisions
 
-Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
+Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D10 and D11 are fixed. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
 
 #### Behaviour that differs between the engines
 
@@ -384,21 +386,21 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - .NET: a plain `Failed("no outgoing edge condition matched for node '<node>'")` (`dotnet/src/Datalium.Strata/Graph/CompiledGraph.Interruption.cs:1525` and `:1592`), so a caller can only match the message. The message is the same in both. (Run.)
 - Options: (a) add `GraphExecutionResult<TState>.NoMatchingEdge(string Node) : Failed` in .NET, as `NodeFailed` is; (b) record it as an allowed difference.
 - **Recommendation: (a).** It is additive (code matching `Failed` still catches it), so it can land before rc.1 or in a 1.x.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): .NET returns `GraphExecutionResult<TState>.NoMatchingEdge(Node) : Failed` from both sites, after a node commits and at a boundary or wait as it freezes, with the same message; a subgraph child's routing gap still fails its node fatally with that message (sections 5 and 15).
 
 **D2. A resume, end or recovery of a thread with no checkpoint.**
 - Rust: `StrataError::NodeNotFound("no checkpoint found for thread '<id>'")` (`checkpoint.rs:1608`, `:3320`, `:3545`). Its `Display`, which the run event, the span and the logs carry, wraps the message again: `node 'no checkpoint found for thread '<id>'' not found` (`observability.rs:2621`).
 - .NET: `Failed("no checkpoint found for thread '<id>'")` (`CompiledGraph.Interruption.cs:367`, `CompiledGraph.End.cs:71`, `CompiledGraph.Recovery.cs:102`). (Run.)
 - Options: (a) Rust returns `ExecutionAborted` with the .NET message, as for its other refusals; (b) keep `NodeNotFound` but give it the plain message; (c) record it.
 - **Recommendation: (a), before rc.1:** it changes what a Rust caller matches, which rc.1 is the last chance to do. The doubled text is a defect either way.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): Rust returns `ExecutionAborted("no checkpoint found for thread '<id>'")` from all three paths, the text .NET's `Failed` has, and the run event and span carry it once. `NodeNotFound` is left for a node the run can't find (section 15).
 
 **D3. A subgraph's child that fails for a reason other than a node failure.** The message goes into the parent's `failed` checkpoint (`error`), so the other engine and the CLI read it.
 - Rust: `subgraph '<name>' failed: <Debug of the error>`, e.g. `subgraph 'Work' failed: ExecutionAborted("node 'Talk' is a streaming node …")` (`rust/strata-core/src/subgraph.rs:260`).
 - .NET: `subgraph '<name>': <message>`, e.g. `subgraph 'Work': node 'Talk' is a streaming node …` (`dotnet/src/Datalium.Strata/Graph/Subgraph.cs:164-165`). A map item's failure (no subgraph name) differs the same way. (Run.)
 - Options: (a) Rust uses the error's message (`observability::error_message`) and .NET's form; (b) record it.
 - **Recommendation: (a).** The tests check only substrings (`subgraph_streaming.rs`, `SubgraphStreamingTests.cs`), which is why it survived; the fix pins the full text in both.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): Rust uses the error's message in .NET's form, `subgraph '<name>': <message>`, and a map item's is the message alone; the tests pin the full text in both engines (section 9, rule 5).
 
 **D4. A state that can't be serialized when the loop saves it** (before a durable run's first node, after a node, at a freeze, a failure, a cancellation, a subgraph's progress).
 - Rust: `Failed { error: ExecutionAborted("failed to persist state …" / "failed to freeze state …") }` (`checkpoint.rs:1415`, `:2488`, `:2555`, `:2605`, `:2731`, `:2956`, `:3028`, `:3097`, `:3147`), then a durable run's `failed` in place of its `running`.
@@ -447,14 +449,14 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - Rust accepts it (`graph.rs:398-412`, `parallel.rs:114-120`): a node named `""` compiles and runs, and a branch named `""` runs at path `G/` with the key `t/G/#1`, which STRATA-SPEC-005's key grammar (a segment of one or more characters) doesn't allow. The validator checks neither, so `strata graph validate` accepts both. (Run.)
 - Options: (a) the shared validator reports a blank node or branch name as `STRATA_ERR_INVALID_NAME`, with a fixture in `graph-validation/`, so both engines and the CLI refuse it; (b) only Rust's builder refuses it; (c) record it.
 - **Recommendation: (a), before rc.1.** It is a refusal that could break a graph that compiles today, which is rc.1's to make.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): both validators report a node or branch name that is empty or only whitespace as `STRATA_ERR_INVALID_NAME`, beside the `/` check, with one text in both engines; the fixture `graph-validation/blank-name.json` is read by both engines and the CLI. .NET's builder still refuses one when it is added (STRATA-SPEC-004, "Implementation Status").
 
 **D11. Which configuration error `compile` reports first.**
 - A duplicate branch name: Rust names the first repeat (`graph.rs:1057-1063`), .NET the first name that has a duplicate (`StateGraph.cs:866-870`): for branches `a, b, b, a`, `'b'` against `'a'`.
 - Rust walks groups in `HashMap` order (`graph.rs:1050`), so with two bad groups which one it names can change from run to run. The order of the categories differs too (`graph.rs:1043-1149`, `StateGraph.cs:850-911`). (Read.)
 - Options: (a) both check in node order and name the first repeat; (b) record that the first error is unspecified.
 - **Recommendation: (a) for Rust's `HashMap` order,** which isn't deterministic; (b) for the rest.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): both engines check groups, recovery policies and timeouts in node declaration order, then names that aren't nodes in ordinal order, and name a duplicate branch where it first repeats; the order of the kinds of check stays unspecified (section 3, rule 4).
 
 **D12. Smaller differences.**
 - An override given as both a string and a typed value: Rust names the smallest such key (`checkpoint.rs:177-184`), .NET the first in insertion order (`dotnet/src/Datalium.Strata/Interruption/HumanSignal.cs:87-91`).
@@ -469,13 +471,12 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - **T3. A signal's default reviewer:** only .NET tests it (`HumanSignalTests.cs`, `A_Signal_Built_With_An_Initializer_Records_Its_Reviewer`); Rust never builds `HumanSignal::new`.
 - **T4. A timer's refusal text** is asserted in full only in .NET (`EventWaitTests.cs`, `The_Wrong_Answer_To_A_Wait_Is_Refused_And_Writes_Nothing`); Rust asserts its start (`event_waits.rs`).
 - **T5. Edge order** (section 5, rule 1) with two edges that both match, or an edge after an unconditional one: no test in either engine. The "else" is tested (`conditional_edge_routes_based_on_runtime_state`).
-- **T6. Routing at a freeze** (section 5, rule 4): a boundary whose conditional edge picks `next_node`, and a routing gap at a boundary or wait (`Failed`, nothing frozen). Neither engine tests either directly.
+- **T6. Routing at a freeze** (section 5, rule 4): a boundary whose conditional edge picks `next_node`. Neither engine tests it directly. A routing gap at a boundary or wait is tested in both (`a_routing_gap_at_a_boundary_or_a_wait_fails_before_anything_is_frozen`).
 - **T7. Maps at run time:** a map's own timeout, a map that is a boundary or has a fallback, a `Quorum(n)` above the item count, `FirstMatching`, and `cancel_siblings_on_failure` false. Neither engine tests them; the group versions are tested.
 - **T8. Ending:** three races lost in a row (`thread '<id>' kept changing while it was being ended`), and a timed-out end that loses its race. Neither engine.
-- **T9. Message texts no test pins** in either engine: `was already resumed` (both check only the result), a subgraph's generic child failure (D3), the "no checkpoint" text through `Display` (D2).
+- **T9. Message texts no test pins** in either engine: `was already resumed` (both check only the result). A subgraph's generic child failure (D3) and the "no checkpoint" text (D2) are pinned in both now.
 - **T10. Identity and migration on the durable paths:** a `running`, `completed` or claim checkpoint of a graph with an identity (the lifecycle fixtures have no `graph`), and a migration through `recover`, `recover_stale` or `end` (D6). Neither engine.
 - **T11. Lease and scheduler edges:** a lease released after a run that fails; a `NotAdmitted` run making no span (both assert no events only); `recover_stale` refusing a graph that isn't durable, and `max_recoveries` / `MaxRecoveries` of 0. Neither engine.
-- **T12. Blank names** (D10): neither engine.
 
 ---
 
@@ -484,7 +485,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 | ID | Change |
 |:---|:-------|
 | FR-SG-01 to FR-SG-13 | None. This spec states them normatively, from what both engines do |
-| FR-SG-02 | None. .NET gains a `NoMatchingEdge` result before `1.0.0-rc.1` (D1) |
+| FR-SG-02 | None. .NET gained a `NoMatchingEdge` result before `1.0.0-rc.1` (D1, fixed) |
 | FR-SG-07 | None. No default hop limit, and no 1.x release may add one (section 6) |
 | FR-SG-08 | Wording: a `NodeContext` has no deadline of its own. The deadline reaches a node through its cancellation token (section 4.2) |
 | OI-006 | Resolved. The open decisions (section 19) are decided one by one |
@@ -509,5 +510,23 @@ Written after the build, from both engines' code at `0e592d6`. It changes no beh
 - `design/28`: an ended checkpoint's version is `1.4.0` or higher.
 - `design/49`: the Rust twin of the .NET cancelled-run test exists.
 - STRATA-SPEC-002: the checkpoint store is asynchronous.
+
+**Changed 2026-11-30, for `1.0.0-rc.1`: D1, D2, D3, D10 and D11 fixed** in both engines, each with twin tests (section 19). What changed:
+
+- **D1:** .NET's `GraphExecutionResult<TState>.NoMatchingEdge(Node)`, a `Failed`, for a routing gap (sections 5 and 15). Additive.
+- **D2:** Rust's resume, end and recovery of a thread with no checkpoint return `ExecutionAborted` with .NET's message, not `NodeNotFound`, whose `Display` doubled it (section 15). A Rust caller that matched `NodeNotFound` for it must match `ExecutionAborted`.
+- **D3:** Rust's subgraph child failure that isn't a node failure reads `subgraph '<name>': <message>`, and a map item's is the message alone, as in .NET (section 9). The text goes into the parent's `failed` checkpoint; no wire format changes.
+- **D10:** both validators refuse a blank node or branch name, `STRATA_ERR_INVALID_NAME`, with a shared fixture (STRATA-SPEC-004). A Rust graph with one no longer compiles.
+- **D11:** both engines check configuration in node declaration order and name the first repeated branch (section 3, rule 4).
+
+**Mutation checks** (break the fix, run the tests, restore it), with the number of tests that failed:
+
+| Fix | Broken how | Rust | .NET |
+|:--|:--|:--|:--|
+| D1 | .NET's two sites return a plain `Failed`; Rust's `NoMatchingEdge` replaced by `ExecutionAborted` with the same text | 3 | 4 |
+| D2 | Rust's three sites back to `NodeNotFound`; .NET's three messages changed to the doubled text | 5 | 7 |
+| D3 | Rust back to `subgraph '<name>' failed: <Debug>`; .NET changed to the same form | 3 | 3 |
+| D10 | The blank check removed from each validator | 2 | 1 |
+| D11 | Rust back to hash order; .NET back to dictionary order and the first duplicated name | 1 | 2 |
 
 **Not covered:** the CLI, which runs no graph (FR-CLI-10 and FR-CLI-11 are deprecated), the AI package's agents, and the hosting drivers, which call the entry points above.

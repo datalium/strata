@@ -251,12 +251,12 @@ async fn resuming_a_thread_with_no_checkpoint_fails_and_the_stream_ends_empty() 
     assert!(chunks.is_empty());
     match result {
         GraphExecutionResult::Failed {
-            error: StrataError::NodeNotFound(message),
+            error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("no checkpoint found"), "{message}");
+            assert_eq!(message, "no checkpoint found for thread 't'");
         }
-        _ => panic!("expected Failed(NodeNotFound)"),
+        _ => panic!("expected Failed(ExecutionAborted)"),
     }
 }
 

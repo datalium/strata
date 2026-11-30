@@ -905,6 +905,32 @@ async fn a_map_is_one_hop_and_each_item_counts_its_own() {
     }));
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_item_whose_child_fails_other_than_at_a_node_is_named_with_the_childs_message() {
+    // STRATA-SPEC-006, section 9, rule 5: a routing gap, not a node failure.
+    // The item's message is the child's, and the map adds the item's name.
+    let gap = Arc::new(
+        StateGraph::<Probe>::new()
+            .add_node("assess", |probe: Probe| passed(probe, "assess"))
+            .add_node("summarize", |probe: Probe| passed(probe, "summarize"))
+            .add_conditional_edge("assess", "summarize", |_: &Probe| false)
+            .compile()
+            .unwrap(),
+    );
+    let graph = mapping(gap, MapOptions::new(), None).compile().unwrap();
+
+    let (result, _) = run(&graph, case(&["a"])).await;
+
+    assert_eq!(
+        node_failed(result),
+        (
+            "Investigate".to_string(),
+            1,
+            "item 'a': no outgoing edge condition matched for node 'assess'".to_string()
+        )
+    );
+}
+
 // --- Compile-time checks -----------------------------------------------------------
 
 fn compilation_failure(graph: StateGraph<Case>) -> String {

@@ -153,7 +153,7 @@ public class ResumeStreamingTests
         var (chunks, result) = await Resume(FlatGraph(), new InMemoryCheckpointStore(), Approve());
 
         Assert.Empty(chunks);
-        Assert.Contains("no checkpoint found", Assert.IsType<GraphExecutionResult<Job>.Failed>(result).Message);
+        Assert.Equal("no checkpoint found for thread 't'", Assert.IsType<GraphExecutionResult<Job>.Failed>(result).Message);
     }
 
     [Fact]

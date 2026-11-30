@@ -95,20 +95,40 @@ public static class GraphValidator
     private const string Slash = "'/' separates the names in a node's path";
 
     /// <summary>
-    /// Every node of a level whose name contains <c>/</c>, in node order. A map item's key can't either, but
-    /// it comes from the state, so the map checks it when it runs (<c>design/27-Map-Fan-Out.md</c>).
+    /// What a blank name is told: each name in a node's path is a segment of STRATA-SPEC-005's key grammar,
+    /// which can't be empty, and a name of only whitespace names nothing anyone can read.
+    /// </summary>
+    private const string Blank = "a name in a node's path needs a character other than whitespace";
+
+    /// <summary>
+    /// Why <paramref name="name"/> can't be a node's or a branch's name: blank (empty or only whitespace, as
+    /// <see cref="string.IsNullOrWhiteSpace"/> decides it, and as Rust's <c>str::trim</c> does: both use
+    /// Unicode's <c>White_Space</c>), or holding <c>/</c>. <see langword="null"/> when it can.
+    /// </summary>
+    private static string? InvalidNameReason(string name) =>
+        string.IsNullOrWhiteSpace(name) ? $"is blank; {Blank}"
+        : name.Contains('/', StringComparison.Ordinal) ? $"contains '/'; {Slash}"
+        : null;
+
+    /// <summary>
+    /// Every node of a level whose name is blank or contains <c>/</c>, in node order. A map item's key can't
+    /// contain <c>/</c> or be empty either, but it comes from the state, so the map checks it when it runs
+    /// (<c>design/27-Map-Fan-Out.md</c>).
     /// </summary>
     private static void AddNameErrors(GraphTopology topology, string prefix, ValidationResult result)
     {
         var at = prefix.Length == 0 ? string.Empty : $" in '{prefix[..^1]}'";
-        foreach (var node in topology.Nodes.Where(node => node.Contains('/', StringComparison.Ordinal)))
+        foreach (var node in topology.Nodes)
         {
-            result.Errors.Add(new ValidationError(
-                ValidationErrorKind.InvalidName,
-                "STRATA_ERR_INVALID_NAME",
-                prefix + node,
-                null,
-                $"Node name '{node}'{at} contains '/'; {Slash}."));
+            if (InvalidNameReason(node) is { } why)
+            {
+                result.Errors.Add(new ValidationError(
+                    ValidationErrorKind.InvalidName,
+                    "STRATA_ERR_INVALID_NAME",
+                    prefix + node,
+                    null,
+                    $"Node name '{node}'{at} {why}."));
+            }
         }
     }
 
@@ -198,8 +218,8 @@ public static class GraphValidator
     }
 
     /// <summary>
-    /// A group's branches, in order: a name with <c>/</c> where it first appears, and one error per name used
-    /// more than once, where it first repeats.
+    /// A group's branches, in order: a blank name or one with <c>/</c> where it first appears, and one error
+    /// per name used more than once, where it first repeats.
     /// </summary>
     private static void AddBranchErrors(string group, IReadOnlyList<GraphBranch> branches, ValidationResult result)
     {
@@ -208,14 +228,14 @@ public static class GraphValidator
         foreach (var name in branches.Select(branch => branch.Name))
         {
             var first = seen.Add(name);
-            if (first && name.Contains('/', StringComparison.Ordinal))
+            if (first && InvalidNameReason(name) is { } why)
             {
                 result.Errors.Add(new ValidationError(
                     ValidationErrorKind.InvalidName,
                     "STRATA_ERR_INVALID_NAME",
                     group,
                     name,
-                    $"Parallel group '{group}' has a branch named '{name}', which contains '/'; {Slash}."));
+                    $"Parallel group '{group}' has a branch named '{name}', which {why}."));
             }
 
             if (!first && reported.Add(name))

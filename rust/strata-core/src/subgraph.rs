@@ -249,14 +249,16 @@ pub(crate) fn child_failure(
             ))),
             child: failed.map(Box::new),
         },
-        StrataError::NoMatchingEdge(node) => {
-            let message = format!("no outgoing edge condition matched for node '{node}'");
+        // Any other failure (a routing gap, a refusal, a store's failure) is
+        // its message, after the subgraph's name: the same text in both
+        // engines, which the parent's `failed` checkpoint keeps.
+        other => {
+            let message = crate::observability::error_message(&other);
             NodeError::Fatal(match subgraph {
                 Some(name) => format!("subgraph '{name}': {message}"),
                 None => message,
             })
             .into()
         }
-        other => NodeError::Fatal(say(format!("failed: {other:?}"))).into(),
     }
 }

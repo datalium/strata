@@ -94,7 +94,9 @@ public class StateGraphInterruptionTests
         var store = new InMemoryCheckpointStore();
 
         var result = await graph.ResumeAsync("does-not-exist", HumanSignal.Reject(""), store);
-        Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result);
+        Assert.Equal(
+            "no checkpoint found for thread 'does-not-exist'",
+            Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result).Message);
     }
 
     [Fact]
@@ -149,8 +151,32 @@ public class StateGraphInterruptionTests
         var store = new InMemoryCheckpointStore();
         var result = await graph.RunAsync("thread", 1, store);
 
-        var failed = Assert.IsType<GraphExecutionResult<int>.Failed>(result);
-        Assert.Contains("A", failed.Message);
+        var failed = Assert.IsType<GraphExecutionResult<int>.NoMatchingEdge>(result);
+        Assert.Equal("A", failed.Node);
+        Assert.Equal("no outgoing edge condition matched for node 'A'", failed.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_Routing_Gap_At_A_Boundary_Or_A_Wait_Fails_Before_Anything_Is_Frozen(bool wait)
+    {
+        // STRATA-SPEC-006, section 5, rule 4: a boundary or a wait routes when it freezes, and no match fails
+        // the run with nothing frozen.
+        var graph = (wait
+                ? new StateGraph<int>().AddWaitForEvent("A", "approved")
+                : new StateGraph<int>().AddNode("A", s => s).AddInterruptBoundary("A"))
+            .AddNode("B", s => s)
+            .AddConditionalEdge("A", "B", _ => false)
+            .Compile();
+
+        var store = new InMemoryCheckpointStore();
+        var result = await graph.RunAsync("t", 1, store);
+
+        var failed = Assert.IsType<GraphExecutionResult<int>.NoMatchingEdge>(result);
+        Assert.Equal("A", failed.Node);
+        Assert.Equal("no outgoing edge condition matched for node 'A'", failed.Message);
+        Assert.Null(store.Load("t"));
     }
 
     public sealed record RetryState(int Attempts);

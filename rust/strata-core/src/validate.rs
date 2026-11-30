@@ -51,8 +51,9 @@ pub enum ValidationErrorKind {
     // A new kind goes last, in the same order as .NET's: inserting one changes
     // the number `as` gives the kinds after it, which cargo-semver-checks reports
     // (enum_no_repr_variant_discriminant_changed).
-    /// A node's or a branch's name contains `/`, which separates the names in
-    /// a node's path and its idempotency key
+    /// A node's or a branch's name is blank (empty or only whitespace), or
+    /// contains `/`, which separates the names in a node's path and its
+    /// idempotency key
     /// (`design/22-Graph-Structure-In-Definitions.md`,
     /// `design/Arch-Specs/STRATA-SPEC-005.md`, section 10.2).
     InvalidName,
@@ -191,25 +192,44 @@ fn validate_level(
 /// path, so `G/b` could be a node or branch `b` of group `G`.
 const SLASH: &str = "'/' separates the names in a node's path";
 
-/// Every node of a level whose name contains `/`, in node order. A map item's
-/// key can't either, but it comes from the state, so the map checks it when it
-/// runs (`design/27-Map-Fan-Out.md`).
+/// What a blank name is told: each name in a node's path is a segment of
+/// STRATA-SPEC-005's key grammar, which can't be empty, and a name of only
+/// whitespace names nothing anyone can read.
+const BLANK: &str = "a name in a node's path needs a character other than whitespace";
+
+/// Why `name` can't be a node's or a branch's name: blank (empty or only
+/// whitespace, as .NET's `string.IsNullOrWhiteSpace` decides it: both use
+/// Unicode's `White_Space`), or holding `/`. `None` when it can.
+fn invalid_name_reason(name: &str) -> Option<String> {
+    if name.trim().is_empty() {
+        Some(format!("is blank; {BLANK}"))
+    } else if name.contains('/') {
+        Some(format!("contains '/'; {SLASH}"))
+    } else {
+        None
+    }
+}
+
+/// Every node of a level whose name is blank or contains `/`, in node order.
+/// A map item's key can't contain `/` or be empty either, but it comes from
+/// the state, so the map checks it when it runs (`design/27-Map-Fan-Out.md`).
 fn add_name_errors(graph: &GraphDefinition, q: &Qualify<'_>, result: &mut ValidationResult) {
     for node in &graph.nodes {
-        if node.name.contains('/') {
-            let name = &node.name;
-            let at = match q.0.strip_suffix('/') {
-                Some(level) => format!(" in '{level}'"),
-                None => String::new(),
-            };
-            result.errors.push(ValidationError {
-                kind: ValidationErrorKind::InvalidName,
-                code: "STRATA_ERR_INVALID_NAME",
-                message: format!("Node name '{name}'{at} contains '/'; {SLASH}."),
-                node: q.name(name),
-                related_node: None,
-            });
-        }
+        let name = &node.name;
+        let Some(why) = invalid_name_reason(name) else {
+            continue;
+        };
+        let at = match q.0.strip_suffix('/') {
+            Some(level) => format!(" in '{level}'"),
+            None => String::new(),
+        };
+        result.errors.push(ValidationError {
+            kind: ValidationErrorKind::InvalidName,
+            code: "STRATA_ERR_INVALID_NAME",
+            message: format!("Node name '{name}'{at} {why}."),
+            node: q.name(name),
+            related_node: None,
+        });
     }
 }
 
@@ -284,14 +304,14 @@ fn add_group_errors(graph: &GraphDefinition, q: &Qualify<'_>, result: &mut Valid
         for branch in branches {
             let name = branch.name.as_str();
             let first = seen.insert(name);
-            if first && name.contains('/') {
+            if first && let Some(why) = invalid_name_reason(name) {
                 result.errors.push(ValidationError {
                     kind: ValidationErrorKind::InvalidName,
                     code: "STRATA_ERR_INVALID_NAME",
                     node: group.clone(),
                     related_node: Some(name.to_string()),
                     message: format!(
-                        "Parallel group '{group}' has a branch named '{name}', which contains '/'; {SLASH}."
+                        "Parallel group '{group}' has a branch named '{name}', which {why}."
                     ),
                 });
             }
@@ -809,6 +829,38 @@ mod fixture_tests {
                 "Parallel group 'Investigate' has more than one branch named 'logs/app'.",
                 "Node name 'Apply/Fix' in 'Remediate' contains '/'; '/' separates the names in a node's path.",
                 "Node name 'Read/Item' in 'Fan/*' contains '/'; '/' separates the names in a node's path.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_blank_node_or_branch_name_is_rejected_at_every_level() {
+        // STRATA-SPEC-005, section 10.2: a name is a segment of a node's path
+        // and its key, so it needs a character other than whitespace. A
+        // repeated blank branch is reported once, then as a duplicate.
+        let result = validate(&load("graph-validation", "blank-name.json"));
+        assert_eq!(
+            summary(&result),
+            [
+                ("STRATA_ERR_INVALID_NAME", "", None),
+                ("STRATA_ERR_INVALID_NAME", "Investigate", Some("")),
+                ("STRATA_ERR_INVALID_NAME", "Investigate", Some("  ")),
+                ("STRATA_ERR_DUPLICATE_BRANCH", "Investigate", Some("")),
+                ("STRATA_ERR_INVALID_NAME", "Remediate/ ", None),
+                ("STRATA_ERR_INVALID_NAME", "Fan/*/\t", None),
+            ]
+        );
+        assert_eq!(result.errors[0].kind, ValidationErrorKind::InvalidName);
+        let messages: Vec<&str> = result.errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "Node name '' is blank; a name in a node's path needs a character other than whitespace.",
+                "Parallel group 'Investigate' has a branch named '', which is blank; a name in a node's path needs a character other than whitespace.",
+                "Parallel group 'Investigate' has a branch named '  ', which is blank; a name in a node's path needs a character other than whitespace.",
+                "Parallel group 'Investigate' has more than one branch named ''.",
+                "Node name ' ' in 'Remediate' is blank; a name in a node's path needs a character other than whitespace.",
+                "Node name '\t' in 'Fan/*' is blank; a name in a node's path needs a character other than whitespace.",
             ]
         );
     }

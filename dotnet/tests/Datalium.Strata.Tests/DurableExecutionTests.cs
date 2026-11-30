@@ -545,6 +545,7 @@ public class DurableExecutionTests(ITestOutputHelper output)
         var result = await graph.RunAsync("t", new Job(string.Empty), store);
 
         // The run gave up with nothing to say where; the thread says it failed at the node it was running.
+        Assert.Equal("A", Assert.IsType<GraphExecutionResult<Job>.NoMatchingEdge>(result).Node);
         Assert.Equal("no outgoing edge condition matched for node 'A'", Refused(result));
         var log = await Log(store, "t");
         Assert.Equal(["running:->A", "failed:A>A"], log.Select(Shape));

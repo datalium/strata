@@ -942,10 +942,29 @@ where
         node
     }
 
+    /// `names` in node declaration order, then any that aren't nodes, in byte
+    /// order: the order `.compile()` checks configuration in, so which error it
+    /// names doesn't depend on hashing (STRATA-SPEC-006, section 3, rule 4).
+    fn in_node_order<'a>(&'a self, names: impl IntoIterator<Item = &'a String>) -> Vec<&'a String> {
+        let names: HashSet<&String> = names.into_iter().collect();
+        let mut ordered: Vec<&String> = self
+            .node_order
+            .iter()
+            .filter(|name| names.contains(name))
+            .collect();
+        let mut rest: Vec<&String> = names
+            .into_iter()
+            .filter(|name| !self.node_order.contains(name))
+            .collect();
+        rest.sort();
+        ordered.extend(rest);
+        ordered
+    }
+
     /// `.compile()`'s wait rules (`design/29-Event-Waits-And-Timers.md`): no
     /// zero delay or timeout, no timeout route without a timeout, and no name
     /// that is both a wait node and an interrupt boundary. Checked in node
-    /// order, then boundary names in byte order, so the first error doesn't
+    /// order, then the boundaries in node order, so the first error doesn't
     /// depend on hashing.
     fn check_waits(&self) -> Result<(), StrataError> {
         for name in &self.node_order {
@@ -973,9 +992,7 @@ where
                 )));
             }
         }
-        let mut boundaries: Vec<&String> = self.interrupt_boundaries.iter().collect();
-        boundaries.sort();
-        for name in boundaries {
+        for name in self.in_node_order(&self.interrupt_boundaries) {
             if self.waits.contains_key(name) {
                 continue;
             }
@@ -1047,7 +1064,10 @@ where
         }
         let identity = options.identity()?;
 
-        for (group, shape) in &self.parallel_groups {
+        // Groups, policies and timeouts in node order, so with two errors of
+        // one kind the first declared is named every time.
+        for group in self.in_node_order(self.parallel_groups.keys()) {
+            let shape = &self.parallel_groups[group];
             let branches = &shape.branches;
             if branches.is_empty() {
                 return Err(StrataError::CompilationFailed(format!(
@@ -1104,7 +1124,8 @@ where
 
         self.check_waits()?;
 
-        for (node, policy) in &self.recovery_policies {
+        for node in self.in_node_order(self.recovery_policies.keys()) {
+            let policy = &self.recovery_policies[node];
             if self.nodes.get(node).map(|entry| entry.kind) != Some(NodeKind::Fallible) {
                 return Err(StrataError::CompilationFailed(format!(
                     "recovery policy set for '{node}', which is not a fallible node"
@@ -1128,7 +1149,8 @@ where
             }
         }
 
-        for (node, timeout) in &self.timeouts {
+        for node in self.in_node_order(self.timeouts.keys()) {
+            let timeout = &self.timeouts[node];
             if !self.nodes.contains_key(node) {
                 return Err(StrataError::CompilationFailed(format!(
                     "timeout set for '{node}', which does not exist"

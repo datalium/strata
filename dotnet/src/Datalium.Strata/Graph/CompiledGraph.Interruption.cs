@@ -1522,8 +1522,7 @@ public sealed partial class CompiledGraph<TState>
                 var lookup = NextNodeAfter(current, state, out var nextNode);
                 if (lookup == NextNodeLookup.Unmatched)
                 {
-                    return new GraphExecutionResult<TState>.Failed(
-                        $"no outgoing edge condition matched for node '{current}'");
+                    return new GraphExecutionResult<TState>.NoMatchingEdge(current);
                 }
 
                 var checkpoint = CheckpointSchema.Versioned(new Checkpoint
@@ -1589,8 +1588,7 @@ public sealed partial class CompiledGraph<TState>
             }
             if (afterLookup == NextNodeLookup.Unmatched)
             {
-                return new GraphExecutionResult<TState>.Failed(
-                    $"no outgoing edge condition matched for node '{current}'");
+                return new GraphExecutionResult<TState>.NoMatchingEdge(current);
             }
 
             // The node committed and an edge leads on: a durable level says where it is now, before the next

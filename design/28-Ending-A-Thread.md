@@ -389,7 +389,7 @@ Built 2026-10-06 in both engines, every store adapter and the CLI, in one change
 **Where it diverged, or filled a gap, and why:**
 
 - **The metadata key names are public constants.** .NET `ThreadEnd.ReasonKey`, `ThreadEnd.EndedByKey` and `ThreadEnd.Requested`; Rust `END_REASON_KEY`, `ENDED_BY_KEY` and `END_REQUESTED` in `checkpoint`. That way StrataOps can filter on them without retyping the strings.
-- **A refusal's error type in Rust** is `ExecutionAborted`, as for every refused resume, except a missing checkpoint, which is `NodeNotFound`, the error a resume returns for one.
+- **A refusal's error type in Rust** is `ExecutionAborted`, as for every refused resume. ~~A missing checkpoint was `NodeNotFound`, the error a resume returned for one.~~ Since 2026-11-30 (STRATA-SPEC-006, D2) a missing checkpoint is `ExecutionAborted` too, with .NET's message, `no checkpoint found for thread '<id>'`, for a resume, an end and a recovery alike. `NodeNotFound`'s `Display`, which the run event and the span carry, had wrapped that message in `node '…' not found`.
 - **One insert statement where it was natural.** Rust's SQLite store and both Postgres stores now insert with `INSERT … SELECT … FROM (SELECT COALESCE(MAX(sequence), -1) …) latest WHERE expected IS NULL OR latest.sequence = expected`, so their `save` is the conditional save with no expected sequence. .NET's EF Core store keeps its `save` statement and adds a second one for the conditional save. The rows written are unchanged: the shared row fixtures still pass.
 - **Redis's `LoadLatestAsync` / `load_latest`** reads the list's last element and its length in one `MULTI` / atomic pipeline, so the sequence and the checkpoint can't disagree.
 

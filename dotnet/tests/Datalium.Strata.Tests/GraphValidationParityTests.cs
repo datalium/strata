@@ -207,6 +207,35 @@ public class GraphValidationParityTests
     }
 
     [Fact]
+    public void A_Blank_Node_Or_Branch_Name_Is_Rejected_At_Every_Level()
+    {
+        // STRATA-SPEC-005, section 10.2: a name is a segment of a node's path and its key, so it needs a
+        // character other than whitespace. A repeated blank branch is reported once, then as a duplicate.
+        var result = GraphValidator.Validate(LoadTopology("blank-name.json"));
+        Assert.Equal(
+            [
+                ("STRATA_ERR_INVALID_NAME", "", null),
+                ("STRATA_ERR_INVALID_NAME", "Investigate", ""),
+                ("STRATA_ERR_INVALID_NAME", "Investigate", "  "),
+                ("STRATA_ERR_DUPLICATE_BRANCH", "Investigate", ""),
+                ("STRATA_ERR_INVALID_NAME", "Remediate/ ", null),
+                ("STRATA_ERR_INVALID_NAME", "Fan/*/\t", null),
+            ],
+            Summary(result));
+        Assert.Equal(ValidationErrorKind.InvalidName, result.Errors[0].Kind);
+        Assert.Equal(
+            [
+                "Node name '' is blank; a name in a node's path needs a character other than whitespace.",
+                "Parallel group 'Investigate' has a branch named '', which is blank; a name in a node's path needs a character other than whitespace.",
+                "Parallel group 'Investigate' has a branch named '  ', which is blank; a name in a node's path needs a character other than whitespace.",
+                "Parallel group 'Investigate' has more than one branch named ''.",
+                "Node name ' ' in 'Remediate' is blank; a name in a node's path needs a character other than whitespace.",
+                "Node name '\t' in 'Fan/*' is blank; a name in a node's path needs a character other than whitespace.",
+            ],
+            result.Errors.Select(error => error.Message));
+    }
+
+    [Fact]
     public void A_Guarded_Loop_With_No_Way_Out_Is_Rejected()
     {
         // Every node is reachable and every loop guarded, but every node has an outgoing edge, so no
