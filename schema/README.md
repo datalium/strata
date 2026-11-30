@@ -69,6 +69,11 @@ their edges however they like.
   in a subgraph's node (`Remediate/Apply/Fix`) and in a map template's node
   (`Fan/*/Read/Item`): four `STRATA_ERR_INVALID_NAME` errors, with the
   branch's followed by its `STRATA_ERR_DUPLICATE_BRANCH`.
+  `blank-name` (STRATA-SPEC-005, section 10.2) has an empty top-level node
+  name, a group with an empty branch name used twice and one of two spaces,
+  and whitespace-only names in a subgraph (`Remediate/ `) and a map template
+  (`Fan/*/` and a tab): five `STRATA_ERR_INVALID_NAME` errors, with the empty
+  branch's duplicate after the group's two.
   `map-template-errors` (`design/27-Map-Fan-Out.md`) pins how a map's template
   is validated: a map quorum of 0 (`Vote`), an orphan in a template
   (`Investigate/*/Stray`, the `*` standing for the item), and an unguarded
