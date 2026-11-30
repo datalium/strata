@@ -79,7 +79,7 @@ public sealed class McpClient : IAsyncDisposable
     /// <summary>
     /// The server's tools as a Strata tool provider, for <see cref="ToolRegistry.Register"/>: each under
     /// <see cref="McpToolOptions.Prefix"/> + its name, described by its description (else its title), with its input
-    /// schema as its parameters. A call returns the result as text (<see cref="McpToolResult.ToText"/>).
+    /// schema as its parameters. A call returns the result as text (<see cref="McpToolResult.ToToolText"/>).
     /// </summary>
     /// <exception cref="ToolNotFoundException">An <see cref="McpToolOptions.Include"/> name the server didn't list.</exception>
     public IStrataToolProvider ToolProvider(McpToolOptions? options = null)
@@ -174,13 +174,7 @@ public sealed class McpClient : IAsyncDisposable
 
     private async Task OpenAsync(CancellationToken cancellationToken)
     {
-        McpChannel channel = _server switch
-        {
-            StdioMcpServer stdio => StdioChannel.Start(stdio, _options),
-            StreamMcpServer streams => new LineChannel(streams.FromServer, streams.ToServer, _options),
-            HttpMcpServer http => new HttpChannel(http, _options),
-            _ => throw new ArgumentException($"an MCP server of type {_server.GetType().Name} isn't one Strata can reach"),
-        };
+        var channel = _server.Open(_options);
         _channel = channel;
         await NegotiateAsync(channel, cancellationToken).ConfigureAwait(false);
     }
@@ -627,7 +621,7 @@ public sealed class McpClient : IAsyncDisposable
             }
 
             var result = await _client.CallToolAsync(serverName, arguments, cancellationToken).ConfigureAwait(false);
-            return result.ToText();
+            return result.ToToolText();
         }
     }
 }

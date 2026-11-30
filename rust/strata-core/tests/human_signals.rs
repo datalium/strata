@@ -13,7 +13,7 @@ use std::time::Duration;
 use datalium_strata::checkpoint::{
     CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal, LevelSignals,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata::parallel::ParallelBranches;
@@ -775,9 +775,9 @@ async fn every_retry_of_a_resumed_subgraph_sees_the_same_decision() {
 // --- Persistence ---------------------------------------------------------------
 
 /// A config with a fresh channel observer, and the receiver its events arrive on.
-fn observed() -> (RunConfig, mpsc::UnboundedReceiver<RunEvent>) {
+fn observed() -> (RunOptions, mpsc::UnboundedReceiver<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
-    (RunConfig::new().with_observer(observer), events)
+    (RunOptions::new().with_observer(observer), events)
 }
 
 /// Every event the channel delivers, until it ends after `RunCompleted`.
@@ -880,7 +880,7 @@ async fn a_cancelled_run_after_an_approval_carries_the_decision() {
             "t",
             approve("alice"),
             store.clone(),
-            RunConfig::new().with_cancellation(token.clone())
+            RunOptions::new().with_cancellation(token.clone())
         ),
         async {
             started.notified().await;

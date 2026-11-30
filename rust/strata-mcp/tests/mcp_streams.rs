@@ -71,7 +71,10 @@ async fn a_modern_server_is_probed_and_every_request_carries_meta() {
 
     assert_eq!(client.protocol_version(), "2026-07-28");
     assert_eq!(client.server_info().unwrap().name, "fixture");
-    assert_eq!(client.server_info().unwrap().version, "1.2.3");
+    assert_eq!(
+        client.server_info().unwrap().version.as_deref(),
+        Some("1.2.3")
+    );
     assert_eq!(client.instructions(), Some("Use echo to echo."));
     assert_eq!(client.tools().len(), 12);
     assert_eq!(script.methods(), ["server/discover", "tools/list"]);
@@ -281,8 +284,8 @@ async fn a_tool_set_takes_a_prefix_and_an_include_and_refuses_an_unknown_one() {
     let set = client
         .tool_set(
             McpToolOptions::new()
-                .prefix("fx.")
-                .include(["fail", "echo"]),
+                .with_prefix("fx.")
+                .with_include(["fail", "echo"]),
         )
         .unwrap();
     // The server's order, not the include's.
@@ -295,7 +298,7 @@ async fn a_tool_set_takes_a_prefix_and_an_include_and_refuses_an_unknown_one() {
     );
 
     let error = client
-        .tool_set(McpToolOptions::new().include(["echo", "nope"]))
+        .tool_set(McpToolOptions::new().with_include(["echo", "nope"]))
         .err()
         .unwrap();
     assert!(matches!(error, StrataError::ToolNotFound(name) if name == "nope"));
@@ -357,7 +360,7 @@ async fn mcp_tools_sit_beside_strata_tools_with_subsets_and_middleware() {
     registry
         .register_mcp(
             client
-                .tool_set(McpToolOptions::new().prefix("fx."))
+                .tool_set(McpToolOptions::new().with_prefix("fx."))
                 .unwrap(),
         )
         .unwrap()
@@ -407,7 +410,7 @@ async fn register_mcp_registers_all_or_nothing() {
     registry
         .register_mcp(
             client
-                .tool_set(McpToolOptions::new().include(["slow"]))
+                .tool_set(McpToolOptions::new().with_include(["slow"]))
                 .unwrap(),
         )
         .unwrap();
@@ -433,7 +436,7 @@ async fn mcp_tool_names_are_static_and_a_reconnect_reuses_them() {
         registry
             .register_mcp(
                 client
-                    .tool_set(McpToolOptions::new().prefix("static."))
+                    .tool_set(McpToolOptions::new().with_prefix("static."))
                     .unwrap(),
             )
             .unwrap();

@@ -87,7 +87,7 @@ async fn create() {
     let missing = format!("docs-cloud-create-{}", std::process::id());
     assert!(store.load(&missing).await.unwrap().is_none());
     assert!(
-        datalium_strata_cloud::Decisions::new(cloud).is_ok(),
+        datalium_strata_cloud::StrataCloudDecisions::new(cloud).is_ok(),
         "the decisions client takes the same options"
     );
 }
@@ -158,9 +158,9 @@ async fn decision_worker() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // docs:begin guides/persistence/strata-cloud/decision-worker
-    use datalium_strata_cloud::{DecisionWorker, Decisions};
+    use datalium_strata_cloud::{DecisionWorker, StrataCloudDecisions};
 
-    let decisions = Decisions::new(cloud.clone()).expect("the options are valid");
+    let decisions = StrataCloudDecisions::new(cloud.clone()).expect("the options are valid");
     let mut worker = DecisionWorker::new(graph.clone(), store.clone(), decisions)
         .with_thread_id_prefix("refund-")
         .with_on_handled(|handled| {
@@ -193,7 +193,7 @@ async fn decision_worker() -> Result<(), Box<dyn std::error::Error>> {
 #[tokio::test]
 async fn host() {
     use datalium_strata::CancellationToken;
-    use datalium_strata_cloud::{DecisionWorker, Decisions};
+    use datalium_strata_cloud::{DecisionWorker, StrataCloudDecisions};
     use datalium_strata_host::{Host, WakeDriver};
 
     // A port nothing listens on: the drivers fail their calls, wait, and try
@@ -209,7 +209,7 @@ async fn host() {
         .task("decisions", move |shutdown| {
             let (graph, store, cloud) = (graph.clone(), store.clone(), cloud.clone());
             async move {
-                let decisions = Decisions::new(cloud).map_err(|e| e.to_string())?;
+                let decisions = StrataCloudDecisions::new(cloud).map_err(|e| e.to_string())?;
                 DecisionWorker::new(graph, store, decisions)
                     .with_thread_id_prefix("refund-")
                     .run(shutdown)

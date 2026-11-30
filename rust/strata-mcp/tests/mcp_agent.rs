@@ -88,7 +88,7 @@ async fn tools(script: &Script) -> ToolRegistry {
     registry
         .register_mcp(
             client
-                .tool_set(McpToolOptions::new().prefix("fx."))
+                .tool_set(McpToolOptions::new().with_prefix("fx."))
                 .unwrap(),
         )
         .unwrap();

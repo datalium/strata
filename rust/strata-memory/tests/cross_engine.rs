@@ -39,7 +39,9 @@ use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
 use datalium_strata_memory::history::SqliteHistoryStore;
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::schema_versions;
-use datalium_strata_memory::{Deltas, Offload, PostgresStoreOptions, SqliteStoreOptions};
+use datalium_strata_memory::{
+    DeltaOptions, OffloadOptions, PostgresStoreOptions, SqliteStoreOptions,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -127,13 +129,13 @@ impl Database {
     async fn open(&self) -> Arc<dyn Store> {
         let scenario = scenario();
         let threshold = scenario["current"]["offload_threshold"].as_u64().unwrap() as usize;
-        let offload = Offload::new().with_threshold(threshold);
+        let offload = OffloadOptions::new().with_threshold(threshold);
         match self {
             Self::Sqlite(path) => Arc::new(
                 SqliteCheckpointStore::open_with(
                     path,
                     SqliteStoreOptions::new()
-                        .with_deltas(Deltas::new())
+                        .with_deltas(DeltaOptions::new())
                         .with_offload(offload),
                 )
                 .unwrap(),
@@ -142,7 +144,7 @@ impl Database {
                 PostgresCheckpointStore::connect_with(
                     &in_schema(url, schema),
                     PostgresStoreOptions::new()
-                        .with_deltas(Deltas::new())
+                        .with_deltas(DeltaOptions::new())
                         .with_offload(offload),
                 )
                 .await

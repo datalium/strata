@@ -21,9 +21,10 @@ use crate::checkpoint::{CheckpointStore, GraphExecutionResult, RunRefs};
 use crate::graph::{CompiledGraph, NodeError};
 use crate::node::{AttemptInputs, BoxFuture, Suspension};
 use crate::parallel::{
-    BranchOutcomes, BranchWork, FanOut, Join, JoinKind, Launch, Noun, PartialResults, run_fan_out,
+    BranchOutcomes, BranchWork, FanOut, JoinKind, JoinPolicy, Launch, Noun, PartialResults,
+    run_fan_out,
 };
-use crate::schema::{GraphDefinition, GraphJoinDef};
+use crate::schema::{GraphDefinition, GraphJoinDefinition};
 use crate::subgraph::{AttemptError, CapturingStore, Step, child_failure};
 
 /// How a map runs its items and decides it is done
@@ -38,7 +39,7 @@ pub struct MapOptions<T> {
     item_timeout: Option<Duration>,
     cancel_siblings_on_failure: bool,
     partial: PartialResults,
-    join: Join<T>,
+    join: JoinPolicy<T>,
     max_items: Option<usize>,
 }
 
@@ -49,7 +50,7 @@ impl<T> Default for MapOptions<T> {
             item_timeout: None,
             cancel_siblings_on_failure: true,
             partial: PartialResults::FailGroup,
-            join: Join::all(),
+            join: JoinPolicy::all(),
             max_items: None,
         }
     }
@@ -98,7 +99,7 @@ impl<T> MapOptions<T> {
         self.with_partial(PartialResults::KeepSucceeded)
     }
 
-    pub fn with_join(mut self, join: Join<T>) -> Self {
+    pub fn with_join(mut self, join: JoinPolicy<T>) -> Self {
         self.join = join;
         self
     }
@@ -126,7 +127,7 @@ impl<T> MapOptions<T> {
         self.partial
     }
 
-    pub fn join(&self) -> &Join<T> {
+    pub fn join(&self) -> &JoinPolicy<T> {
         &self.join
     }
 
@@ -136,11 +137,11 @@ impl<T> MapOptions<T> {
 
     /// The join the definition exports: `None` for the default (`All`,
     /// failing the map).
-    pub(crate) fn join_def(&self) -> Option<GraphJoinDef> {
+    pub(crate) fn join_def(&self) -> Option<GraphJoinDefinition> {
         if self.join.kind() == JoinKind::All && self.partial == PartialResults::FailGroup {
             return None;
         }
-        Some(GraphJoinDef {
+        Some(GraphJoinDefinition {
             policy: self.join.kind(),
             count: self.join.count(),
             condition: self.join.description().map(str::to_string),
@@ -156,7 +157,7 @@ impl<T> MapOptions<T> {
 #[derive(Debug, Clone)]
 pub(crate) struct MapShape {
     pub(crate) template: GraphDefinition,
-    pub(crate) join: Option<GraphJoinDef>,
+    pub(crate) join: Option<GraphJoinDefinition>,
     pub(crate) boundary: Option<Suspension>,
     pub(crate) max_concurrency: usize,
     pub(crate) item_timeout: Option<Duration>,

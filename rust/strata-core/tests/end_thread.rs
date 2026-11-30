@@ -14,7 +14,7 @@ use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
     LatestCheckpoint, ThreadEnd,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{
     RunEvent, RunEventChannel, RunEventKind, RunMode, RunOutcome,
@@ -386,7 +386,7 @@ async fn ending_an_interrupted_thread_writes_an_ended_checkpoint_where_it_stood(
             "t",
             wire_transfer(),
             store.clone(),
-            RunConfig::new().with_metadata("tenant", "acme"),
+            RunOptions::new().with_metadata("tenant", "acme"),
         )
         .await;
 
@@ -396,7 +396,7 @@ async fn ending_an_interrupted_thread_writes_an_ended_checkpoint_where_it_stood(
                 "t",
                 ThreadEnd::by("oncall"),
                 store.clone(),
-                RunConfig::new().with_metadata("incident", "INC-7"),
+                RunOptions::new().with_metadata("incident", "INC-7"),
             )
             .await,
     );
@@ -438,7 +438,7 @@ async fn ending_matches_the_shared_ended_fixture() {
                 "thread_ended_demo",
                 ThreadEnd::by("oncall"),
                 store.clone(),
-                RunConfig::new(),
+                RunOptions::new(),
             )
             .await,
     );
@@ -458,7 +458,7 @@ async fn ending_a_nested_wait_ends_every_level_and_matches_the_shared_fixture() 
             "thread_nested_ended_demo",
             order(),
             store.clone(),
-            RunConfig::new().with_metadata("tenant", "acme"),
+            RunOptions::new().with_metadata("tenant", "acme"),
         )
         .await;
 
@@ -517,7 +517,7 @@ async fn ending_a_cancelled_thread_drops_the_cancel_reason() {
                 "t",
                 wire_transfer(),
                 store.clone(),
-                RunConfig::new().with_cancellation(token),
+                RunOptions::new().with_cancellation(token),
             )
             .await,
         GraphExecutionResult::Cancelled {
@@ -544,7 +544,7 @@ async fn ending_an_ended_thread_returns_the_same_result_and_writes_nothing() {
                 "t",
                 ThreadEnd::by("oncall"),
                 store.clone(),
-                RunConfig::new(),
+                RunOptions::new(),
             )
             .await,
     );
@@ -556,7 +556,7 @@ async fn ending_an_ended_thread_returns_the_same_result_and_writes_nothing() {
                 "t",
                 ThreadEnd::by("someone-else"),
                 store.clone(),
-                RunConfig::new(),
+                RunOptions::new(),
             )
             .await,
     );
@@ -673,7 +673,12 @@ async fn an_end_that_loses_to_another_end_returns_its_result() {
     other.push(log.latest("t"));
     ended(
         graph
-            .end_with("t", ThreadEnd::by("first"), other.clone(), RunConfig::new())
+            .end_with(
+                "t",
+                ThreadEnd::by("first"),
+                other.clone(),
+                RunOptions::new(),
+            )
             .await,
     );
     let theirs = other.latest("t");
@@ -681,7 +686,7 @@ async fn an_end_that_loses_to_another_end_returns_its_result() {
 
     ended(
         graph
-            .end_with("t", ThreadEnd::by("second"), store, RunConfig::new())
+            .end_with("t", ThreadEnd::by("second"), store, RunOptions::new())
             .await,
     );
 
@@ -754,7 +759,7 @@ async fn an_end_is_observed_as_a_run_that_was_cancelled_because_it_ended() {
                 "t",
                 ThreadEnd::new(),
                 store.clone(),
-                RunConfig::new().with_observer(observer),
+                RunOptions::new().with_observer(observer),
             )
             .await,
     );
@@ -780,7 +785,7 @@ async fn an_end_is_observed_as_a_run_that_was_cancelled_because_it_ended() {
                 "t",
                 ThreadEnd::new(),
                 store.clone(),
-                RunConfig::new().with_observer(observer),
+                RunOptions::new().with_observer(observer),
             )
             .await,
     );

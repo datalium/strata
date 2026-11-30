@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeZone, Utc};
 use datalium_strata::checkpoint::{CancelReason, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::lease::LeaseOptions;
-use datalium_strata::scheduler::{RunScheduler, SchedulerOptions};
+use datalium_strata::scheduler::{RunScheduler, RunSchedulerOptions};
 use datalium_strata::store::{CheckpointQuery, CheckpointStore, ThreadQuery, ThreadState};
 use datalium_strata::{CancellationToken, StrataError};
 use datalium_strata_memory::{InMemoryCheckpointStore, SqliteCheckpointStore};
@@ -155,7 +155,7 @@ impl Worker {
 
     // docs:begin guides/production/multiple-workers/handle
     async fn handle(&self, thread_id: &str) {
-        let config = RunConfig::new().with_lease(LeaseOptions::new(self.owner.clone(), TTL));
+        let config = RunOptions::new().with_lease(LeaseOptions::new(self.owner.clone(), TTL));
         let result = self
             .graph
             .run_with(
@@ -282,13 +282,13 @@ async fn show_running(store: &SqliteCheckpointStore) {
 async fn show_running_threads() {
     let store = Arc::new(SqliteCheckpointStore::open_in_memory().expect("the store opens"));
     let leased =
-        RunConfig::new().with_lease(LeaseOptions::new("worker-a", Duration::from_secs(30)));
+        RunOptions::new().with_lease(LeaseOptions::new("worker-a", Duration::from_secs(30)));
 
     // invoice-7 is in Draft under worker-a's lease, and invoice-9 in Draft with no lease.
     let (held, unleased) = (Gate::default(), Gate::default());
     let runs = [
         ("invoice-7", held.clone(), leased.clone()),
-        ("invoice-9", unleased.clone(), RunConfig::new()),
+        ("invoice-9", unleased.clone(), RunOptions::new()),
     ]
     .map(|(thread, gate, config)| {
         let (graph, store) = (invoices("worker-a", Some(gate)), store.clone());
@@ -335,7 +335,7 @@ async fn show_running_threads() {
                     "receipt-1",
                     Invoice::new("receipt-1"),
                     store,
-                    RunConfig::new(),
+                    RunOptions::new(),
                 )
                 .await
         })
@@ -368,13 +368,13 @@ async fn show_running_threads() {
 async fn scheduler() {
     // docs:begin guides/production/multiple-workers/scheduler
     let scheduler = RunScheduler::new(
-        SchedulerOptions::new(8)
+        RunSchedulerOptions::new(8)
             .with_tenant_limit(2)
             .with_reservation(5, 2),
     )
     .expect("valid scheduler options");
 
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_lease(LeaseOptions::new("worker-a", Duration::from_secs(30)))
         .with_scheduler(scheduler.clone())
         .with_priority(5)

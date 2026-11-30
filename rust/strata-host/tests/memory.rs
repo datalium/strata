@@ -114,7 +114,7 @@ async fn until(what: &str, mut condition: impl FnMut() -> bool) {
 
 async fn ids(store: &InMemoryMemoryStore, namespace: &str, tenant: &str) -> Vec<String> {
     store
-        .list(&MemoryQuery::new(namespace).tenant(tenant))
+        .list(&MemoryQuery::new(namespace).with_tenant(tenant))
         .await
         .unwrap()
         .records

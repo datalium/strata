@@ -266,7 +266,9 @@ fn deltas_and_offload() {
 
     use datalium_strata::graph::{CheckpointPolicy, CompileOptions, StateGraph};
     use datalium_strata::store::CheckpointStore;
-    use datalium_strata_memory::{Deltas, Offload, SqliteCheckpointStore, SqliteStoreOptions};
+    use datalium_strata_memory::{
+        DeltaOptions, OffloadOptions, SqliteCheckpointStore, SqliteStoreOptions,
+    };
     use serde::{Deserialize, Serialize};
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -278,8 +280,8 @@ fn deltas_and_offload() {
     #[tokio::main]
     async fn main() {
         let options = SqliteStoreOptions::new()
-            .with_deltas(Deltas::new()) // a whole row every 16
-            .with_offload(Offload::new()); // values of 64 KiB or more, into this file
+            .with_deltas(DeltaOptions::new()) // a whole row every 16
+            .with_offload(OffloadOptions::new()); // values of 64 KiB or more, into this file
         let store = Arc::new(
             SqliteCheckpointStore::open_with("reports.sqlite", options).expect("the file opens"),
         );
@@ -378,17 +380,21 @@ fn deltas_and_offload() {
 
 #[tokio::test]
 async fn filesystem_blobs() {
-    use datalium_strata_memory::{Deltas, Offload, SqliteCheckpointStore, SqliteStoreOptions};
+    use datalium_strata_memory::{
+        DeltaOptions, OffloadOptions, SqliteCheckpointStore, SqliteStoreOptions,
+    };
 
     let path = temp_path("blobs.sqlite");
     delete(&path, Some(Path::new("blobs")));
 
     // docs:begin guides/persistence/retention-and-storage-size/filesystem-blobs
-    use datalium_strata_memory::FileSystemBlobStore;
+    use datalium_strata_memory::FileSystemCheckpointBlobStore;
 
     let options = SqliteStoreOptions::new()
-        .with_deltas(Deltas::new())
-        .with_offload(Offload::new().with_blobs(Arc::new(FileSystemBlobStore::new("blobs"))));
+        .with_deltas(DeltaOptions::new())
+        .with_offload(
+            OffloadOptions::new().with_blobs(Arc::new(FileSystemCheckpointBlobStore::new("blobs"))),
+        );
     // docs:end guides/persistence/retention-and-storage-size/filesystem-blobs
 
     let store = Arc::new(SqliteCheckpointStore::open_with(&path, options).expect("the file opens"));

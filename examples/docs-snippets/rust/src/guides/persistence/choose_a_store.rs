@@ -137,13 +137,14 @@ async fn store_options() -> TestResult {
     let url = sandbox.instead_of("postgres://strata:strata@localhost:5432/strata");
     // docs:begin guides/persistence/choose-a-store/store-options
     use datalium_strata_memory::{
-        Deltas, GroupCommit, Offload, PostgresCheckpointStore, PostgresStoreOptions,
+        DeltaOptions, GroupCommitOptions, OffloadOptions, PostgresCheckpointStore,
+        PostgresStoreOptions,
     };
 
     let options = PostgresStoreOptions::new()
-        .with_group_commit(GroupCommit::new())
-        .with_deltas(Deltas::new())
-        .with_offload(Offload::new());
+        .with_group_commit(GroupCommitOptions::new())
+        .with_deltas(DeltaOptions::new())
+        .with_offload(OffloadOptions::new());
     let checkpoints = PostgresCheckpointStore::connect_with(url, options).await?;
     // docs:end guides/persistence/choose-a-store/store-options
 

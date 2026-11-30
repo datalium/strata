@@ -556,6 +556,8 @@ Built 2026-10-10 in both engines, every store adapter, both decision workers and
   - Not writing the `completed` checkpoint fails 17.
   - A worker that doesn't know the `running` refusal fails 1.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** `RecoverOptions::with_config` is `with_run`, as .NET's `RecoverOptions.Run`; `with_config` is a deprecated forward. The hosting drivers' own `with_config` is unchanged.
+
 ## Not built (deliberately out of scope)
 
 - **Per-branch and per-item progress** inside a parallel group or a map: they checkpoint at the join and re-run whole.

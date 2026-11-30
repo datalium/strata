@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, RunObserver};
 use datalium_strata::streaming::StreamChunkType;
@@ -183,7 +183,7 @@ async fn events() {
             "order-2001",
             Order::new(40),
             store,
-            RunConfig::new()
+            RunOptions::new()
                 .with_metadata("tenant", "acme")
                 .with_observer(observer),
         )
@@ -272,7 +272,7 @@ async fn observer() {
             "order-2002",
             Order::new(40),
             store,
-            RunConfig::new().with_observer(Arc::new(ConsoleObserver)),
+            RunOptions::new().with_observer(Arc::new(ConsoleObserver)),
         )
         .await;
     // docs:end guides/production/observability/observer

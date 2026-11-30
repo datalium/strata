@@ -20,7 +20,7 @@ use datalium_strata::checkpoint::{
     EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, LeaseAttempt, LeaseOptions,
     ThreadLease, ThreadPage, ThreadQuery, ThreadState,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{
     CheckpointPolicy, CompileOptions, CompiledGraph, NodeError, StateGraph,
 };
@@ -447,8 +447,8 @@ fn fan_outs(journal: &Arc<Journal>) -> StateGraph<Job> {
 
 // --- Helpers -----------------------------------------------------------------
 
-fn leased(owner: &str) -> RunConfig {
-    RunConfig::new().with_lease(LeaseOptions::new(owner, TTL))
+fn leased(owner: &str) -> RunOptions {
+    RunOptions::new().with_lease(LeaseOptions::new(owner, TTL))
 }
 
 fn completed(result: GraphExecutionResult<Job>) -> Job {
@@ -565,7 +565,7 @@ async fn crash(
     store: &Arc<LeaseStore>,
     thread_id: &str,
     path: &str,
-    config: RunConfig,
+    config: RunOptions,
 ) {
     let process = Process::new(store);
     journal.die_at(thread_id, path, &process);
@@ -655,7 +655,7 @@ async fn a_run_without_the_policy_writes_nothing_between_nodes() {
             "t",
             job(),
             store.clone(),
-            RunConfig::new().with_run_id("run-1"),
+            RunOptions::new().with_run_id("run-1"),
         )
         .await;
 
@@ -851,7 +851,7 @@ async fn a_failed_node_a_cancellation_and_a_hop_limit_leave_their_own_checkpoint
                 "cancelled",
                 job(),
                 store.clone(),
-                RunConfig::new().with_cancellation(token)
+                RunOptions::new().with_cancellation(token)
             )
             .await,
         GraphExecutionResult::Cancelled { .. }
@@ -1035,7 +1035,7 @@ async fn a_running_thread_refuses_a_resume_and_a_signal() {
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     let before = shapes(&store, "t");
 
     let refusal =
@@ -1096,7 +1096,7 @@ async fn a_crash_mid_run_is_recovered_and_the_node_in_flight_runs_again_with_the
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
 
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
 
     // Nothing after the node in flight reached the store.
     assert_eq!(shapes(&store, "t"), ["running:->A", "running:A>B"]);
@@ -1196,7 +1196,7 @@ async fn a_crash_inside_a_subgraph_re_enters_the_child_at_its_node_in_flight() {
     let journal = Journal::new();
     let graph = with_subgraph(&journal);
 
-    crash(&graph, &journal, &store, "t", "Work/Y", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "Work/Y", RunOptions::new()).await;
     assert_eq!(
         shapes(&store, "t").last().unwrap(),
         "running:Work>Work / running:X>Y"
@@ -1226,7 +1226,7 @@ async fn a_crash_in_a_childs_first_node_re_enters_the_child_from_its_input() {
     let journal = Journal::new();
     let graph = with_subgraph(&journal);
 
-    crash(&graph, &journal, &store, "t", "Work/X", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "Work/X", RunOptions::new()).await;
     assert_eq!(shapes(&store, "t").last().unwrap(), "running:Before>Work");
 
     let result = graph.recover("t", store.clone()).await;
@@ -1267,7 +1267,7 @@ async fn a_crash_inside_a_group_or_a_map_runs_every_branch_and_item_again() {
         &store,
         "group",
         "Group/b2",
-        RunConfig::new(),
+        RunOptions::new(),
     )
     .await;
     assert_eq!(
@@ -1287,7 +1287,7 @@ async fn a_crash_inside_a_group_or_a_map_runs_every_branch_and_item_again() {
         &store,
         "map",
         "Fan/k1/Then",
-        RunConfig::new(),
+        RunOptions::new(),
     )
     .await;
     assert_eq!(
@@ -1381,7 +1381,7 @@ async fn a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_
             .compile_with(durable().with_graph_id("billing"))
             .unwrap(),
     );
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     let before = shapes(&store, "t");
 
     let plain = chain(&journal, &["A", "B", "C"])
@@ -1448,7 +1448,7 @@ async fn of_two_recoveries_one_runs() {
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     let loaded = store.load_latest("t").await.unwrap().unwrap();
 
     assert_eq!(
@@ -1479,11 +1479,11 @@ async fn the_driver_skips_a_live_lease_and_recovers_a_thread_whose_lease_expired
         &store,
         "live",
         "B",
-        RunConfig::new().with_lease(LeaseOptions::new("worker-9", Duration::from_secs(3600))),
+        RunOptions::new().with_lease(LeaseOptions::new("worker-9", Duration::from_secs(3600))),
     )
     .await;
     let live_until = store.held("live").unwrap().expires_at;
-    let options = || RecoverOptions::new().with_config(leased("worker-2"));
+    let options = || RecoverOptions::new().with_run(leased("worker-2"));
 
     // Both are held: nothing is recovered, and nothing is written.
     let early = graph
@@ -1525,7 +1525,7 @@ async fn without_leases_the_driver_needs_an_age_and_recovers_only_threads_older_
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     let five_minutes = || RecoverOptions::new().with_stale_after(Duration::from_secs(300));
 
     // Only the caller knows how long its nodes take.
@@ -1559,8 +1559,8 @@ async fn a_stop_token_recovers_no_more_threads_and_lets_the_one_in_flight_finish
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "a", "B", RunConfig::new()).await;
-    crash(&graph, &journal, &store, "b", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "a", "B", RunOptions::new()).await;
+    crash(&graph, &journal, &store, "b", "B", RunOptions::new()).await;
     let later = Utc::now() + chrono::Duration::minutes(10);
     let stop = CancellationToken::new();
     let five_minutes = || RecoverOptions::new().with_stale_after(Duration::from_secs(300));
@@ -1614,7 +1614,7 @@ async fn the_driver_lists_its_own_graphs_threads_by_metadata_and_counts_recoveri
         )
     };
     let billing = named("billing");
-    let tenant = |tenant: &str| RunConfig::new().with_metadata("tenant", tenant);
+    let tenant = |tenant: &str| RunOptions::new().with_metadata("tenant", tenant);
     crash(&billing, &journal, &store, "acme-1", "B", tenant("acme")).await;
     crash(&billing, &journal, &store, "acme-2", "B", tenant("acme")).await;
     crash(&billing, &journal, &store, "other", "B", tenant("other")).await;
@@ -1654,7 +1654,7 @@ async fn the_driver_stops_recovering_a_thread_that_keeps_dying() {
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     let options = || {
         RecoverOptions::new()
             .with_stale_after(Duration::ZERO)
@@ -1705,7 +1705,7 @@ async fn the_driver_recovers_up_to_its_concurrency_at_once_and_reports_in_listin
     let rendezvous = Rendezvous::new(2);
     let graph = meeting(&journal, &rendezvous);
     for thread in ["t1", "t2", "t3", "t4"] {
-        crash(&graph, &journal, &store, thread, "B", RunConfig::new()).await;
+        crash(&graph, &journal, &store, thread, "B", RunOptions::new()).await;
     }
     let listed: Vec<String> = store
         .list_threads(&ThreadQuery::default().with_states([ThreadState::Running]))
@@ -1748,7 +1748,7 @@ async fn with_concurrency_the_driver_still_recovers_no_more_than_its_limit() {
     let graph = line(&journal, &["A", "B", "C"]);
     let threads = ["t1", "t2", "t3", "t4", "t5"];
     for thread in threads {
-        crash(&graph, &journal, &store, thread, "B", RunConfig::new()).await;
+        crash(&graph, &journal, &store, thread, "B", RunOptions::new()).await;
     }
     let options = || RecoverOptions::new().with_stale_after(Duration::ZERO);
 
@@ -1791,7 +1791,7 @@ async fn the_driver_skips_a_live_thread_without_loading_it() {
         &store,
         "live",
         "B",
-        RunConfig::new().with_lease(LeaseOptions::new("worker-9", Duration::from_secs(3600))),
+        RunOptions::new().with_lease(LeaseOptions::new("worker-9", Duration::from_secs(3600))),
     )
     .await;
     store.advance(TTL + Duration::from_millis(1));
@@ -1801,7 +1801,7 @@ async fn the_driver_skips_a_live_thread_without_loading_it() {
         .recover_stale(
             process.clone(),
             store.now(),
-            RecoverOptions::new().with_config(leased("worker-2")),
+            RecoverOptions::new().with_run(leased("worker-2")),
         )
         .await
         .unwrap();
@@ -1824,7 +1824,7 @@ async fn an_application_limits_its_own_recoveries_by_the_public_count() {
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     assert_eq!(recoveries_of(&store.latest("t")), 0);
 
     let mut recoveries = 0;
@@ -1930,11 +1930,15 @@ async fn a_recovery_says_so_in_its_events() {
     let store = LeaseStore::new();
     let journal = Journal::new();
     let graph = line(&journal, &["A", "B", "C"]);
-    crash(&graph, &journal, &store, "t", "B", RunConfig::new()).await;
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
     let (observer, events) = RunEventChannel::new();
 
     graph
-        .recover_with("t", store.clone(), RunConfig::new().with_observer(observer))
+        .recover_with(
+            "t",
+            store.clone(),
+            RunOptions::new().with_observer(observer),
+        )
         .await;
 
     let events = events_of(events).await;
@@ -2020,7 +2024,7 @@ async fn a_durable_run_writes_what_the_shared_fixtures_hold() {
         &store,
         "thread_running_demo",
         "B",
-        RunConfig::new(),
+        RunOptions::new(),
     )
     .await;
     assert_matches_fixture("running.json", store.latest("thread_running_demo"));
@@ -2035,7 +2039,7 @@ async fn a_durable_run_writes_what_the_shared_fixtures_hold() {
         &store,
         "thread_nested_running_demo",
         "Work/Y",
-        RunConfig::new(),
+        RunOptions::new(),
     )
     .await;
     assert_matches_fixture(
@@ -2205,7 +2209,7 @@ async fn every_idempotency_key_fixture_holds() {
                         run.thread_id,
                         job(),
                         store.clone(),
-                        RunConfig::new().with_run_id(run.run_id),
+                        RunOptions::new().with_run_id(run.run_id),
                     )
                     .await
             }

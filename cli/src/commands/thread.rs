@@ -90,7 +90,7 @@ pub async fn list(
     }
     if let Some(due_by) = due_by {
         // Waiting threads whose timer or timeout is due (design/29-Event-Waits-And-Timers.md).
-        query = query.due_by(due_by);
+        query = query.with_due_by(due_by);
     }
     if let Some(status) = status {
         // The thread's state: a resumed thread is no longer `interrupted`.

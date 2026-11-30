@@ -5,8 +5,8 @@ use std::process::ExitCode;
 
 use datalium_strata::parallel::PartialResults;
 use datalium_strata::schema::{
-    GraphDefinition, GraphInterruptDef, GraphJoinDef, GraphNodeDef, GraphNodeKind, GraphWaitDef,
-    WaitKind,
+    GraphDefinition, GraphInterruptDefinition, GraphJoinDefinition, GraphNodeDefinition,
+    GraphNodeKind, GraphWaitDefinition, WaitKind,
 };
 use datalium_strata::validate::{self, ValidationErrorKind, ValidationResult};
 use ratatui::Terminal;
@@ -431,7 +431,7 @@ fn render_ascii(graph: &GraphDefinition) -> String {
 /// A join other than the default, with its count, condition and partial mode
 /// (`design/26-Parallel-Group-Controls-And-Joins.md`), as `, join …`; empty
 /// for none.
-fn join_annotation(join: Option<&GraphJoinDef>) -> String {
+fn join_annotation(join: Option<&GraphJoinDefinition>) -> String {
     join.map(|join| {
         let count = join.count.map(|n| format!(" {n}")).unwrap_or_default();
         let condition = join
@@ -500,7 +500,7 @@ fn composite_nodes(graph: &GraphDefinition) -> Vec<String> {
 fn boundary_annotation(
     graph: &GraphDefinition,
     name: &str,
-    interrupt: &GraphInterruptDef,
+    interrupt: &GraphInterruptDefinition,
 ) -> String {
     let route = |condition: &str| {
         graph
@@ -530,7 +530,7 @@ fn boundary_annotation(
 
 /// A parallel group's, subgraph's, map's or wait node's line; `None` for a
 /// plain node.
-fn kind_annotation(node: &GraphNodeDef) -> Option<String> {
+fn kind_annotation(node: &GraphNodeDefinition) -> Option<String> {
     match node.kind? {
         GraphNodeKind::ParallelGroup => {
             let branches: Vec<&str> = node
@@ -580,7 +580,7 @@ fn kind_annotation(node: &GraphNodeDef) -> Option<String> {
 /// What a wait node waits for (`design/29-Event-Waits-And-Timers.md`): `wait
 /// for event deployment.finished, times out after 1h`, `timer, 5m`, `timer,
 /// until a time from the state`.
-fn wait_annotation(wait: &GraphWaitDef) -> String {
+fn wait_annotation(wait: &GraphWaitDefinition) -> String {
     match wait.kind {
         WaitKind::Timer => match wait.delay_ms {
             Some(delay) => format!("timer, {}", duration_text(delay)),

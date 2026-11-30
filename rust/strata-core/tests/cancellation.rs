@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
@@ -152,11 +152,11 @@ fn signal(note: Option<&str>) -> HumanSignal {
     }
 }
 
-fn cancel_with(token: &CancellationToken) -> RunConfig {
-    RunConfig::new().with_cancellation(token.clone())
+fn cancel_with(token: &CancellationToken) -> RunOptions {
+    RunOptions::new().with_cancellation(token.clone())
 }
 
-fn already_cancelled() -> RunConfig {
+fn already_cancelled() -> RunOptions {
     let token = CancellationToken::new();
     token.cancel();
     cancel_with(&token)
@@ -288,7 +288,7 @@ fn store() -> Arc<TestStore> {
 fn spawn_run(
     graph: &Arc<CompiledGraph<Doc>>,
     store: &Arc<TestStore>,
-    config: RunConfig,
+    config: RunOptions,
 ) -> tokio::task::JoinHandle<GraphExecutionResult<Doc>> {
     let (graph, store) = (graph.clone(), store.clone());
     tokio::spawn(async move { within(graph.run_with("t", doc(), store, config)).await })
@@ -401,7 +401,7 @@ async fn the_deadline_ends_the_run_as_cancelled_with_reason_deadline() {
         .compile()
         .unwrap();
     let store = store();
-    let config = RunConfig::new().with_deadline(Instant::now() + Duration::from_millis(150));
+    let config = RunOptions::new().with_deadline(Instant::now() + Duration::from_millis(150));
 
     let cancelled = cancelled(within(graph.run_with("t", doc(), store.clone(), config)).await);
 
@@ -421,7 +421,7 @@ async fn a_deadline_already_passed_runs_nothing() {
     let graph = around(|g| g.add_node("Slow", did("slow")), None)
         .compile()
         .unwrap();
-    let config = RunConfig::new().with_deadline(Instant::now() - Duration::from_secs(1));
+    let config = RunOptions::new().with_deadline(Instant::now() - Duration::from_secs(1));
 
     let cancelled = cancelled(within(graph.run_with("t", doc(), store(), config)).await);
 

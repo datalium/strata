@@ -25,11 +25,13 @@ use datalium_strata::store::{
 use rusqlite::{OptionalExtension, TransactionBehavior};
 
 use crate::deltas::{
-    self, CheckpointWriter, Decoded, Deltas, ENCODED_VERSIONS_SQL, Encoding, depth_of,
+    self, CheckpointWriter, Decoded, DeltaOptions, ENCODED_VERSIONS_SQL, Encoding, depth_of,
     listed_version,
 };
-use crate::group_commit::{Flush, GroupCommit, Queue, Row as FlushRow, Verdict, record_saved};
-use crate::offload::{self, BlobStore, Offload};
+use crate::group_commit::{
+    Flush, GroupCommitOptions, Queue, Row as FlushRow, Verdict, record_saved,
+};
+use crate::offload::{self, CheckpointBlobStore, OffloadOptions};
 use crate::read_only;
 use crate::retry::{Failure, FaultHook, fault_at};
 use crate::schema_versions::{self, SchemaStep};
@@ -533,7 +535,7 @@ pub struct SqliteCheckpointStore {
     group: Option<Queue>,
     writer: Option<Arc<CheckpointWriter>>,
     /// Where offloaded values go when not in this file.
-    blobs: Option<Arc<dyn BlobStore>>,
+    blobs: Option<Arc<dyn CheckpointBlobStore>>,
     /// Opened with [`Self::open_read_only`]: every write is refused.
     read_only: bool,
     /// Whether the file has a `checkpoint_blobs` table to read offloaded
@@ -545,9 +547,9 @@ pub struct SqliteCheckpointStore {
 /// Options of [`SqliteCheckpointStore`]. Mirrors the .NET `SqliteStoreOptions`.
 #[derive(Clone, Default)]
 pub struct SqliteStoreOptions {
-    group_commit: Option<GroupCommit>,
-    deltas: Option<Deltas>,
-    offload: Option<Offload>,
+    group_commit: Option<GroupCommitOptions>,
+    deltas: Option<DeltaOptions>,
+    offload: Option<OffloadOptions>,
     fault: Option<FaultHook>,
 }
 
@@ -569,44 +571,44 @@ impl SqliteStoreOptions {
     /// Flushes saves that arrive while another flush runs together, in one
     /// transaction and one sync to disk (`design/41-Checkpoint-Efficiency.md`).
     /// Off by default. A SQLite store runs one flush at a time, whatever
-    /// [`GroupCommit::with_max_concurrent_flushes`] says.
-    pub fn with_group_commit(mut self, group_commit: GroupCommit) -> Self {
+    /// [`GroupCommitOptions::with_max_concurrent_flushes`] says.
+    pub fn with_group_commit(mut self, group_commit: GroupCommitOptions) -> Self {
         self.group_commit = Some(group_commit);
         self
     }
 
     /// The group commit the store runs, if any.
-    pub fn group_commit(&self) -> Option<&GroupCommit> {
+    pub fn group_commit(&self) -> Option<&GroupCommitOptions> {
         self.group_commit.as_ref()
     }
 
     /// Stores a `running` checkpoint as the changes to the thread's previous
-    /// row, with a whole row every [`Deltas::with_full_every`]
+    /// row, with a whole row every [`DeltaOptions::with_full_every`]
     /// (`design/41-Checkpoint-Efficiency.md`, "Deltas"). Off by default. A
     /// store reads rows stored this way whatever its own options say.
-    pub fn with_deltas(mut self, deltas: Deltas) -> Self {
+    pub fn with_deltas(mut self, deltas: DeltaOptions) -> Self {
         self.deltas = Some(deltas);
         self
     }
 
     /// The deltas the store writes, if any.
-    pub fn deltas(&self) -> Option<&Deltas> {
+    pub fn deltas(&self) -> Option<&DeltaOptions> {
         self.deltas.as_ref()
     }
 
     /// Stores each top-level value of a level's state whose JSON is at least
-    /// [`Offload::with_threshold`] bytes once, in a blob store, and refers to
+    /// [`OffloadOptions::with_threshold`] bytes once, in a blob store, and refers to
     /// it (`design/41-Checkpoint-Efficiency.md`, "Offload"). Off by default.
     /// The blobs are read from where these options say, whatever the
     /// threshold: this file's `checkpoint_blobs` unless
-    /// [`Offload::with_blobs`] names another store.
-    pub fn with_offload(mut self, offload: Offload) -> Self {
+    /// [`OffloadOptions::with_blobs`] names another store.
+    pub fn with_offload(mut self, offload: OffloadOptions) -> Self {
         self.offload = Some(offload);
         self
     }
 
     /// The offload the store does, if any.
-    pub fn offload(&self) -> Option<&Offload> {
+    pub fn offload(&self) -> Option<&OffloadOptions> {
         self.offload.as_ref()
     }
 
@@ -3032,7 +3034,9 @@ mod tests {
         // The trigger copied wake_at, and only the waiting one is due
         // (design/29-Event-Waits-And-Timers.md).
         let due = store
-            .list_threads(&ThreadQuery::default().due_by("2026-09-16T08:00:00Z".parse().unwrap()))
+            .list_threads(
+                &ThreadQuery::default().with_due_by("2026-09-16T08:00:00Z".parse().unwrap()),
+            )
             .await
             .unwrap();
         let ids: Vec<&str> = due.threads.iter().map(|t| t.thread_id.as_str()).collect();
@@ -3192,13 +3196,12 @@ VALUES ('old', 0, '1.0.0', 'interrupted', 'Approve', 'Execute', '{}', NULL, '202
 
         // The old thread is still listed; a waiting one is due through the new trigger.
         store.save(lifecycle("nested-timer.json")).await.unwrap();
-        let due =
-            store
-                .list_threads(&ThreadQuery::default().due_by(
-                    datalium_strata::store::parse_timestamp("2026-10-06T12:05:00Z").unwrap(),
-                ))
-                .await
-                .unwrap();
+        let due = store
+            .list_threads(&ThreadQuery::default().with_due_by(
+                datalium_strata::store::parse_timestamp("2026-10-06T12:05:00Z").unwrap(),
+            ))
+            .await
+            .unwrap();
         let ids: Vec<&str> = due.threads.iter().map(|t| t.thread_id.as_str()).collect();
         assert_eq!(ids, ["thread_verify_demo"]);
         assert_eq!(

@@ -237,8 +237,8 @@ async fn the_token_hook_runs_before_every_request() {
     let client = McpClient::connect(
         McpServer::http(&fixture.url)
             .unwrap()
-            .header("X-Tenant", "acme")
-            .access_token(move || {
+            .with_header("X-Tenant", "acme")
+            .with_access_token(move || {
                 let n = counter.fetch_add(1, Ordering::SeqCst) + 1;
                 async move { Ok::<_, String>(Some(format!("t{n}"))) }
             }),
@@ -265,7 +265,7 @@ async fn a_failing_hook_fails_the_request_and_no_token_appears_in_errors() {
     let fixture = HttpFixture::start(Mode::Modern).await;
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
-    let client = McpClient::connect(McpServer::http(&fixture.url).unwrap().access_token(
+    let client = McpClient::connect(McpServer::http(&fixture.url).unwrap().with_access_token(
         move || {
             let n = counter.fetch_add(1, Ordering::SeqCst);
             async move {
@@ -304,7 +304,7 @@ async fn unauthorized_fails_connecting_with_the_status() {
     let error = McpClient::connect(
         McpServer::http(&fixture.url)
             .unwrap()
-            .access_token(|| async { Ok::<_, String>(Some("wrong".into())) }),
+            .with_access_token(|| async { Ok::<_, String>(Some("wrong".into())) }),
     )
     .await
     .err()

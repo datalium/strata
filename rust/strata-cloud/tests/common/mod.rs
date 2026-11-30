@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datalium_strata::graph::{CompileOptions, CompiledGraph, StateGraph};
-use datalium_strata_cloud::{RetryPolicy, Sleep, StrataCloudOptions};
+use datalium_strata_cloud::{Sleep, StrataCloudOptions, StrataCloudRetryPolicy};
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::server::conn::http1;
@@ -280,10 +280,10 @@ impl RecordingSleep {
 
 /// The default retry policy without jitter, so every wait is exactly the
 /// larger of the backoff and `Retry-After`.
-pub fn unjittered() -> RetryPolicy {
-    let policy = RetryPolicy::new();
+pub fn unjittered() -> StrataCloudRetryPolicy {
+    let policy = StrataCloudRetryPolicy::new();
     let mut backoff = policy.backoff();
-    backoff.jitter = datalium_strata::graph::Jitter::None;
+    backoff.jitter = datalium_strata::graph::BackoffJitter::None;
     policy.with_backoff(backoff)
 }
 

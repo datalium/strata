@@ -17,7 +17,7 @@ use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, EventSignal, GraphExecutionResult,
     HumanSignal, LatestCheckpoint, LeaseAttempt, LeaseOptions, ThreadEnd, ThreadLease,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, RunOutcome};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
@@ -239,8 +239,8 @@ fn wire_transfer_graph(hook: Option<During>) -> (Arc<CompiledGraph<WireTransfer>
 
 // --- Helpers -----------------------------------------------------------------
 
-fn leased(owner: &str) -> RunConfig {
-    RunConfig::new().with_lease(LeaseOptions::new(owner, TTL))
+fn leased(owner: &str) -> RunOptions {
+    RunOptions::new().with_lease(LeaseOptions::new(owner, TTL))
 }
 
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
@@ -1054,7 +1054,7 @@ async fn bad_lease_options_are_refused_before_the_run_starts() {
             "a run's lease ttl must be at least 1 millisecond",
         ),
     ] {
-        let config = || RunConfig::new().with_lease(lease.clone());
+        let config = || RunOptions::new().with_lease(lease.clone());
         assert_eq!(
             refused(
                 graph
@@ -1101,7 +1101,7 @@ async fn the_wake_driver_skips_a_held_thread_and_wakes_it_once_released() {
         .await;
     let due = Utc::now() + chrono::Duration::minutes(2);
     let holder_lease = store.acquire("t", "worker-2").unwrap();
-    let options = || WakeOptions::new().with_config(leased("worker-1"));
+    let options = || WakeOptions::new().with_run(leased("worker-1"));
 
     let skipped = graph
         .wake_due_with(store.clone(), due, options())

@@ -43,6 +43,7 @@ pub fn parse_retry_after(
 }
 
 /// The hint on an HTTP response's headers.
+#[cfg(any(feature = "openai", feature = "anthropic"))]
 pub(crate) fn retry_after_of(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     parse_retry_after(header("retry-after-ms"), header("retry-after"), Utc::now())

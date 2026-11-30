@@ -251,10 +251,10 @@ async fn retry() -> Result<(), Box<dyn std::error::Error>> {
     use datalium_strata_memory::RedisCheckpointStore;
 
     // docs:begin guides/persistence/redis/retry
-    use datalium_strata_memory::{RedisStoreOptions, StoreRetry};
+    use datalium_strata_memory::{RedisStoreOptions, StoreRetryPolicy};
 
     let options = RedisStoreOptions::new().with_prefix("acme").with_retry(
-        StoreRetry::new()
+        StoreRetryPolicy::new()
             .with_max_attempts(6)
             .with_max_delay(Duration::from_secs(5)),
     );
@@ -266,10 +266,10 @@ async fn retry() -> Result<(), Box<dyn std::error::Error>> {
 
     assert!(store.load("redis-retry-nothing").await?.is_none());
 
-    // "`StoreRetry::none()` turns retries off": one attempt.
-    assert_eq!(StoreRetry::none().max_attempts(), 1);
+    // "`StoreRetryPolicy::none()` turns retries off": one attempt.
+    assert_eq!(StoreRetryPolicy::none().max_attempts(), 1);
     assert_eq!(
-        StoreRetry::new()
+        StoreRetryPolicy::new()
             .with_max_attempts(6)
             .with_max_delay(Duration::from_secs(5))
             .max_attempts(),

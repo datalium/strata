@@ -344,6 +344,30 @@ Recommendations are in bold; the build follows each.
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** `StateGraphAiExt` is sealed, so 1.x can add methods to it. The route items are all at the crate root (`BreakerOptions`, `MAX_COOLDOWN`, `Accept`, `Eligible`, `OnRouted` and `RouteFaultClassifier` were only at `route::`, which is now hidden). The providers' `body()` methods are `#[doc(hidden)]`: for tests, not API.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):**
+
+- **`reqwest` is optional** (R6, AR-AI-17): the `openai` and `anthropic` features (on by default, names and defaults part of the 1.x promise, `design/36`) bring it, and `http.rs` and `faults::retry_after_of` are built only with one of them. `cargo tree -p datalium-strata-ai --no-default-features -e normal` has no `reqwest` and no `rustls`, as the manifest's comment always said.
+- **A failed tool's message reaches the model** (S6, Decision 4): a `#[strata_tool]` function's `Display` error is a `ToolCallFailed` with its text (`design/20`), and the agent tells the model `tool '<name>' failed: <message>`, as .NET does with an exception's message. Another `StrataError` a tool returns is described by its `Display` now, not its `Debug`. Only an error that isn't `Display` still says "the tool returned an error". Test: `a_strata_tool_s_own_error_is_what_the_model_reads_after_it_failed`.
+- `ModelCallInfo::with_route_candidate` is `with_candidate` (.NET's `Candidate`), the old name deprecated; the field stays `route_candidate`.
+
+**The cross-engine name map** (`design/52-API-Review-1.0.md`, R7 and AR-AI-14). Where the engines name one thing differently, it is on purpose: a .NET name that avoids a collision, or each engine's own model. None is renamed.
+
+| .NET | Rust | Why they differ |
+|:--|:--|:--|
+| `StrataAgent`, `StrataAgentOptions` | `Agent`, `AgentOptions` | `Strata*` beside MEAI's types |
+| `StrataMemory` | `Memory` | `System.Memory<T>` |
+| `StrataChat.GetResponseAsync`, `StrataChatOptions` | `complete` / `complete_with`, `CallOptions` | beside MEAI's `ChatOptions` and `ChatResponse`; a static class against free functions |
+| `StrataEmbeddings.GenerateAsync` | `embed` / `embed_with` | the same |
+| `ModelCallException`, `ModelFault`, `ModelRouteException` | `ChatError` | exceptions against an error value |
+| `ModelBreaker` | `BreakerOptions` | the same two settings (failures, open for); Rust names it as its other options types |
+| `CheckpointThreadState` | `store::ThreadState` | `System.Threading.ThreadState` |
+| `Admission` | `scheduler::RunSlot` | different shapes, each its engine's idiom |
+| `CompilationOptions` | `graph::CompileOptions` | Decision 5: different, not wrong, and a hard .NET break |
+| `McpClient.ToolProvider` + `ToolRegistry.Register` | `McpClient::tool_set` + `register_mcp` | the tool unit: .NET registers one provider (a class with many tools), Rust one tool per trait object |
+| `McpTelemetry.Name` | `OPERATION_DURATION` | (AR-AI-8's second half, not yet aligned) |
+
+**Aligned by the review's fix PR 5a**, Rust taking .NET's name (the old ones deprecated): `RunOptions`, `BackoffJitter`, `RetryBackoff`, `JoinPolicy`, `RunSchedulerOptions`, `RecoverOptions::with_run` / `WakeOptions::with_run` (`Run`), the six `Graph*Definition`s, `DeltaOptions`, `GroupCommitOptions`, `OffloadOptions`, `StoreRetryPolicy`, `CheckpointBlobStore`, `FileSystemCheckpointBlobStore`, `InMemoryCheckpointBlobStore`, `StrataCloudDecisions`, `CloudDecisionPage`, `CloudDecisionQuery`, `StrataCloudRetryPolicy` and `ModelCallInfo::with_candidate` (`Candidate`). In MCP, unpublished: `McpToolResult` `text` / `ToText()` (unwrapped) and `tool_text` / `ToToolText()` (with the error wrapper) mean the same in both, and `McpImplementation`'s version is optional in both.
+
 ## Not built (deliberately out of scope)
 
 - **Model routing, failover across models, model races** (SG-24).

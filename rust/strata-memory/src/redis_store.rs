@@ -35,7 +35,7 @@
 //! automatically, the first time a store connects to it.
 //!
 //! **Hardening** (`design/34-Storage-Hardening.md`). Every call runs under a
-//! [`StoreRetry`]: a transient failure (a dropped connection, a timeout, a
+//! [`StoreRetryPolicy`]: a transient failure (a dropped connection, a timeout, a
 //! server that is loading or busy) is repeated. A save is one script, so an
 //! attempt that failed after it was sent may have run: the next attempt looks
 //! at the list first, and only saves again if the checkpoint isn't there.
@@ -72,11 +72,11 @@ use redis::AsyncCommands;
 use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use serde_json::json;
 
-use crate::deltas::{self, CheckpointWriter, Decoded, Deltas, Encoding, depth_of};
+use crate::deltas::{self, CheckpointWriter, Decoded, DeltaOptions, Encoding, depth_of};
 use crate::group_commit::record_saved;
-use crate::offload::{self, BlobStore, Offload};
+use crate::offload::{self, CheckpointBlobStore, OffloadOptions};
 use crate::read_only;
-use crate::retry::{Failure, FaultHook, Retrier, SaveFate, StoreRetry, fate_of, fault_at};
+use crate::retry::{Failure, FaultHook, Retrier, SaveFate, StoreRetryPolicy, fate_of, fault_at};
 use crate::support::{from_millis, json_err};
 
 /// The key namespace used when none is given.
@@ -418,10 +418,10 @@ const EXAMINED_PER_SLOT: usize = 10;
 #[derive(Clone)]
 pub struct RedisStoreOptions {
     prefix: String,
-    retry: StoreRetry,
+    retry: StoreRetryPolicy,
     finished_thread_ttl: Option<Duration>,
-    deltas: Option<Deltas>,
-    offload: Option<Offload>,
+    deltas: Option<DeltaOptions>,
+    offload: Option<OffloadOptions>,
     fault: Option<FaultHook>,
 }
 
@@ -429,7 +429,7 @@ impl Default for RedisStoreOptions {
     fn default() -> Self {
         Self {
             prefix: DEFAULT_PREFIX.to_string(),
-            retry: StoreRetry::new(),
+            retry: StoreRetryPolicy::new(),
             finished_thread_ttl: None,
             deltas: None,
             offload: None,
@@ -463,8 +463,8 @@ impl RedisStoreOptions {
     }
 
     /// How a call that failed for a transient reason is repeated.
-    /// [`StoreRetry::none`] turns it off.
-    pub fn with_retry(mut self, retry: StoreRetry) -> Self {
+    /// [`StoreRetryPolicy::none`] turns it off.
+    pub fn with_retry(mut self, retry: StoreRetryPolicy) -> Self {
         self.retry = retry;
         self
     }
@@ -478,34 +478,34 @@ impl RedisStoreOptions {
     }
 
     /// Stores a `running` checkpoint as the changes to the thread's previous
-    /// row, with a whole row every [`Deltas::with_full_every`]
+    /// row, with a whole row every [`DeltaOptions::with_full_every`]
     /// (`design/41-Checkpoint-Efficiency.md`, "Deltas"). Off by default. A
     /// store reads rows stored this way whatever its own options say. The
     /// history stores ignore it.
-    pub fn with_deltas(mut self, deltas: Deltas) -> Self {
+    pub fn with_deltas(mut self, deltas: DeltaOptions) -> Self {
         self.deltas = Some(deltas);
         self
     }
 
     /// The deltas the checkpoint store writes, if any.
-    pub fn deltas(&self) -> Option<&Deltas> {
+    pub fn deltas(&self) -> Option<&DeltaOptions> {
         self.deltas.as_ref()
     }
 
     /// Stores each top-level value of a level's state whose JSON is at least
-    /// [`Offload::with_threshold`] bytes once, in a blob store, and refers to
+    /// [`OffloadOptions::with_threshold`] bytes once, in a blob store, and refers to
     /// it (`design/41-Checkpoint-Efficiency.md`, "Offload"). Off by default.
     /// The blobs are read from where these options say, whatever the
     /// threshold: the thread's blob hash in this Redis unless
-    /// [`Offload::with_blobs`] names another store. The history stores ignore
+    /// [`OffloadOptions::with_blobs`] names another store. The history stores ignore
     /// it.
-    pub fn with_offload(mut self, offload: Offload) -> Self {
+    pub fn with_offload(mut self, offload: OffloadOptions) -> Self {
         self.offload = Some(offload);
         self
     }
 
     /// The offload the checkpoint store does, if any.
-    pub fn offload(&self) -> Option<&Offload> {
+    pub fn offload(&self) -> Option<&OffloadOptions> {
         self.offload.as_ref()
     }
 
@@ -633,7 +633,7 @@ pub struct RedisCheckpointStore {
     fault: Option<FaultHook>,
     writer: Option<CheckpointWriter>,
     /// Where offloaded values go when not in this Redis.
-    blobs: Option<Arc<dyn BlobStore>>,
+    blobs: Option<Arc<dyn CheckpointBlobStore>>,
     /// Opened with [`Self::connect_read_only`]: every write is refused, and
     /// nothing is indexed.
     read_only: bool,

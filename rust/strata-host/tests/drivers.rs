@@ -14,7 +14,7 @@ use datalium_strata::checkpoint::{
     CheckpointLogPage, CheckpointQuery, CheckpointStore, CheckpointStoreError,
     GraphExecutionResult, LatestCheckpoint, LeaseOptions, ThreadPage, ThreadQuery, ThreadState,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::{BoxFuture, CancellationToken};
@@ -340,7 +340,7 @@ async fn the_recovery_driver_recovers_a_run_that_died() {
     let store = Arc::new(InMemoryCheckpointStore::new());
     let graph = durable_graph();
     let leased =
-        || RunConfig::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(30)));
+        || RunOptions::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(30)));
 
     // A thread whose process died after First, as its last checkpoint left it.
     assert!(matches!(
@@ -359,7 +359,7 @@ async fn the_recovery_driver_recovers_a_run_that_died() {
             .recover(
                 graph,
                 store.clone(),
-                RecoveryDriver::new().with_config(leased()),
+                RecoveryDriver::new().with_run(leased()),
             )
             .run(shutdown.clone()),
     );
@@ -779,28 +779,28 @@ async fn the_probe_says_whether_the_store_answers() {
 
 #[tokio::test(start_paused = true)]
 async fn the_wake_drivers_runs_wait_for_the_scheduler_at_the_drivers_priority() {
-    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, SchedulerOptions};
+    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, RunSchedulerOptions};
 
     let store = Arc::new(InMemoryCheckpointStore::new());
     let graph = timer_graph(no_hook());
     graph.run("t", tick(), store.clone()).await;
     // Two slots, one of them only for priority 5 and up, and a run elsewhere holds the other.
     let scheduler = RunScheduler::new(
-        SchedulerOptions::new(2)
+        RunSchedulerOptions::new(2)
             .with_max_queued(0)
             .with_reservation(5, 1),
     )
     .unwrap();
     let _elsewhere = scheduler.admit(AdmissionRequest::new()).await.unwrap();
     let clock = TestClock::at(Utc::now() + chrono::Duration::minutes(6));
-    let config = RunConfig::new().with_scheduler(scheduler.clone());
+    let config = RunOptions::new().with_scheduler(scheduler.clone());
 
     // At the config's priority (0) there is no slot: every round skips the thread.
     let shutdown = CancellationToken::new();
     let low = Host::new().with_clock(clock.clock()).wake(
         graph.clone(),
         store.clone(),
-        WakeDriver::new().with_config(config.clone()),
+        WakeDriver::new().with_run(config.clone()),
     );
     let running = tokio::spawn(low.run(shutdown.clone()));
     pass(30).await;
@@ -813,7 +813,7 @@ async fn the_wake_drivers_runs_wait_for_the_scheduler_at_the_drivers_priority() 
     let high = Host::new().with_clock(clock.clock()).wake(
         graph,
         store.clone(),
-        WakeDriver::new().with_config(config).with_priority(5),
+        WakeDriver::new().with_run(config).with_priority(5),
     );
     let running = tokio::spawn(high.run(shutdown.clone()));
     until("the due timer was woken", async || {
@@ -827,10 +827,10 @@ async fn the_wake_drivers_runs_wait_for_the_scheduler_at_the_drivers_priority() 
 #[tokio::test(start_paused = true)]
 async fn the_host_closes_its_scheduler_when_it_stops() {
     use datalium_strata::scheduler::{
-        AdmissionRequest, NotAdmittedReason, RunScheduler, SchedulerOptions,
+        AdmissionRequest, NotAdmittedReason, RunScheduler, RunSchedulerOptions,
     };
 
-    let scheduler = RunScheduler::new(SchedulerOptions::new(1)).unwrap();
+    let scheduler = RunScheduler::new(RunSchedulerOptions::new(1)).unwrap();
     let holder = scheduler.admit(AdmissionRequest::new()).await.unwrap();
     let waiting = tokio::spawn(scheduler.admit(AdmissionRequest::new()));
     let shutdown = CancellationToken::new();

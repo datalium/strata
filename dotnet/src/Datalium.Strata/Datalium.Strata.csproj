@@ -22,7 +22,10 @@
 
   <ItemGroup>
     <!-- Engine-to-AI plumbing (model-route instrumentation) is internal, for Datalium.Strata.AI only
-         (design/52-API-Review-1.0.md, R5); the tests reach the engine's internals too. -->
+         (design/52-API-Review-1.0.md, R5); the tests reach the engine's internals too.
+         What the AI package calls (Observability.ModelRouteScope) is an internal contract that only grows in 1.x:
+         members are added, never changed or removed. The AI package depends on the engine at a minimum version, so
+         an older AI package must keep working on a newer engine (design/36-Packaging-And-Versioning.md). -->
     <InternalsVisibleTo Include="Datalium.Strata.AI" />
     <InternalsVisibleTo Include="Datalium.Strata.Tests" />
   </ItemGroup>

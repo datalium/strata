@@ -267,7 +267,7 @@ impl McpClient {
     }
 
     /// Closes the connection: stdio closes the server's stdin, waits for it
-    /// to exit (`shutdown_timeout`), then stops its process tree; legacy
+    /// to exit (`with_shutdown_timeout`), then stops its process tree; legacy
     /// HTTP deletes its session. Later calls fail with
     /// [`McpError::Closed`]. Dropping the last handle without closing stops
     /// a stdio server's process tree at once.

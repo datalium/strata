@@ -32,7 +32,7 @@ use datalium_strata_memory::postgres_store::{
 use datalium_strata_memory::redis_store::{RedisCheckpointStore, is_transient_reply};
 use datalium_strata_memory::retry::{OPERATION_LABEL, RETRIES_METRIC, STORE_LABEL};
 use datalium_strata_memory::schema_versions::{self, SchemaStep};
-use datalium_strata_memory::{PostgresStoreOptions, RedisStoreOptions, StoreRetry};
+use datalium_strata_memory::{PostgresStoreOptions, RedisStoreOptions, StoreRetryPolicy};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder, Snapshotter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -311,7 +311,7 @@ async fn a_store_connects_again_when_its_connection_has_dropped_even_without_ret
     let admin = sandbox.client().await;
     let store = PostgresCheckpointStore::connect_with(
         &sandbox.url(Some(&name)),
-        PostgresStoreOptions::new().with_retry(StoreRetry::none()),
+        PostgresStoreOptions::new().with_retry(StoreRetryPolicy::none()),
     )
     .await
     .unwrap();
@@ -337,7 +337,7 @@ async fn without_retries_a_transient_failure_is_the_calls() {
     let store = PostgresCheckpointStore::from_client_with(
         sandbox.client().await,
         PostgresStoreOptions::new()
-            .with_retry(StoreRetry::none())
+            .with_retry(StoreRetryPolicy::none())
             .with_fault(fault_at("save:before-commit", 1)),
     )
     .await
@@ -1407,7 +1407,7 @@ async fn a_dropped_redis_connection_does_not_fail_a_run() {
                 .with_prefix(&sandbox.prefix)
                 // Long enough for the client to reconnect on a slow machine.
                 .with_retry(
-                    StoreRetry::new()
+                    StoreRetryPolicy::new()
                         .with_max_attempts(10)
                         .with_initial_delay(Duration::from_millis(100)),
                 ),

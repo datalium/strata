@@ -26,8 +26,9 @@ use datalium_strata::store::{
     ThreadSummary,
 };
 use datalium_strata_memory::{
-    DEFAULT_PREFIX, FileSystemBlobStore, Offload, PostgresCheckpointStore, PostgresStoreOptions,
-    RedisCheckpointStore, RedisStoreOptions, SqliteCheckpointStore, SqliteStoreOptions,
+    DEFAULT_PREFIX, FileSystemCheckpointBlobStore, OffloadOptions, PostgresCheckpointStore,
+    PostgresStoreOptions, RedisCheckpointStore, RedisStoreOptions, SqliteCheckpointStore,
+    SqliteStoreOptions,
 };
 
 /// An open checkpoint log, whichever backend holds it.
@@ -54,8 +55,9 @@ pub async fn open_with(storage: &str, blobs: Option<&str>) -> Result<Storage, St
 
     // A read-only store uses only the offload's blob store, as where
     // offloaded values are read from.
-    let offload = blobs
-        .map(|directory| Offload::new().with_blobs(Arc::new(FileSystemBlobStore::new(directory))));
+    let offload = blobs.map(|directory| {
+        OffloadOptions::new().with_blobs(Arc::new(FileSystemCheckpointBlobStore::new(directory)))
+    });
     let lower = storage.to_ascii_lowercase();
     if lower.starts_with("postgres://") || lower.starts_with("postgresql://") {
         let mut options = PostgresStoreOptions::new();

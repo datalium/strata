@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::Serialize;
@@ -51,10 +51,7 @@ async fn inventory_reserve(args: ReserveArgs, ctx: ToolCallContext) -> Result<St
     }
     let in_stock = stock(&args.sku);
     if args.count > in_stock {
-        eprintln!(
-            "inventory.reserve failed: only {in_stock} x {} in stock",
-            args.sku
-        );
+        // What the error's `Display` says is what the caller, and a model, reads.
         return Err(format!("only {in_stock} x {} in stock", args.sku));
     }
     let tenant = ctx
@@ -100,8 +97,8 @@ async fn ask(tools: &ToolRegistry, name: &str, arguments: &str, ctx: ToolCallCon
         }
         Err(StrataError::ToolNotPermitted(_)) => "not permitted for this agent".to_string(),
         Err(StrataError::ToolNotFound(_)) => "no such tool".to_string(),
-        Err(StrataError::ToolExecutionFailure(tool)) => format!("{tool} failed"),
-        Err(other) => format!("{other:?}"),
+        Err(StrataError::ToolCallFailed { message, .. }) => format!("the tool failed: {message}"),
+        Err(other) => format!("the tool failed: {other}"),
     }
 }
 // docs:end guides/tools/define-tools/errors
@@ -216,7 +213,7 @@ async fn register_and_call_from_a_node() {
             "order-1001",
             initial,
             store,
-            RunConfig::new().with_metadata("tenant", "acme"),
+            RunOptions::new().with_metadata("tenant", "acme"),
         )
         .await;
     // docs:end guides/tools/define-tools/call-from-node
@@ -246,7 +243,7 @@ async fn register_and_call_from_a_node() {
             none()
         )
         .await,
-        "inventory.reserve failed"
+        "the tool failed: only 7 x AB-12 in stock"
     );
     assert_eq!(
         ask(

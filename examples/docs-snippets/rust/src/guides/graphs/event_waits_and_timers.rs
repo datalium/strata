@@ -152,7 +152,7 @@ async fn wait_signal_and_wake() {
     // docs:begin guides/graphs/event-waits-and-timers/wake
     let now = start + chrono::Duration::hours(5);
     let due = store
-        .list_threads(&ThreadQuery::default().due_by(now))
+        .list_threads(&ThreadQuery::default().with_due_by(now))
         .await
         .unwrap();
     let ids: Vec<_> = due.threads.iter().map(|t| t.thread_id.as_str()).collect();

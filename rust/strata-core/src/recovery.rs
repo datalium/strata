@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 use crate::checkpoint::GraphExecutionResult;
-use crate::context::RunConfig;
+use crate::context::RunOptions;
 use crate::schema::Checkpoint;
 use crate::store::DEFAULT_PAGE_SIZE;
 // Its path before 1.0, hidden: `wait::SkippedThread` is the documented one
@@ -69,7 +69,7 @@ pub struct RecoverOptions {
     pub(crate) match_graph: bool,
     pub(crate) limit: usize,
     pub(crate) max_concurrency: usize,
-    pub(crate) config: RunConfig,
+    pub(crate) config: RunOptions,
     pub(crate) stop: Option<CancellationToken>,
 }
 
@@ -82,7 +82,7 @@ impl Default for RecoverOptions {
             match_graph: true,
             limit: DEFAULT_PAGE_SIZE,
             max_concurrency: 1,
-            config: RunConfig::default(),
+            config: RunOptions::default(),
             stop: None,
         }
     }
@@ -97,7 +97,7 @@ impl RecoverOptions {
     /// thread is recovered. A thread a live lease holds is never recovered,
     /// whatever its age.
     ///
-    /// Not set (the default) is zero when [`Self::with_config`]'s config has a
+    /// Not set (the default) is zero when [`Self::with_run`]'s options have a
     /// lease: every worker then runs under one, and a `running` thread nobody
     /// holds has no run. Without a lease it must be set, to more than the
     /// longest a node can take: the age of the checkpoint is then the only
@@ -156,12 +156,18 @@ impl RecoverOptions {
         self
     }
 
-    /// The config of each recovery, which is a run of its own: its lease
+    /// The options of each recovery, which is a run of its own: its lease
     /// (every worker's, or none's), its metadata, observer and services, and
     /// the token that is also checked between threads.
-    pub fn with_config(mut self, config: RunConfig) -> Self {
-        self.config = config;
+    pub fn with_run(mut self, run: RunOptions) -> Self {
+        self.config = run;
         self
+    }
+
+    /// [`Self::with_run`]'s name before 1.0, which .NET calls `Run`.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    pub fn with_config(self, config: RunOptions) -> Self {
+        self.with_run(config)
     }
 
     /// When `stop` fires, the call recovers no more threads and returns what

@@ -31,8 +31,9 @@ use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::redis_store::RedisCheckpointStore;
 use datalium_strata_memory::schema_versions;
 use datalium_strata_memory::{
-    BlobStore, Deltas, FileSystemBlobStore, GroupCommit, InMemoryBlobStore, Offload,
-    PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
+    CheckpointBlobStore, DeltaOptions, FileSystemCheckpointBlobStore, GroupCommitOptions,
+    InMemoryCheckpointBlobStore, OffloadOptions, PostgresStoreOptions, RedisStoreOptions,
+    SqliteStoreOptions,
 };
 use metrics_util::debugging::DebuggingRecorder;
 use redis::Commands;
@@ -85,8 +86,8 @@ fn finished(thread_id: &str, status: CheckpointStatus, created_at: &str) -> Chec
     finished
 }
 
-fn offload() -> Offload {
-    Offload::new().with_threshold(THRESHOLD)
+fn offload() -> OffloadOptions {
+    OffloadOptions::new().with_threshold(THRESHOLD)
 }
 
 /// A store, as one trait object.
@@ -99,22 +100,22 @@ impl<T: CheckpointStore + CheckpointQuery + CheckpointRetention> Store for T {}
 #[derive(Clone)]
 enum Blobs {
     Own,
-    Memory(Arc<InMemoryBlobStore>),
-    Files(Arc<FileSystemBlobStore>),
+    Memory(Arc<InMemoryCheckpointBlobStore>),
+    Files(Arc<FileSystemCheckpointBlobStore>),
 }
 
 impl Blobs {
     fn memory() -> Self {
-        Self::Memory(Arc::new(InMemoryBlobStore::new()))
+        Self::Memory(Arc::new(InMemoryCheckpointBlobStore::new()))
     }
 
     fn files() -> Self {
-        Self::Files(Arc::new(FileSystemBlobStore::new(
+        Self::Files(Arc::new(FileSystemCheckpointBlobStore::new(
             std::env::temp_dir().join(unique_name("blobs")),
         )))
     }
 
-    fn store(&self) -> Option<Arc<dyn BlobStore>> {
+    fn store(&self) -> Option<Arc<dyn CheckpointBlobStore>> {
         match self {
             Self::Own => None,
             Self::Memory(store) => Some(store.clone()),
@@ -122,7 +123,7 @@ impl Blobs {
         }
     }
 
-    fn offload(&self) -> Offload {
+    fn offload(&self) -> OffloadOptions {
         match self.store() {
             Some(store) => offload().with_blobs(store),
             None => offload(),
@@ -175,9 +176,9 @@ fn redis_backend(label: &str) -> Option<Backend> {
 /// What a store is opened with.
 #[derive(Default, Clone)]
 struct Options {
-    deltas: Option<Deltas>,
-    offload: Option<Offload>,
-    group: Option<GroupCommit>,
+    deltas: Option<DeltaOptions>,
+    offload: Option<OffloadOptions>,
+    group: Option<GroupCommitOptions>,
     ttl: Option<Duration>,
 }
 
@@ -568,9 +569,11 @@ async fn shared_rows(backend: Backend, blobs: Blobs) {
     }
     let store = backend
         .open(Options {
-            offload: blobs
-                .store()
-                .map(|store| Offload::new().with_threshold(usize::MAX).with_blobs(store)),
+            offload: blobs.store().map(|store| {
+                OffloadOptions::new()
+                    .with_threshold(usize::MAX)
+                    .with_blobs(store)
+            }),
             ..Options::default()
         })
         .await;
@@ -654,7 +657,7 @@ async fn offloaded_once(backend: Backend, blobs: Blobs) {
     let _guard = metrics::set_default_local_recorder(recorder);
 
     let options = Options {
-        deltas: Some(Deltas::new()),
+        deltas: Some(DeltaOptions::new()),
         offload: Some(blobs.offload()),
         ..Options::default()
     };
@@ -691,9 +694,11 @@ async fn offloaded_once(backend: Backend, blobs: Blobs) {
     assert_eq!(log(&*store, "t").await, saved);
     let reader = backend
         .open(Options {
-            offload: blobs
-                .store()
-                .map(|store| Offload::new().with_threshold(usize::MAX).with_blobs(store)),
+            offload: blobs.store().map(|store| {
+                OffloadOptions::new()
+                    .with_threshold(usize::MAX)
+                    .with_blobs(store)
+            }),
             ..Options::default()
         })
         .await;
@@ -1090,7 +1095,7 @@ async fn a_version_one_postgres_database_gains_the_blob_table() {
 async fn base_replaced(backend: Backend) {
     let store = backend
         .open(Options {
-            deltas: Some(Deltas::new()),
+            deltas: Some(DeltaOptions::new()),
             offload: Some(offload()),
             ..Options::default()
         })
@@ -1166,9 +1171,9 @@ async fn redis_does_not_rely_on_a_row_another_process_replaced() {
 async fn group_commit(backend: Backend, blobs: Blobs) {
     let store = backend
         .open(Options {
-            deltas: Some(Deltas::new()),
+            deltas: Some(DeltaOptions::new()),
             offload: Some(blobs.offload()),
-            group: Some(GroupCommit::new()),
+            group: Some(GroupCommitOptions::new()),
             ..Options::default()
         })
         .await;
@@ -1244,7 +1249,7 @@ async fn durable_run(backend: Backend) {
     };
     let store = backend
         .open(Options {
-            deltas: Some(Deltas::new()),
+            deltas: Some(DeltaOptions::new()),
             offload: Some(offload()),
             ..Options::default()
         })
@@ -1297,7 +1302,7 @@ async fn redis_keeps_a_durable_run_offloaded() {
 
 #[tokio::test]
 async fn invalid_options_are_refused_by_every_constructor() {
-    let zero = || Offload::new().with_threshold(0);
+    let zero = || OffloadOptions::new().with_threshold(0);
     assert!(
         SqliteCheckpointStore::open_in_memory_with(SqliteStoreOptions::new().with_offload(zero()))
             .is_err()

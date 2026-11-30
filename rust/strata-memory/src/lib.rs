@@ -64,17 +64,38 @@ pub mod sqlite_memory;
 mod support;
 
 pub use checkpoint::{InMemoryCheckpointStore, SqliteCheckpointStore, SqliteStoreOptions};
-pub use deltas::Deltas;
-pub use group_commit::GroupCommit;
+pub use datalium_strata::Clock;
+pub use deltas::DeltaOptions;
+pub use group_commit::GroupCommitOptions;
 pub use history::{InMemoryHistoryStore, SqliteHistoryStore};
 pub use memory::MemoryIndex;
-pub use offload::{BlobStore, FileSystemBlobStore, InMemoryBlobStore, Offload};
+pub use offload::{
+    CheckpointBlobStore, FileSystemCheckpointBlobStore, InMemoryCheckpointBlobStore, OffloadOptions,
+};
 pub use postgres_memory::{MAX_HNSW_DIMENSIONS, PostgresMemoryOptions, PostgresMemoryStore};
 pub use postgres_store::{
     DEFAULT_POOL_SIZE, PostgresCheckpointStore, PostgresHistoryStore, PostgresStoreOptions,
 };
 pub use redis_memory::{RedisMemoryOptions, RedisMemoryStore};
 pub use redis_store::{DEFAULT_PREFIX, RedisCheckpointStore, RedisHistoryStore, RedisStoreOptions};
-pub use retry::StoreRetry;
+pub use retry::StoreRetryPolicy;
 pub use sqlite_memory::{SqliteMemoryOptions, SqliteMemoryStore};
-pub use support::Clock;
+
+/// The table the Postgres and SQLite memory stores keep their records in
+/// unless their options name another (`PostgresMemoryOptions::with_table`,
+/// `SqliteMemoryOptions::with_table`). .NET's options have the same default.
+pub const DEFAULT_MEMORY_TABLE: &str = "memory_records";
+
+// The names the options and blob stores had before 1.0, at the root where they
+// were, kept for code written against them. The blob store trait's can't be
+// deprecated, so it is hidden.
+#[allow(deprecated)]
+pub use deltas::Deltas;
+#[allow(deprecated)]
+pub use group_commit::GroupCommit;
+#[doc(hidden)]
+pub use offload::BlobStore;
+#[allow(deprecated)]
+pub use offload::{FileSystemBlobStore, InMemoryBlobStore, Offload};
+#[allow(deprecated)]
+pub use retry::StoreRetry;

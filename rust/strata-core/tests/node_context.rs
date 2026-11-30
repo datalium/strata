@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use datalium_strata::BoxFuture;
 
 use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::history::{ChatMessage, HistoryStore, HistoryStoreError};
 use datalium_strata::parallel::ParallelBranches;
@@ -262,7 +262,7 @@ async fn history_and_services_come_from_run_config_at_every_depth() {
         .add_edge("Outer", "Work")
         .compile()
         .unwrap();
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_history(history.clone())
         .with_service(Arc::new(Greeter("hello")));
 
@@ -333,7 +333,7 @@ async fn the_idempotency_key_is_the_nodes_even_when_it_is_asked_for_late() {
         .compile()
         .unwrap();
 
-    let config = RunConfig::new().with_run_id("run-1");
+    let config = RunOptions::new().with_run_id("run-1");
     completed(graph.run_with("t", doc(), store(), config).await);
 
     let seen = seen.lock().unwrap();

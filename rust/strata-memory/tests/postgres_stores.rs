@@ -318,7 +318,7 @@ async fn the_trigger_keeps_the_head_table_current_whoever_writes_the_log() {
     // The trigger copied wake_at, and only the waiting one is due
     // (design/29-Event-Waits-And-Timers.md).
     let due = store
-        .list_threads(&ThreadQuery::default().due_by("2026-09-16T08:00:00Z".parse().unwrap()))
+        .list_threads(&ThreadQuery::default().with_due_by("2026-09-16T08:00:00Z".parse().unwrap()))
         .await
         .unwrap();
     let ids: Vec<&str> = due.threads.iter().map(|t| t.thread_id.as_str()).collect();
@@ -671,7 +671,7 @@ async fn a_head_table_from_before_waits_is_upgraded_in_place() {
         serde_json::from_value(fixture("checkpoint-lifecycle/nested-timer.json")).unwrap();
     store.save(nested).await.unwrap();
     let due = store
-        .list_threads(&ThreadQuery::default().due_by("2026-10-06T12:05:00Z".parse().unwrap()))
+        .list_threads(&ThreadQuery::default().with_due_by("2026-10-06T12:05:00Z".parse().unwrap()))
         .await
         .unwrap();
     let ids: Vec<&str> = due.threads.iter().map(|t| t.thread_id.as_str()).collect();

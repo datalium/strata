@@ -1,6 +1,6 @@
 //! Running a thread under a lease (`design/32-Thread-Leases.md`, SG-12):
 //! [`LeaseOptions`], what a caller passes to
-//! [`RunConfig::with_lease`](crate::context::RunConfig::with_lease), and the
+//! [`RunOptions::with_lease`](crate::context::RunOptions::with_lease), and the
 //! engine's side of it. The lease itself lives in the checkpoint store
 //! ([`CheckpointStore::try_acquire_lease`] and its neighbours), so a save and
 //! the check that fences it are one atomic step.

@@ -75,13 +75,13 @@ impl McpToolOptions {
     /// Put before each tool's name (`"github."` makes `github.create_issue`),
     /// since a registry refuses a name it already has. The call sends the
     /// server's name.
-    pub fn prefix(mut self, prefix: impl Into<String>) -> Self {
+    pub fn with_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.prefix = Some(prefix.into());
         self
     }
 
     /// Only these tools, named as the server names them (before the prefix).
-    pub fn include<I, N>(mut self, names: I) -> Self
+    pub fn with_include<I, N>(mut self, names: I) -> Self
     where
         I: IntoIterator<Item = N>,
         N: Into<String>,

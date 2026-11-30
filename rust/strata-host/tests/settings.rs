@@ -17,7 +17,7 @@ use datalium_strata_host::{
     DeltaSettings, GroupCommitSettings, LeaseSettings, OffloadSettings, PostgresSettings,
     RedisSettings, RetrySettings, SqliteSettings, StrataSettings,
 };
-use datalium_strata_memory::{Deltas, GroupCommit, StoreRetry};
+use datalium_strata_memory::{DeltaOptions, GroupCommitOptions, StoreRetryPolicy};
 use serde_json::json;
 
 fn backend_url(var: &str) -> Option<String> {
@@ -110,7 +110,7 @@ fn settings_come_from_any_serde_source() {
     });
     assert_eq!(
         settings.postgres.retry.policy(),
-        StoreRetry::new()
+        StoreRetryPolicy::new()
             .with_max_attempts(6)
             .with_max_delay(Duration::from_secs(5))
     );
@@ -166,7 +166,7 @@ fn without_a_source_every_setting_has_its_default() {
 
     assert_eq!(settings.postgres, PostgresSettings::default());
     assert!(settings.postgres.auto_migrate && settings.postgres.url.is_none());
-    assert_eq!(settings.postgres.retry.policy(), StoreRetry::new());
+    assert_eq!(settings.postgres.retry.policy(), StoreRetryPolicy::new());
     assert_eq!(settings.redis.prefix, "strata");
     assert_eq!(settings.redis.finished_thread_ttl, None);
     assert_eq!(settings.sqlite, SqliteSettings::default());
@@ -287,7 +287,7 @@ async fn group_commit_is_off_unless_enabled_and_its_settings_reach_the_stores() 
     assert_eq!(
         postgres.group_commit(),
         Some(
-            &GroupCommit::new()
+            &GroupCommitOptions::new()
                 .with_max_batch(64)
                 .with_max_concurrent_flushes(2)
         )
@@ -327,11 +327,11 @@ async fn deltas_are_off_unless_enabled_and_their_settings_reach_the_stores() {
 
     assert_eq!(
         settings.postgres.options().deltas(),
-        Some(&Deltas::new().with_full_every(8))
+        Some(&DeltaOptions::new().with_full_every(8))
     );
     assert_eq!(
         settings.redis.options().deltas(),
-        Some(&Deltas::new().with_cached_threads(500))
+        Some(&DeltaOptions::new().with_cached_threads(500))
     );
     let defaults = StrataSettings::default();
     assert_eq!(defaults.postgres.options().deltas(), None);

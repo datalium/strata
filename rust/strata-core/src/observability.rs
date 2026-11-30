@@ -2,7 +2,7 @@
 //! SG-14, SG-20, SG-19).
 //!
 //! - **Events:** a [`RunObserver`] set with
-//!   [`RunConfig::with_observer`](crate::context::RunConfig::with_observer)
+//!   [`RunOptions::with_observer`](crate::context::RunOptions::with_observer)
 //!   receives every [`RunEvent`] of a run, in every run mode. Delivery is off
 //!   the executor, through an unbounded per-run queue, so an observer can't
 //!   stall the run, and a panic in it is caught and counted.
@@ -505,7 +505,7 @@ pub enum RunEventKind {
         limit: u32,
     },
     /// The run acquired its thread's lease
-    /// ([`RunConfig::with_lease`](crate::context::RunConfig::with_lease),
+    /// ([`RunOptions::with_lease`](crate::context::RunOptions::with_lease),
     /// `design/32-Thread-Leases.md`), before its first save. Not recorded
     /// when the thread is held: that run fails.
     #[non_exhaustive]
@@ -533,7 +533,7 @@ pub enum RunEventKind {
 }
 
 /// Receives a run's events, set with
-/// [`RunConfig::with_observer`](crate::context::RunConfig::with_observer).
+/// [`RunOptions::with_observer`](crate::context::RunOptions::with_observer).
 /// Mirrors the .NET engine's `IRunObserver`.
 ///
 /// `on_event` is called once per event, in sequence order, never concurrently
@@ -2019,10 +2019,17 @@ impl ModelCallInfo {
         self
     }
 
-    /// The route's candidate making the attempt.
-    pub fn with_route_candidate(mut self, candidate: impl Into<String>) -> Self {
+    /// The route's candidate making the attempt ([`Self::route_candidate`];
+    /// .NET's `Candidate`).
+    pub fn with_candidate(mut self, candidate: impl Into<String>) -> Self {
         self.route_candidate = Some(candidate.into());
         self
+    }
+
+    /// [`Self::with_candidate`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_candidate`")]
+    pub fn with_route_candidate(self, candidate: impl Into<String>) -> Self {
+        self.with_candidate(candidate)
     }
 }
 

@@ -18,7 +18,7 @@ use datalium_strata::store::LeasedSave;
 use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
 use datalium_strata_memory::group_commit::FLUSH_SIZE_METRIC;
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
-use datalium_strata_memory::{GroupCommit, PostgresStoreOptions, SqliteStoreOptions};
+use datalium_strata_memory::{GroupCommitOptions, PostgresStoreOptions, SqliteStoreOptions};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use serde_json::json;
 
@@ -113,8 +113,8 @@ impl Hold {
     }
 }
 
-fn one_at_a_time() -> GroupCommit {
-    GroupCommit::new().with_max_concurrent_flushes(1)
+fn one_at_a_time() -> GroupCommitOptions {
+    GroupCommitOptions::new().with_max_concurrent_flushes(1)
 }
 
 fn sqlite(options: SqliteStoreOptions) -> Arc<SqliteCheckpointStore> {
@@ -305,7 +305,7 @@ where
 #[tokio::test]
 async fn sqlite_keeps_every_log_whole_under_concurrent_writers() {
     concurrent_writers(sqlite(
-        SqliteStoreOptions::new().with_group_commit(GroupCommit::new()),
+        SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
     ))
     .await;
 }
@@ -319,7 +319,7 @@ async fn postgres_keeps_every_log_whole_under_concurrent_writers() {
     concurrent_writers(
         postgres(
             &sandbox,
-            PostgresStoreOptions::new().with_group_commit(GroupCommit::new()),
+            PostgresStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
         )
         .await,
     )
@@ -397,7 +397,7 @@ async fn postgres_repeats_a_flush_that_failed_before_its_commit_and_writes_once(
     let store = postgres(
         &sandbox,
         PostgresStoreOptions::new()
-            .with_group_commit(GroupCommit::new())
+            .with_group_commit(GroupCommitOptions::new())
             .with_fault(fault_at("save:before-commit", 1)),
     )
     .await;
@@ -462,14 +462,15 @@ async fn without_group_commit_a_store_saves_as_before() {
     );
     assert!(
         SqliteCheckpointStore::open_in_memory_with(
-            SqliteStoreOptions::new().with_group_commit(GroupCommit::new())
+            SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new())
         )
         .unwrap()
         .group_commits()
     );
     assert!(
         SqliteCheckpointStore::open_in_memory_with(
-            SqliteStoreOptions::new().with_group_commit(GroupCommit::new().with_max_batch(0))
+            SqliteStoreOptions::new()
+                .with_group_commit(GroupCommitOptions::new().with_max_batch(0))
         )
         .is_err()
     );

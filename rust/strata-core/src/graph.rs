@@ -38,8 +38,8 @@ use crate::parallel::{
     BranchOutcomes, GroupShape, ParallelBranches, ParallelGroupOptions, ReducerFn, run_branches,
 };
 use crate::schema::{
-    self, Checkpoint, CheckpointWait, GraphBranchDef, GraphDefinition, GraphEdgeDef, GraphIdentity,
-    GraphInterruptDef, GraphNodeDef, GraphNodeKind, WaitKind,
+    self, Checkpoint, CheckpointWait, GraphBranchDefinition, GraphDefinition, GraphEdgeDefinition,
+    GraphIdentity, GraphInterruptDefinition, GraphNodeDefinition, GraphNodeKind, WaitKind,
 };
 use crate::streaming::StreamContext;
 use crate::subgraph::{AttemptError, Step, SubgraphInputFn, SubgraphOutputFn, run_subgraph};
@@ -54,7 +54,7 @@ use crate::wait::{BoundaryOptions, WaitOptions, WaitSpec, wake_text};
 /// are not, so they skip straight to the policy's fallback — or to a
 /// persisted `Failed` checkpoint if it has none. `TransientAfter` is a
 /// transient failure whose cause said when to try again (a 429's
-/// `Retry-After`): a policy with a [`Backoff`] waits that long before the
+/// `Retry-After`): a policy with a [`RetryBackoff`] waits that long before the
 /// retry, capped by the backoff's `max` (`design/25-Retry-Backoff.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -126,7 +126,7 @@ pub struct RecoveryPolicy {
     pub fallback: Option<String>,
     /// How long to wait before each retry. `None` (the default): retries
     /// start at once, and a failure's retry hint is ignored.
-    pub backoff: Option<Backoff>,
+    pub backoff: Option<RetryBackoff>,
 }
 
 impl RecoveryPolicy {
@@ -146,17 +146,18 @@ impl RecoveryPolicy {
 
     /// Wait before each retry: the n-th waits `initial × 2^(n−1)`, capped at
     /// `max` and jittered, or the failure's retry hint capped at `max` when it
-    /// has one. See [`Backoff`]. `.compile()` refuses a `max` below `initial`.
-    pub fn with_backoff(mut self, initial: Duration, max: Duration, jitter: Jitter) -> Self {
-        self.backoff = Some(Backoff::new(initial, max, jitter));
+    /// has one. See [`RetryBackoff`]. `.compile()` refuses a `max` below `initial`.
+    pub fn with_backoff(mut self, initial: Duration, max: Duration, jitter: BackoffJitter) -> Self {
+        self.backoff = Some(RetryBackoff::new(initial, max, jitter));
         self
     }
 }
 
-/// How a [`Backoff`] delay is jittered.
+/// How a [`RetryBackoff`] delay is jittered. Mirrors .NET's `BackoffJitter`;
+/// named `Jitter` before 1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
-pub enum Jitter {
+pub enum BackoffJitter {
     /// Uniformly from `[0, d]`. The default: it spreads synchronized retries best.
     #[default]
     Full,
@@ -166,25 +167,34 @@ pub enum Jitter {
     None,
 }
 
+/// The name [`BackoffJitter`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `BackoffJitter`")]
+pub type Jitter = BackoffJitter;
+
 /// Exponential backoff between retries (`design/25-Retry-Backoff.md`): the
 /// n-th retry waits `d = initial × 2^(n−1)`, capped at `max`, jittered by
 /// `jitter`. A failure that carries a retry hint
 /// ([`NodeError::TransientAfter`]) waits the hint instead, capped at `max` and
-/// not jittered. Constant backoff is `initial == max`.
+/// not jittered. Constant backoff is `initial == max`. Named `Backoff`
+/// before 1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct Backoff {
+pub struct RetryBackoff {
     /// The delay before the first retry, before jitter.
     pub initial: Duration,
     /// The longest delay, computed or hinted.
     pub max: Duration,
-    pub jitter: Jitter,
+    pub jitter: BackoffJitter,
 }
 
-impl Backoff {
+/// The name [`RetryBackoff`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `RetryBackoff`")]
+pub type Backoff = RetryBackoff;
+
+impl RetryBackoff {
     /// A backoff from `initial` up to `max`, jittered by `jitter`. Mirrors
     /// .NET's `RetryBackoff`. `.compile()` refuses a `max` below `initial`.
-    pub fn new(initial: Duration, max: Duration, jitter: Jitter) -> Self {
+    pub fn new(initial: Duration, max: Duration, jitter: BackoffJitter) -> Self {
         Self {
             initial,
             max,
@@ -200,9 +210,9 @@ impl Backoff {
         }
         let ceiling = self.ceiling(retry);
         match self.jitter {
-            Jitter::Full => ceiling.mul_f64(sample),
-            Jitter::Equal => ceiling / 2 + (ceiling / 2).mul_f64(sample),
-            Jitter::None => ceiling,
+            BackoffJitter::Full => ceiling.mul_f64(sample),
+            BackoffJitter::Equal => ceiling / 2 + (ceiling / 2).mul_f64(sample),
+            BackoffJitter::None => ceiling,
         }
     }
 
@@ -309,9 +319,9 @@ pub struct StateGraph<S> {
     node_metadata: BTreeMap<String, BTreeMap<String, String>>,
     recovery_policies: HashMap<String, RecoveryPolicy>,
     timeouts: HashMap<String, Duration>,
-    edges: Vec<GraphEdgeDef>,
+    edges: Vec<GraphEdgeDefinition>,
     // Parallel to `edges` (same index = same edge) rather than keyed on the
-    // edge itself, since closures aren't `Eq`/`Hash` and `GraphEdgeDef` is
+    // edge itself, since closures aren't `Eq`/`Hash` and `GraphEdgeDefinition` is
     // the serializable interop shape — it has no room for one anyway.
     edge_conditions: Vec<Option<EdgeCondition<S>>>,
     interrupt_boundaries: HashSet<String>,
@@ -672,7 +682,7 @@ where
         to: impl Into<String>,
         condition: Option<EdgeCondition<S>>,
     ) -> Self {
-        self.edges.push(GraphEdgeDef {
+        self.edges.push(GraphEdgeDefinition {
             from: from.into(),
             to: to.into(),
             guarded: condition.is_some(),
@@ -875,7 +885,7 @@ where
 
     /// Nodes and ordinary edges only — what a compiled graph routes over.
     fn plain_definition(&self) -> GraphDefinition {
-        let nodes: Vec<GraphNodeDef> = self
+        let nodes: Vec<GraphNodeDefinition> = self
             .node_order
             .iter()
             .map(|name| self.node_definition(name))
@@ -889,11 +899,11 @@ where
         }
     }
 
-    fn node_definition(&self, name: &str) -> GraphNodeDef {
-        let mut node = GraphNodeDef {
+    fn node_definition(&self, name: &str) -> GraphNodeDefinition {
+        let mut node = GraphNodeDefinition {
             name: name.to_string(),
             metadata: self.node_metadata.get(name).cloned(),
-            ..GraphNodeDef::default()
+            ..GraphNodeDefinition::default()
         };
         if let Some(group) = self.parallel_groups.get(name) {
             node.kind = Some(GraphNodeKind::ParallelGroup);
@@ -901,7 +911,7 @@ where
                 group
                     .branches
                     .iter()
-                    .map(|branch| GraphBranchDef {
+                    .map(|branch| GraphBranchDefinition {
                         name: branch.clone(),
                         metadata: group.metadata.get(branch).cloned(),
                     })
@@ -922,7 +932,7 @@ where
         // A wait node can't also be a boundary (`.compile()` refuses it), so
         // the export never says it is (design/48-Boundaries-In-Definitions.md).
         if self.interrupt_boundaries.contains(name) && !self.waits.contains_key(name) {
-            node.interrupt = Some(GraphInterruptDef {
+            node.interrupt = Some(GraphInterruptDefinition {
                 timeout_ms: self
                     .boundary_timeouts
                     .get(name)
@@ -1681,7 +1691,7 @@ pub struct CompiledGraph<S> {
 impl<S> CompiledGraph<S> {
     /// The loop circuit breaker it was compiled with
     /// ([`CompileOptions::with_max_node_hops`]), or `None` for none.
-    /// [`RunConfig::with_max_node_hops`](crate::context::RunConfig::with_max_node_hops)
+    /// [`RunOptions::with_max_node_hops`](crate::context::RunOptions::with_max_node_hops)
     /// replaces it for one run.
     pub fn max_node_hops(&self) -> Option<u32> {
         self.max_node_hops
@@ -1797,7 +1807,7 @@ pub(crate) type Migration = Arc<dyn Fn(Checkpoint) -> Option<Checkpoint> + Send 
 
 /// Options for [`StateGraph::compile_with`] (STRATA-SPEC-004). Mirrors the
 /// .NET engine's `CompilationOptions`. A builder with private fields, like
-/// [`RunConfig`](crate::context::RunConfig), so later options don't break
+/// [`RunOptions`](crate::context::RunOptions), so later options don't break
 /// anyone.
 #[derive(Clone, Default)]
 pub struct CompileOptions {
@@ -1996,7 +2006,7 @@ fn with_routes(
         .collect();
     definition
         .edges
-        .extend(sources.into_iter().map(|boundary| GraphEdgeDef {
+        .extend(sources.into_iter().map(|boundary| GraphEdgeDefinition {
             to: routes[&boundary].clone(),
             from: boundary,
             guarded: true,
@@ -2009,12 +2019,12 @@ fn with_fallback_edges(
     mut definition: GraphDefinition,
     policies: &HashMap<String, RecoveryPolicy>,
 ) -> GraphDefinition {
-    let fallback_edges: Vec<GraphEdgeDef> = definition
+    let fallback_edges: Vec<GraphEdgeDefinition> = definition
         .nodes
         .iter()
         .filter_map(|node| {
             let fallback = policies.get(&node.name)?.fallback.as_ref()?;
-            Some(GraphEdgeDef {
+            Some(GraphEdgeDefinition {
                 from: node.name.clone(),
                 to: fallback.clone(),
                 guarded: true,

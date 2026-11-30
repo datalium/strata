@@ -481,7 +481,7 @@ impl Checkpoint {
 /// The `schema_version` of a graph definition with a parallel group or
 /// subgraph node at its own level (`design/22-Graph-Structure-In-Definitions.md`).
 /// Every other definition is still written as [`SCHEMA_VERSION`], byte for
-/// byte as before, and a nested [`GraphNodeDef::graph`] computes its own.
+/// byte as before, and a nested [`GraphNodeDefinition::graph`] computes its own.
 pub const COMPOSITE_GRAPH_SCHEMA_VERSION: &str = "1.1.0";
 
 /// The `schema_version` of a graph definition with a parallel group at its own
@@ -505,7 +505,7 @@ pub const WAIT_GRAPH_SCHEMA_VERSION: &str = "1.4.0";
 pub const IDENTITY_GRAPH_SCHEMA_VERSION: &str = "1.5.0";
 
 /// The `schema_version` of a graph definition with an interrupt boundary at
-/// its own level, a node with an [`GraphNodeDef::interrupt`]
+/// its own level, a node with an [`GraphNodeDefinition::interrupt`]
 /// (`design/48-Boundaries-In-Definitions.md`). It is a superset of
 /// [`IDENTITY_GRAPH_SCHEMA_VERSION`].
 pub const BOUNDARY_GRAPH_SCHEMA_VERSION: &str = "1.6.0";
@@ -531,7 +531,7 @@ pub fn is_supported_graph_version(version: &str) -> bool {
 /// [`SCHEMA_VERSION`].
 pub(crate) fn graph_version_of(
     identity: Option<&GraphIdentity>,
-    nodes: &[GraphNodeDef],
+    nodes: &[GraphNodeDefinition],
 ) -> &'static str {
     if nodes.iter().any(|node| node.interrupt.is_some()) {
         BOUNDARY_GRAPH_SCHEMA_VERSION
@@ -563,7 +563,7 @@ pub(crate) fn graph_version_of(
 /// always written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct GraphJoinDef {
+pub struct GraphJoinDefinition {
     pub policy: JoinKind,
     pub count: Option<usize>,
     pub condition: Option<String>,
@@ -576,15 +576,15 @@ pub struct GraphJoinDef {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum GraphNodeKind {
-    /// A parallel group: [`GraphNodeDef::branches`] holds its branches.
+    /// A parallel group: [`GraphNodeDefinition::branches`] holds its branches.
     ParallelGroup,
-    /// A subgraph: [`GraphNodeDef::graph`] holds the child's whole definition.
+    /// A subgraph: [`GraphNodeDefinition::graph`] holds the child's whole definition.
     Subgraph,
-    /// A map (`design/27-Map-Fan-Out.md`): [`GraphNodeDef::graph`] holds the
+    /// A map (`design/27-Map-Fan-Out.md`): [`GraphNodeDefinition::graph`] holds the
     /// definition of the child each item runs, its template.
     Map,
     /// A wait node (`design/29-Event-Waits-And-Timers.md`):
-    /// [`GraphNodeDef::wait`] says what it waits for.
+    /// [`GraphNodeDefinition::wait`] says what it waits for.
     Wait,
 }
 
@@ -595,7 +595,7 @@ pub enum GraphNodeKind {
 /// wait's timeout, in milliseconds. Every key is always written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct GraphWaitDef {
+pub struct GraphWaitDefinition {
     pub kind: WaitKind,
     pub event_type: Option<String>,
     pub delay_ms: Option<u64>,
@@ -610,7 +610,7 @@ pub struct GraphWaitDef {
 /// here. The key is always written.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct GraphInterruptDef {
+pub struct GraphInterruptDefinition {
     pub timeout_ms: Option<u64>,
 }
 
@@ -618,7 +618,7 @@ pub struct GraphInterruptDef {
 /// edges: they all start when the group starts.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct GraphBranchDef {
+pub struct GraphBranchDefinition {
     pub name: String,
     #[serde(default)]
     pub metadata: Option<BTreeMap<String, String>>,
@@ -626,7 +626,7 @@ pub struct GraphBranchDef {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct GraphNodeDef {
+pub struct GraphNodeDefinition {
     pub name: String,
     /// Description only, set with
     /// [`crate::graph::StateGraph::set_node_metadata`]; the engine never reads
@@ -638,7 +638,7 @@ pub struct GraphNodeDef {
     pub kind: Option<GraphNodeKind>,
     /// Present exactly when `kind` is [`GraphNodeKind::ParallelGroup`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branches: Option<Vec<GraphBranchDef>>,
+    pub branches: Option<Vec<GraphBranchDefinition>>,
     /// Present exactly when `kind` is [`GraphNodeKind::Subgraph`] or
     /// [`GraphNodeKind::Map`]: the child's (or the map's template's) whole
     /// definition, with its own `schema_version`.
@@ -647,27 +647,54 @@ pub struct GraphNodeDef {
     /// A parallel group's or a map's join, when it isn't the default
     /// (`design/26-Parallel-Group-Controls-And-Joins.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub join: Option<GraphJoinDef>,
+    pub join: Option<GraphJoinDefinition>,
     /// A wait node's wait (`design/29-Event-Waits-And-Timers.md`): present
     /// exactly when `kind` is [`GraphNodeKind::Wait`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wait: Option<GraphWaitDef>,
+    pub wait: Option<GraphWaitDefinition>,
     /// Present exactly when the node is an interrupt boundary
     /// (`design/48-Boundaries-In-Definitions.md`), of any kind but a wait.
     /// A level with one is [`BOUNDARY_GRAPH_SCHEMA_VERSION`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub interrupt: Option<GraphInterruptDef>,
+    pub interrupt: Option<GraphInterruptDefinition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct GraphEdgeDef {
+pub struct GraphEdgeDefinition {
     pub from: String,
     pub to: String,
     pub guarded: bool,
     #[serde(default)]
     pub condition: Option<String>,
 }
+
+// The names the parts of a definition had before 1.0, kept for code written
+// against them. `Definition`, as the whole and .NET's records are named.
+
+/// The name [`GraphNodeDefinition`] had before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphNodeDefinition`")]
+pub type GraphNodeDef = GraphNodeDefinition;
+
+/// The name [`GraphEdgeDefinition`] had before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphEdgeDefinition`")]
+pub type GraphEdgeDef = GraphEdgeDefinition;
+
+/// The name [`GraphJoinDefinition`] had before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphJoinDefinition`")]
+pub type GraphJoinDef = GraphJoinDefinition;
+
+/// The name [`GraphWaitDefinition`] had before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphWaitDefinition`")]
+pub type GraphWaitDef = GraphWaitDefinition;
+
+/// The name [`GraphInterruptDefinition`] had before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphInterruptDefinition`")]
+pub type GraphInterruptDef = GraphInterruptDefinition;
+
+/// The name [`GraphBranchDefinition`] had before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphBranchDefinition`")]
+pub type GraphBranchDef = GraphBranchDefinition;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -680,8 +707,8 @@ pub struct GraphDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<GraphIdentity>,
     pub entry_point: String,
-    pub nodes: Vec<GraphNodeDef>,
-    pub edges: Vec<GraphEdgeDef>,
+    pub nodes: Vec<GraphNodeDefinition>,
+    pub edges: Vec<GraphEdgeDefinition>,
 }
 
 impl GraphDefinition {

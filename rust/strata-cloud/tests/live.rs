@@ -20,7 +20,7 @@ use chrono::Utc;
 use common::{initial, rollout_graph};
 use datalium_strata::BoxFuture;
 use datalium_strata::checkpoint::{CancelReason, GraphExecutionResult, LevelSignals};
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::lease::LeaseOptions;
 use datalium_strata::recovery::RecoverOptions;
@@ -30,8 +30,8 @@ use datalium_strata::store::{
     LeasedSave, ThreadLease,
 };
 use datalium_strata_cloud::{
-    DecisionOutcome, DecisionWorker, Decisions, StrataCloudCheckpointStore, StrataCloudOptions,
-    equivalent,
+    DecisionOutcome, DecisionWorker, StrataCloudCheckpointStore, StrataCloudDecisions,
+    StrataCloudOptions, equivalent,
 };
 use serde_json::{Value, json};
 
@@ -131,8 +131,8 @@ fn timer_graph(graph_id: &str) -> Arc<CompiledGraph<Transfer>> {
     )
 }
 
-fn leased(owner: &str, ttl: Duration) -> RunConfig {
-    RunConfig::new().with_lease(LeaseOptions::new(owner, ttl))
+fn leased(owner: &str, ttl: Duration) -> RunOptions {
+    RunOptions::new().with_lease(LeaseOptions::new(owner, ttl))
 }
 
 async fn statuses(store: &StrataCloudCheckpointStore, thread_id: &str) -> Vec<CheckpointStatus> {
@@ -308,8 +308,12 @@ async fn a_decision_in_the_console_is_resumed_by_the_worker() {
 
     approve(&thread_id, "sg18-live-reviewer", Some("sg38 live notes")).await;
 
-    let mut worker = DecisionWorker::new(graph, store.clone(), Decisions::new(options).unwrap())
-        .with_thread_id(&thread_id);
+    let mut worker = DecisionWorker::new(
+        graph,
+        store.clone(),
+        StrataCloudDecisions::new(options).unwrap(),
+    )
+    .with_thread_id(&thread_id);
     let mut handled = None;
     for _ in 0..5 {
         if let Some(first) = worker.poll(Duration::from_secs(5)).await.unwrap().pop() {
@@ -478,7 +482,7 @@ async fn due_timers_wake_on_a_live_cloud_by_the_driver_and_through_a_resume() {
             &resumed,
             LevelSignals::due_at(later),
             store.clone(),
-            RunConfig::new(),
+            RunOptions::new(),
         )
         .await;
     assert!(matches!(woken, GraphExecutionResult::Completed { .. }));

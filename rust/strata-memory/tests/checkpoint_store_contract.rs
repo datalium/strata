@@ -22,7 +22,7 @@ use datalium_strata::checkpoint::{
     EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, SyncCheckpointStore,
     ThreadEnd, WakeReason,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
 use datalium_strata::schema::{
     CANCELLED_CHECKPOINT_SCHEMA_VERSION, Checkpoint, CheckpointStatus,
@@ -34,8 +34,8 @@ use datalium_strata_memory::checkpoint::{InMemoryCheckpointStore, SqliteCheckpoi
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::redis_store::RedisCheckpointStore;
 use datalium_strata_memory::{
-    Deltas, FileSystemBlobStore, GroupCommit, Offload, PostgresStoreOptions, RedisStoreOptions,
-    SqliteStoreOptions,
+    DeltaOptions, FileSystemCheckpointBlobStore, GroupCommitOptions, OffloadOptions,
+    PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -407,7 +407,7 @@ async fn run_freeze_wake<T: CheckpointStore + CheckpointQuery + 'static>(store: 
         .compile()
         .unwrap();
     let as_store: Arc<dyn CheckpointStore> = store.clone();
-    let config = RunConfig::new().with_metadata("graph", "contract");
+    let config = RunOptions::new().with_metadata("graph", "contract");
     assert!(matches!(
         graph
             .run_with("wait-contract", 1, as_store.clone(), config)
@@ -567,7 +567,7 @@ async fn sqlite_store_satisfies_the_checkpoint_store_contract() {
 /// (`design/41-Checkpoint-Efficiency.md`).
 fn batched_sqlite() -> SqliteCheckpointStore {
     SqliteCheckpointStore::open_in_memory_with(
-        SqliteStoreOptions::new().with_group_commit(GroupCommit::new()),
+        SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
     )
     .unwrap()
 }
@@ -591,7 +591,7 @@ async fn postgres_store_with_group_commit_satisfies_the_checkpoint_store_contrac
     let store = Arc::new(
         PostgresCheckpointStore::connect_with(
             &sandbox.url(None),
-            PostgresStoreOptions::new().with_group_commit(GroupCommit::new()),
+            PostgresStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
         )
         .await
         .unwrap(),
@@ -607,8 +607,10 @@ async fn postgres_store_with_group_commit_satisfies_the_checkpoint_store_contrac
 /// A SQLite store that stores running checkpoints as deltas
 /// (`design/41-Checkpoint-Efficiency.md`, "Deltas").
 fn delta_sqlite() -> SqliteCheckpointStore {
-    SqliteCheckpointStore::open_in_memory_with(SqliteStoreOptions::new().with_deltas(Deltas::new()))
-        .unwrap()
+    SqliteCheckpointStore::open_in_memory_with(
+        SqliteStoreOptions::new().with_deltas(DeltaOptions::new()),
+    )
+    .unwrap()
 }
 
 #[tokio::test]
@@ -631,8 +633,8 @@ async fn postgres_store_with_deltas_satisfies_the_checkpoint_store_contract() {
         PostgresCheckpointStore::connect_with(
             &sandbox.url(None),
             PostgresStoreOptions::new()
-                .with_deltas(Deltas::new())
-                .with_group_commit(GroupCommit::new()),
+                .with_deltas(DeltaOptions::new())
+                .with_group_commit(GroupCommitOptions::new()),
         )
         .await
         .unwrap(),
@@ -656,7 +658,7 @@ async fn redis_store_with_deltas_satisfies_the_checkpoint_store_contract() {
             &url,
             RedisStoreOptions::new()
                 .with_prefix(&sandbox.prefix)
-                .with_deltas(Deltas::new()),
+                .with_deltas(DeltaOptions::new()),
         )
         .await
         .unwrap(),
@@ -671,19 +673,19 @@ async fn redis_store_with_deltas_satisfies_the_checkpoint_store_contract() {
 
 /// Every value offloaded (`design/41-Checkpoint-Efficiency.md`, "Offload"):
 /// the contracts' small states put every top-level value in the blob store.
-fn everything() -> Offload {
-    Offload::new().with_threshold(1)
+fn everything() -> OffloadOptions {
+    OffloadOptions::new().with_threshold(1)
 }
 
 /// A SQLite store that offloads every value, to its own file or to `blobs`.
-fn offload_sqlite(blobs: Option<&Arc<FileSystemBlobStore>>) -> SqliteCheckpointStore {
+fn offload_sqlite(blobs: Option<&Arc<FileSystemCheckpointBlobStore>>) -> SqliteCheckpointStore {
     let offload = match blobs {
         Some(blobs) => everything().with_blobs(blobs.clone()),
         None => everything(),
     };
     SqliteCheckpointStore::open_in_memory_with(
         SqliteStoreOptions::new()
-            .with_deltas(Deltas::new())
+            .with_deltas(DeltaOptions::new())
             .with_offload(offload),
     )
     .unwrap()
@@ -692,7 +694,7 @@ fn offload_sqlite(blobs: Option<&Arc<FileSystemBlobStore>>) -> SqliteCheckpointS
 #[tokio::test]
 async fn sqlite_store_with_offload_satisfies_the_checkpoint_store_contract() {
     let root = std::env::temp_dir().join(common::unique_name("contract-blobs"));
-    let files = Arc::new(FileSystemBlobStore::new(&root));
+    let files = Arc::new(FileSystemCheckpointBlobStore::new(&root));
     for blobs in [None, Some(&files)] {
         run_contract(&offload_sqlite(blobs)).await;
         run_log_contract(&offload_sqlite(blobs)).await;
@@ -714,9 +716,9 @@ async fn postgres_store_with_offload_satisfies_the_checkpoint_store_contract() {
         PostgresCheckpointStore::connect_with(
             &sandbox.url(None),
             PostgresStoreOptions::new()
-                .with_deltas(Deltas::new())
+                .with_deltas(DeltaOptions::new())
                 .with_offload(everything())
-                .with_group_commit(GroupCommit::new()),
+                .with_group_commit(GroupCommitOptions::new()),
         )
         .await
         .unwrap(),
@@ -740,7 +742,7 @@ async fn redis_store_with_offload_satisfies_the_checkpoint_store_contract() {
             &url,
             RedisStoreOptions::new()
                 .with_prefix(&sandbox.prefix)
-                .with_deltas(Deltas::new())
+                .with_deltas(DeltaOptions::new())
                 .with_offload(everything()),
         )
         .await

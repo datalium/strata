@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use common::{Scripted, ScriptedChatClient};
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::StateGraph;
 use datalium_strata::observability::{
     ModelCallResult, RunEvent, RunEventChannel, RunEventKind, ToolCallResult,
@@ -57,9 +57,9 @@ fn model_node(route: ModelRoute) -> Arc<datalium_strata::graph::CompiledGraph<Jo
     )
 }
 
-fn observed() -> (RunConfig, mpsc::UnboundedReceiver<RunEvent>) {
+fn observed() -> (RunOptions, mpsc::UnboundedReceiver<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
-    (RunConfig::new().with_observer(observer), events)
+    (RunOptions::new().with_observer(observer), events)
 }
 
 async fn drain(mut events: mpsc::UnboundedReceiver<RunEvent>) -> Vec<RunEvent> {
@@ -157,12 +157,12 @@ async fn a_route_in_a_run_is_a_model_call_per_attempt_and_one_model_routed() {
     let a = ScriptedChatClient::new(vec![Scripted::fails(overloaded())]);
     let b = ScriptedChatClient::new(vec![Scripted::text(&["the answer"]).with_usage(7, 3)]);
     let route = ModelRoute::new("rca")
-        .candidate(
+        .with_candidate(
             ModelCandidate::new("a", a)
                 .with_model("m-a")
                 .with_health_key("ka"),
         )
-        .candidate(
+        .with_candidate(
             ModelCandidate::new("b", b)
                 .with_model("m-b")
                 .with_health_key("kb"),
@@ -260,11 +260,11 @@ async fn cancelling_a_run_mid_route_cancels_the_attempts_and_leaves_health_alone
     let c = ScriptedChatClient::new(vec![]);
     let seen = Arc::new(Mutex::new(Vec::<ModelRouteResult>::new()));
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new("a", a).with_health_key("ka"))
-        .candidate(ModelCandidate::new("b", b).with_health_key("kb"))
-        .candidate(ModelCandidate::new("c", c).with_health_key("kc"))
+        .with_candidate(ModelCandidate::new("a", a).with_health_key("ka"))
+        .with_candidate(ModelCandidate::new("b", b).with_health_key("kb"))
+        .with_candidate(ModelCandidate::new("c", c).with_health_key("kc"))
         .with_hedge_after(Duration::from_secs(1))
-        .on_routed({
+        .with_on_routed({
             let seen = seen.clone();
             move |result| seen.lock().unwrap().push(result.clone())
         });
@@ -347,8 +347,8 @@ async fn an_agent_over_a_route_fails_over_on_its_second_turn() {
     ]);
     let b = ScriptedChatClient::new(vec![Scripted::text(&["a bad deploy"])]);
     let route = ModelRoute::new("rca")
-        .candidate(ModelCandidate::new("a", a).with_health_key("ka"))
-        .candidate(ModelCandidate::new("b", b.clone()).with_health_key("kb"));
+        .with_candidate(ModelCandidate::new("a", a).with_health_key("ka"))
+        .with_candidate(ModelCandidate::new("b", b.clone()).with_health_key("kb"));
     let mut registry = ToolRegistry::new();
     registry.register(Box::new(K8sPodsTool));
     let agent = Arc::new(Agent::<String>::new(
@@ -432,8 +432,8 @@ async fn a_model_node_over_a_route_fails_over_and_a_retry_skips_a_cooling_candid
         Scripted::text(&["second time lucky"]),
     ]);
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new("a", a.clone()).with_health_key("ka"))
-        .candidate(ModelCandidate::new("b", b).with_health_key("kb"));
+        .with_candidate(ModelCandidate::new("a", a.clone()).with_health_key("ka"))
+        .with_candidate(ModelCandidate::new("b", b).with_health_key("kb"));
     let graph = StateGraph::<Job>::new()
         .add_model_node(
             "Ask",
@@ -495,11 +495,11 @@ async fn a_model_node_over_a_route_fails_over_and_a_retry_skips_a_cooling_candid
 #[tokio::test(start_paused = true)]
 async fn a_streaming_run_through_a_route_streams_only_the_winner_s_tokens() {
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new(
+        .with_candidate(ModelCandidate::new(
             "a",
             Slow::new("pa", Duration::from_secs(30), &["slow ", "loser"]),
         ))
-        .candidate(ModelCandidate::new(
+        .with_candidate(ModelCandidate::new(
             "b",
             Slow::new("pb", Duration::from_secs(1), &["fast ", "winner"]),
         ))
@@ -543,9 +543,9 @@ async fn a_route_outside_a_node_still_routes_and_tells_on_routed() {
     let b = ScriptedChatClient::new(vec![Scripted::text(&["yes"])]);
     let seen = Arc::new(Mutex::new(Vec::<ModelRouteResult>::new()));
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new("a", a).with_health_key("ka"))
-        .candidate(ModelCandidate::new("b", b).with_health_key("kb"))
-        .on_routed({
+        .with_candidate(ModelCandidate::new("a", a).with_health_key("ka"))
+        .with_candidate(ModelCandidate::new("b", b).with_health_key("kb"))
+        .with_on_routed({
             let seen = seen.clone();
             move |result| seen.lock().unwrap().push(result.clone())
         });
@@ -571,8 +571,8 @@ async fn a_route_outside_a_node_still_routes_and_tells_on_routed() {
 async fn a_panicking_on_routed_is_ignored() {
     let a = ScriptedChatClient::new(vec![Scripted::text(&["fine"])]);
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new("a", a))
-        .on_routed(|_| panic!("a ledger that fails"));
+        .with_candidate(ModelCandidate::new("a", a))
+        .with_on_routed(|_| panic!("a ledger that fails"));
 
     let response = route
         .complete(ChatRequest::new(vec![Message::user("?")]))
@@ -596,7 +596,7 @@ async fn a_panic_judging_a_half_open_test_gives_the_test_back() {
         datalium_strata_ai::ModelHealthOptions::new().with_breaker(1, Duration::from_secs(10)),
     );
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new("a", a).with_health_key("ka"))
+        .with_candidate(ModelCandidate::new("a", a).with_health_key("ka"))
         .with_health(health.clone())
         .with_accept(|response| {
             assert_ne!(response.text(), "PANIC", "an accept that fails");
@@ -624,11 +624,11 @@ async fn a_loser_whose_answer_had_arrived_records_it() {
     // a answers at 25 s; b, hedged at 20 s, answers at 25 s too: whichever
     // the race picks, the other's answer had arrived.
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new(
+        .with_candidate(ModelCandidate::new(
             "a",
             Slow::new("pa", Duration::from_secs(25), &["a"]),
         ))
-        .candidate(ModelCandidate::new(
+        .with_candidate(ModelCandidate::new(
             "b",
             Slow::new("pb", Duration::from_secs(5), &["b"]),
         ))
@@ -668,8 +668,8 @@ async fn a_stream_broken_after_its_first_update_is_recorded_stream_broken() {
     ]);
     let seen = Arc::new(Mutex::new(Vec::<ModelRouteResult>::new()));
     let route = ModelRoute::new("r")
-        .candidate(ModelCandidate::new("a", a).with_health_key("ka"))
-        .on_routed({
+        .with_candidate(ModelCandidate::new("a", a).with_health_key("ka"))
+        .with_on_routed({
             let seen = seen.clone();
             move |result| seen.lock().unwrap().push(result.clone())
         });
@@ -695,7 +695,7 @@ async fn a_stream_broken_after_its_first_update_is_recorded_stream_broken() {
 
 #[tokio::test(start_paused = true)]
 async fn a_node_stream_that_refuses_a_token_fails_the_winning_attempt() {
-    let route = ModelRoute::new("r").candidate(ModelCandidate::new(
+    let route = ModelRoute::new("r").with_candidate(ModelCandidate::new(
         "a",
         Slow::new("pa", Duration::from_secs(1), &["never ", "delivered"]),
     ));
@@ -738,7 +738,8 @@ async fn a_huge_retry_after_cools_a_key_down_for_a_day_at_most() {
         Some(Duration::MAX),
         "come back never",
     ))]);
-    let route = ModelRoute::new("r").candidate(ModelCandidate::new("a", a).with_health_key("ka"));
+    let route =
+        ModelRoute::new("r").with_candidate(ModelCandidate::new("a", a).with_health_key("ka"));
     let start = tokio::time::Instant::now();
 
     let error = route

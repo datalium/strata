@@ -22,15 +22,19 @@ pub use crate::metrics::{OPERATION_LABEL, RETRIES_METRIC, STORE_LABEL};
 /// How a Postgres or Redis store repeats a call that failed for a transient
 /// reason. The default makes a call at most 4 times, waiting 50 ms before the
 /// first repeat and doubling up to 2 s, each wait jittered over the whole of
-/// it. Mirrors the .NET `StoreRetryPolicy`.
+/// it. Mirrors the .NET `StoreRetryPolicy`; named `StoreRetry` before 1.0.
 #[derive(Debug, Clone, PartialEq)]
-pub struct StoreRetry {
+pub struct StoreRetryPolicy {
     max_attempts: u32,
     initial_delay: Duration,
     max_delay: Duration,
 }
 
-impl Default for StoreRetry {
+/// The name [`StoreRetryPolicy`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `StoreRetryPolicy`")]
+pub type StoreRetry = StoreRetryPolicy;
+
+impl Default for StoreRetryPolicy {
     fn default() -> Self {
         Self {
             max_attempts: 4,
@@ -40,7 +44,7 @@ impl Default for StoreRetry {
     }
 }
 
-impl StoreRetry {
+impl StoreRetryPolicy {
     pub fn new() -> Self {
         Self::default()
     }
@@ -190,17 +194,17 @@ pub(crate) fn fault_at(fault: &Option<FaultHook>, point: &str) -> Result<(), Fai
     }
 }
 
-/// Runs a store's calls under its [`StoreRetry`]: an attempt that fails for a
+/// Runs a store's calls under its [`StoreRetryPolicy`]: an attempt that fails for a
 /// transient reason is made again after the policy's wait, on tokio's clock,
 /// until the attempts run out.
 #[derive(Debug, Clone)]
 pub(crate) struct Retrier {
-    policy: StoreRetry,
+    policy: StoreRetryPolicy,
     store: &'static str,
 }
 
 impl Retrier {
-    pub fn new(policy: StoreRetry, store: &'static str) -> Self {
+    pub fn new(policy: StoreRetryPolicy, store: &'static str) -> Self {
         Self { policy, store }
     }
 
@@ -315,7 +319,7 @@ mod tests {
 
     fn fast(attempts: u32) -> Retrier {
         Retrier::new(
-            StoreRetry::new()
+            StoreRetryPolicy::new()
                 .with_max_attempts(attempts)
                 .with_initial_delay(Duration::ZERO),
             "test",
@@ -335,17 +339,20 @@ mod tests {
 
     #[test]
     fn the_default_policy_makes_four_attempts_from_fifty_milliseconds_to_two_seconds() {
-        let policy = StoreRetry::new();
+        let policy = StoreRetryPolicy::new();
         assert_eq!(policy.max_attempts(), 4);
         assert_eq!(policy.initial_delay(), Duration::from_millis(50));
         assert_eq!(policy.max_delay(), Duration::from_secs(2));
-        assert_eq!(StoreRetry::none().max_attempts(), 1);
-        assert_eq!(StoreRetry::new().with_max_attempts(0).max_attempts(), 1);
+        assert_eq!(StoreRetryPolicy::none().max_attempts(), 1);
+        assert_eq!(
+            StoreRetryPolicy::new().with_max_attempts(0).max_attempts(),
+            1
+        );
     }
 
     #[test]
     fn a_delay_doubles_from_the_initial_one_and_stops_at_the_cap() {
-        let policy = StoreRetry::new();
+        let policy = StoreRetryPolicy::new();
         let millis = |repeat| policy.delay_before(repeat, 1.0).as_millis();
         assert_eq!(millis(1), 50);
         assert_eq!(millis(2), 100);
@@ -357,7 +364,7 @@ mod tests {
 
     #[test]
     fn a_delay_is_jittered_over_the_whole_of_it() {
-        let policy = StoreRetry::new();
+        let policy = StoreRetryPolicy::new();
         assert_eq!(policy.delay_before(3, 0.0), Duration::ZERO);
         assert_eq!(policy.delay_before(3, 0.5), Duration::from_millis(100));
         assert_eq!(policy.delay_before(3, 1.0), Duration::from_millis(200));
@@ -447,7 +454,7 @@ mod tests {
     #[tokio::test]
     async fn no_retries_means_one_attempt() {
         let calls = AtomicU32::new(0);
-        let retry = Retrier::new(StoreRetry::none(), "test");
+        let retry = Retrier::new(StoreRetryPolicy::none(), "test");
         let result: Result<(), Failure> = retry
             .run("load", || async {
                 calls.fetch_add(1, Ordering::SeqCst);
@@ -461,7 +468,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_waits_between_attempts_are_the_policys_on_tokios_clock() {
         let retry = Retrier::new(
-            StoreRetry::new()
+            StoreRetryPolicy::new()
                 .with_initial_delay(Duration::from_secs(10))
                 .with_max_delay(Duration::from_secs(15)),
             "test",

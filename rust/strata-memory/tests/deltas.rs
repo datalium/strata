@@ -1,6 +1,6 @@
 //! Delta checkpoints (`design/41-Checkpoint-Efficiency.md`, SG-15 part 2):
 //! the shared rows fixture, chains with a whole row every
-//! [`Deltas::with_full_every`], a base that moved, a cold cache, nested
+//! [`DeltaOptions::with_full_every`], a base that moved, a cold cache, nested
 //! levels, a save in doubt, group commit and a durable run, against SQLite,
 //! and Postgres and Redis when `STRATA_TEST_POSTGRES_URL` /
 //! `STRATA_TEST_REDIS_URL` are set (see `common`). The codec on its own is
@@ -28,7 +28,7 @@ use datalium_strata_memory::group_commit::{CHECKPOINT_SIZE_METRIC, ENCODING_LABE
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::redis_store::RedisCheckpointStore;
 use datalium_strata_memory::{
-    Deltas, GroupCommit, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
+    DeltaOptions, GroupCommitOptions, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
 };
 use metrics_util::debugging::DebuggingRecorder;
 use redis::Commands;
@@ -121,8 +121,8 @@ impl Backend {
 
     async fn open(
         &self,
-        deltas: Option<Deltas>,
-        group: Option<GroupCommit>,
+        deltas: Option<DeltaOptions>,
+        group: Option<GroupCommitOptions>,
         fault: Option<Fault>,
     ) -> Arc<dyn Store> {
         match self {
@@ -409,7 +409,7 @@ async fn chain(backend: Backend) {
     let _guard = metrics::set_default_local_recorder(recorder);
 
     let store = backend
-        .open(Some(Deltas::new().with_full_every(4)), None, None)
+        .open(Some(DeltaOptions::new().with_full_every(4)), None, None)
         .await;
     let mut saved = Vec::new();
     for step in 0..13 {
@@ -482,7 +482,7 @@ async fn redis_stores_running_checkpoints_as_deltas_with_every_full_every_th_row
 /// row 2. The next save, plain, conditional or fenced, is written whole, and
 /// the one after is a delta of it.
 async fn base_moved(backend: Backend) {
-    let store = backend.open(Some(Deltas::new()), None, None).await;
+    let store = backend.open(Some(DeltaOptions::new()), None, None).await;
     let other = backend.open(None, None, None).await;
     let mut saved = Vec::new();
     for (by, step) in [
@@ -564,7 +564,7 @@ async fn redis_writes_whole_when_another_writer_moved_the_base() {
 /// loaded the thread's latest, a delta; one that remembers a single thread
 /// forgets the first when it saves a second.
 async fn cold_cache(backend: Backend) {
-    let on = || Some(Deltas::new());
+    let on = || Some(DeltaOptions::new());
     backend
         .open(on(), None, None)
         .await
@@ -578,7 +578,7 @@ async fn cold_cache(backend: Backend) {
     loaded.save(running("t", 2, None)).await.unwrap();
 
     let small = backend
-        .open(Some(Deltas::new().with_cached_threads(1)), None, None)
+        .open(Some(DeltaOptions::new().with_cached_threads(1)), None, None)
         .await;
     small.save(running("t", 3, None)).await.unwrap();
     small.save(running("u", 0, None)).await.unwrap();
@@ -616,7 +616,7 @@ async fn redis_writes_whole_from_a_cold_cache_and_deltas_after_a_load() {
 /// A level that appears is whole beside a delta, then a delta itself; a level
 /// that goes leaves no trace.
 async fn nested(backend: Backend) {
-    let store = backend.open(Some(Deltas::new()), None, None).await;
+    let store = backend.open(Some(DeltaOptions::new()), None, None).await;
     let saved = vec![
         running("t", 0, None),
         running("t", 1, Some(child("Work", json!({ "n": 0, "draft": "x" })))),
@@ -679,7 +679,9 @@ fn armed(point: &'static str) -> (Arc<AtomicBool>, Fault) {
 /// knows the thread's latest, so the next save is whole.
 async fn in_doubt(backend: Backend, point: &'static str) {
     let (arm, fault) = armed(point);
-    let store = backend.open(Some(Deltas::new()), None, Some(fault)).await;
+    let store = backend
+        .open(Some(DeltaOptions::new()), None, Some(fault))
+        .await;
     store.save(running("t", 0, None)).await.unwrap();
     arm.store(true, Ordering::SeqCst);
     store.save(running("t", 1, None)).await.unwrap();
@@ -775,8 +777,8 @@ async fn group_commit(backend: Backend, hold_at: &'static str) {
     let hold = Hold::new(hold_at);
     let store = backend
         .open(
-            Some(Deltas::new()),
-            Some(GroupCommit::new().with_max_concurrent_flushes(1)),
+            Some(DeltaOptions::new()),
+            Some(GroupCommitOptions::new().with_max_concurrent_flushes(1)),
             Some(hold.fault()),
         )
         .await;
@@ -864,7 +866,7 @@ async fn durable_run(backend: Backend) {
         payload: "p".repeat(4096),
     };
     let store = backend
-        .open(Some(Deltas::new().with_full_every(4)), None, None)
+        .open(Some(DeltaOptions::new().with_full_every(4)), None, None)
         .await;
     let as_store: Arc<dyn CheckpointStore> = store.clone();
     assert!(matches!(
@@ -921,14 +923,14 @@ async fn redis_keeps_a_durable_run_as_deltas() {
 #[tokio::test]
 async fn invalid_options_are_refused_by_every_constructor() {
     let refused = SqliteCheckpointStore::open_in_memory_with(
-        SqliteStoreOptions::new().with_deltas(Deltas::new().with_full_every(1)),
+        SqliteStoreOptions::new().with_deltas(DeltaOptions::new().with_full_every(1)),
     );
     assert!(refused.is_err());
     if let Some(Backend::Postgres(ref sandbox)) = postgres("delta_options") {
         assert!(
             PostgresCheckpointStore::connect_with(
                 &sandbox.url(None),
-                PostgresStoreOptions::new().with_deltas(Deltas::new().with_cached_threads(0)),
+                PostgresStoreOptions::new().with_deltas(DeltaOptions::new().with_cached_threads(0)),
             )
             .await
             .is_err()
@@ -940,7 +942,7 @@ async fn invalid_options_are_refused_by_every_constructor() {
                 &sandbox.url,
                 RedisStoreOptions::new()
                     .with_prefix(&sandbox.prefix)
-                    .with_deltas(Deltas::new().with_full_every(0)),
+                    .with_deltas(DeltaOptions::new().with_full_every(0)),
             )
             .await
             .is_err()

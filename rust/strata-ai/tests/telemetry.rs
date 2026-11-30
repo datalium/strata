@@ -258,12 +258,12 @@ async fn a_route_s_span_holds_its_attempts_and_the_route_metrics_count_them() {
     ))]);
     let b = ScriptedChatClient::new(vec![Scripted::text(&["ok"])]);
     let route = ModelRoute::new("span-route")
-        .candidate(
+        .with_candidate(
             ModelCandidate::new("a", a)
                 .with_model("m-a")
                 .with_health_key("span-a"),
         )
-        .candidate(
+        .with_candidate(
             ModelCandidate::new("b", b)
                 .with_model("m-b")
                 .with_health_key("span-b"),

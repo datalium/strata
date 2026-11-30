@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata_host::{DriverStatus, Host, StrataSettings, WakeDriver, check_store};
 use datalium_strata_memory::SqliteCheckpointStore;
@@ -92,12 +92,12 @@ async fn main() {
         .wake(
             graph.clone(),
             store.clone(),
-            settings.wake.clone().with_config(config.clone()),
+            settings.wake.clone().with_run(config.clone()),
         )
         .recover(
             graph.clone(),
             store.clone(),
-            settings.recovery.clone().with_config(config.clone()),
+            settings.recovery.clone().with_run(config.clone()),
         )
         .retain(store.clone(), settings.retention.clone());
     let status = host.status(); // take it before run() consumes the host
@@ -216,7 +216,7 @@ fn settings() {
 pub struct Refunds {
     graph: Arc<CompiledGraph<Refund>>,
     store: Arc<SqliteCheckpointStore>,
-    config: RunConfig,
+    config: RunOptions,
 }
 
 impl Refunds {

@@ -226,7 +226,38 @@ public sealed class McpClientTests
 
         var failed = await client.CallToolAsync("fail", Args("{}"));
         Assert.True(failed.IsError);
-        Assert.Equal("""{"error":"it broke"}""", failed.ToText());
+        Assert.Equal("it broke", failed.ToText());
+        Assert.Equal("""{"error":"it broke"}""", failed.ToToolText());
+
+        // A tool's text is the text, unwrapped, when the tool didn't fail.
+        Assert.Equal(sum.ToText(), sum.ToToolText());
+        Assert.Equal(image.ToText(), image.ToToolText());
+    }
+
+    [Fact]
+    public void A_Server_Description_Copies_With_With()
+    {
+        // McpServer has an internal abstract member, so no record of another assembly derives from it (design/52,
+        // AR-AI-6): Strata's own three kinds still copy.
+        var stdio = McpServer.Stdio("node", ["server.js"]);
+        var moved = stdio with { WorkingDirectory = "/srv" };
+        Assert.Equal("node", moved.Command);
+        Assert.Equal(["server.js"], moved.Arguments);
+        Assert.Equal("/srv", moved.WorkingDirectory);
+        Assert.Null(stdio.WorkingDirectory);
+
+        var endpoint = new Uri("https://mcp.example.com/mcp");
+        var http = McpServer.Http(endpoint) with { Headers = new Dictionary<string, string> { ["X-Tenant"] = "acme" } };
+        Assert.Equal(endpoint, http.Endpoint);
+        Assert.Equal("acme", http.Headers["X-Tenant"]);
+
+        using var fromServer = new MemoryStream();
+        using var toServer = new MemoryStream();
+        var streams = McpServer.Streams(fromServer, toServer);
+        var copy = streams with { };
+        Assert.Same(fromServer, copy.FromServer);
+        Assert.Same(toServer, copy.ToServer);
+        Assert.Equal(streams, copy);
     }
 
     [Fact]

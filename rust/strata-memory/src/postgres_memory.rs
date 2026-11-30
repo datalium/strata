@@ -15,7 +15,7 @@
 //! sizes are two stores, on two tables ([`PostgresMemoryOptions::with_table`]).
 //!
 //! **Shared with the checkpoint stores:** the connection pool
-//! (`deadpool-postgres`), the [`StoreRetry`] every call runs under (a retry is
+//! (`deadpool-postgres`), the [`StoreRetryPolicy`] every call runs under (a retry is
 //! counted as `strata.store.operation` `memory`), and `strata_schema_version`,
 //! where the `memory` component is recorded (`design/34-Storage-Hardening.md`,
 //! "Migrations"). Every call is idempotent, so a call that failed for a
@@ -48,13 +48,15 @@ use crate::memory::{MemoryIndex, observed, record_search_results};
 use crate::postgres_store::{
     DEFAULT_POOL_SIZE, Link, PostgresStoreOptions, locked_version, run_steps,
 };
-use crate::retry::{Failure, StoreRetry};
+use crate::retry::{Failure, StoreRetryPolicy};
 use crate::schema_versions;
 use crate::support::{Clock, system_clock};
 
 /// The table a store uses unless [`PostgresMemoryOptions::with_table`] names
-/// another.
-pub const DEFAULT_TABLE: &str = "memory_records";
+/// another: [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE), under the
+/// name it had here before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "use `DEFAULT_MEMORY_TABLE`")]
+pub const DEFAULT_TABLE: &str = crate::DEFAULT_MEMORY_TABLE;
 
 /// The most dimensions pgvector's HNSW index takes.
 pub const MAX_HNSW_DIMENSIONS: usize = 2_000;
@@ -72,7 +74,7 @@ pub struct PostgresMemoryOptions {
     dimensions: usize,
     table: String,
     index: MemoryIndex,
-    retry: StoreRetry,
+    retry: StoreRetryPolicy,
     auto_migrate: bool,
     pool_size: usize,
     clock: Clock,
@@ -94,13 +96,13 @@ impl std::fmt::Debug for PostgresMemoryOptions {
 impl PostgresMemoryOptions {
     /// A store of vectors of `dimensions` (1 to [`MAX_DIMENSIONS`], pgvector's
     /// limit for a column), on
-    /// [`DEFAULT_TABLE`], exact, migrating on open.
+    /// [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE), exact, migrating on open.
     pub fn new(dimensions: usize) -> Self {
         Self {
             dimensions,
-            table: DEFAULT_TABLE.to_string(),
+            table: crate::DEFAULT_MEMORY_TABLE.to_string(),
             index: MemoryIndex::None,
-            retry: StoreRetry::new(),
+            retry: StoreRetryPolicy::new(),
             auto_migrate: true,
             pool_size: DEFAULT_POOL_SIZE,
             clock: system_clock(),
@@ -123,8 +125,8 @@ impl PostgresMemoryOptions {
     }
 
     /// How a call that failed for a transient reason is repeated.
-    /// [`StoreRetry::none`] turns it off.
-    pub fn with_retry(mut self, retry: StoreRetry) -> Self {
+    /// [`StoreRetryPolicy::none`] turns it off.
+    pub fn with_retry(mut self, retry: StoreRetryPolicy) -> Self {
         self.retry = retry;
         self
     }
@@ -950,7 +952,7 @@ mod tests {
             "CREATE INDEX IF NOT EXISTS facts_768_embedding_hnsw ON ops.facts_768 USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)"
         ));
         assert!(
-            Sql::new(DEFAULT_TABLE, 3, MemoryIndex::None)
+            Sql::new(crate::DEFAULT_MEMORY_TABLE, 3, MemoryIndex::None)
                 .hnsw
                 .is_empty()
         );

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use common::ScriptedEmbedder;
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::memory::{InMemoryMemoryStore, MemoryKey, MemoryRecord, MemoryStore};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
@@ -98,16 +98,16 @@ fn entry(value: &Value) -> MemoryEntry {
 fn recall_options(value: &Value) -> RecallOptions {
     let mut options = RecallOptions::new();
     if let Some(tenant) = value.get("tenant") {
-        options = options.tenant(text(tenant));
+        options = options.with_tenant(text(tenant));
     }
     if let Some(limit) = value.get("limit") {
-        options = options.limit(limit.as_u64().unwrap() as usize);
+        options = options.with_limit(limit.as_u64().unwrap() as usize);
     }
     if let Some(min) = value.get("min_similarity") {
-        options = options.min_similarity(min.as_f64().unwrap());
+        options = options.with_min_similarity(min.as_f64().unwrap());
     }
     for id in value["exclude"].as_array().into_iter().flatten() {
-        options = options.exclude(text(id));
+        options = options.with_exclude(text(id));
     }
     for (key, value) in pairs(&value["metadata"]) {
         options = options.with_metadata(key, value);
@@ -320,7 +320,7 @@ async fn run_case(
         .compile()
         .unwrap();
     let (observer, mut events) = RunEventChannel::new();
-    let mut config = RunConfig::new().with_observer(observer);
+    let mut config = RunOptions::new().with_observer(observer);
     for (key, value) in pairs(&case["context"]["metadata"]) {
         config = config.with_metadata(key, value);
     }

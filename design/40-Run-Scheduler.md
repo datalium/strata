@@ -286,6 +286,8 @@ Built 2026-10-14 in both engines, both hosting packages and both decision worker
 
 **Tests.** .NET: `Scheduling/RunSchedulerTests.cs` (the 13 shared cases and 7 more), `Scheduling/SchedulerEngineTests.cs` (13), four in `Hosting/HostingTests.cs`, one in `Cloud/DecisionWorkerTests.cs`. Rust: `strata-core/tests/scheduler.rs` (the shared cases and 8 more), `tests/scheduler_engine.rs` (13), one in `tests/telemetry.rs`, two in `strata-host/tests/drivers.rs` and one in `settings.rs`, one in `strata-cloud/tests/worker.rs`. Mutations, every one caught in both engines: tenant limits ignored, reservations ignored (Rust; .NET checked the same by hand), LIFO within a priority (so an equal-priority run is shed), a slot kept after the run returns, a driver's stop token not reaching its wait. Verified locally: `dotnet test` 799 passed (84 skipped: the Postgres and Redis tests, whose servers weren't configured; nothing here touches a store); `cargo test --all-features` 816 in `rust/`, 80 in `cli/`, 1 in `examples/rust-agent/`; `dotnet format --verify-no-changes`, `cargo fmt --check` and `cargo clippy -D warnings` clean.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `SchedulerOptions` is `RunSchedulerOptions`, .NET's name; `SchedulerOptions` is a deprecated alias.
+
 ---
 
 ## Not built (deliberately out of scope)

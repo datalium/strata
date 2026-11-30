@@ -38,8 +38,8 @@ use datalium_strata_memory::postgres_store::{
 };
 use datalium_strata_memory::redis_store::RedisCheckpointStore;
 use datalium_strata_memory::{
-    FileSystemBlobStore, Offload, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
-    schema_versions,
+    FileSystemCheckpointBlobStore, OffloadOptions, PostgresStoreOptions, RedisStoreOptions,
+    SqliteStoreOptions, schema_versions,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -123,8 +123,8 @@ fn offloaded_log() -> Vec<Checkpoint> {
         .collect()
 }
 
-fn offload(blobs: Option<Arc<FileSystemBlobStore>>) -> Offload {
-    let offload = Offload::new().with_threshold(THRESHOLD);
+fn offload(blobs: Option<Arc<FileSystemCheckpointBlobStore>>) -> OffloadOptions {
+    let offload = OffloadOptions::new().with_threshold(THRESHOLD);
     match blobs {
         Some(blobs) => offload.with_blobs(blobs),
         None => offload,
@@ -602,8 +602,9 @@ async fn a_missing_blob_directory_is_refused_and_not_created() {
     assert_sqlite_refused(
         dir.path(),
         &path,
-        SqliteStoreOptions::new()
-            .with_offload(offload(Some(Arc::new(FileSystemBlobStore::new(&blobs))))),
+        SqliteStoreOptions::new().with_offload(offload(Some(Arc::new(
+            FileSystemCheckpointBlobStore::new(&blobs),
+        )))),
         open_error(
             "missing_blob_directory",
             &[("dir", &blobs.display().to_string())],
@@ -616,7 +617,7 @@ async fn a_missing_blob_directory_is_refused_and_not_created() {
 /// whose bucket is gone would.
 struct Unreachable;
 
-impl datalium_strata_memory::BlobStore for Unreachable {
+impl datalium_strata_memory::CheckpointBlobStore for Unreachable {
     fn put<'a>(
         &'a self,
         _: &'a str,
@@ -654,7 +655,8 @@ async fn a_blob_store_of_ones_own_that_cant_be_read_fails_the_open() {
     assert_sqlite_refused(
         dir.path(),
         &path,
-        SqliteStoreOptions::new().with_offload(Offload::new().with_blobs(Arc::new(Unreachable))),
+        SqliteStoreOptions::new()
+            .with_offload(OffloadOptions::new().with_blobs(Arc::new(Unreachable))),
         "the bucket 'evidence' is gone".to_string(),
     );
 }
@@ -797,7 +799,7 @@ async fn a_sqlite_log_at_version_1_is_read_and_not_migrated() {
 async fn a_sqlite_log_offloaded_to_a_blob_directory_is_read_from_it() {
     let dir = TempDir::new("ro_sqlite_blob_dir");
     let path = dir.path().join("checkpoints.sqlite");
-    let blobs = Arc::new(FileSystemBlobStore::new(dir.path().join("blobs")));
+    let blobs = Arc::new(FileSystemCheckpointBlobStore::new(dir.path().join("blobs")));
     let writable = SqliteCheckpointStore::open_with(
         &path,
         SqliteStoreOptions::new().with_offload(offload(Some(blobs.clone()))),
@@ -819,7 +821,7 @@ async fn a_sqlite_log_offloaded_to_a_blob_directory_is_read_from_it() {
 
     let store = SqliteCheckpointStore::open_read_only(
         &path,
-        SqliteStoreOptions::new().with_offload(Offload::new().with_blobs(blobs)),
+        SqliteStoreOptions::new().with_offload(OffloadOptions::new().with_blobs(blobs)),
     )
     .unwrap();
     assert_eq!(reads(&store, &threads).await, expected);
@@ -1233,8 +1235,9 @@ async fn a_missing_blob_directory_is_refused_by_a_read_only_postgres_store() {
     assert_pg_refused(
         &url,
         &sandbox,
-        PostgresStoreOptions::new()
-            .with_offload(offload(Some(Arc::new(FileSystemBlobStore::new(&blobs))))),
+        PostgresStoreOptions::new().with_offload(offload(Some(Arc::new(
+            FileSystemCheckpointBlobStore::new(&blobs),
+        )))),
         open_error(
             "missing_blob_directory",
             &[("dir", &blobs.display().to_string())],
@@ -1277,7 +1280,7 @@ async fn a_postgres_log_offloaded_to_a_blob_directory_is_read_from_it() {
         return;
     };
     let dir = TempDir::new("ro_pg_blob_dir");
-    let blobs = Arc::new(FileSystemBlobStore::new(dir.path().join("blobs")));
+    let blobs = Arc::new(FileSystemCheckpointBlobStore::new(dir.path().join("blobs")));
     let writable = PostgresCheckpointStore::connect_with(
         &sandbox.url(None),
         PostgresStoreOptions::new().with_offload(offload(Some(blobs.clone()))),
@@ -1296,7 +1299,7 @@ async fn a_postgres_log_offloaded_to_a_blob_directory_is_read_from_it() {
 
     let store = PostgresCheckpointStore::connect_read_only(
         &reader_url(&url, &sandbox.schema),
-        PostgresStoreOptions::new().with_offload(Offload::new().with_blobs(blobs)),
+        PostgresStoreOptions::new().with_offload(OffloadOptions::new().with_blobs(blobs)),
     )
     .await
     .unwrap();
@@ -1489,7 +1492,9 @@ async fn a_missing_blob_directory_is_refused_by_a_read_only_redis_store() {
     let refused = refusal(
         RedisCheckpointStore::connect_read_only(
             &url,
-            options().with_offload(offload(Some(Arc::new(FileSystemBlobStore::new(&blobs))))),
+            options().with_offload(offload(Some(Arc::new(FileSystemCheckpointBlobStore::new(
+                &blobs,
+            ))))),
         )
         .await,
     );

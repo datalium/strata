@@ -89,7 +89,9 @@ fn object(named: &syn::FieldsNamed, container: &SerdeAttrs) -> syn::Result<Token
             Some(inner) => (schema_of(inner), true),
             None => (schema_of(&field.ty), false),
         };
-        properties.push(quote! { properties.insert(#name.to_string(), #schema); });
+        properties.push(
+            quote! { properties.insert(::std::string::ToString::to_string(#name), #schema); },
+        );
         if !optional && !attrs.default {
             required.push(name);
         }
@@ -98,7 +100,7 @@ fn object(named: &syn::FieldsNamed, container: &SerdeAttrs) -> syn::Result<Token
         let mut properties = ::datalium_strata::serde_json::Map::new();
         #(#properties)*
         let required: ::std::vec::Vec<::datalium_strata::serde_json::Value> = ::std::vec![
-            #( ::datalium_strata::serde_json::Value::String(#required.to_string()) ),*
+            #( ::datalium_strata::serde_json::Value::String(::std::string::ToString::to_string(#required)) ),*
         ];
         ::datalium_strata::serde_json::json!({
             "type": "object",

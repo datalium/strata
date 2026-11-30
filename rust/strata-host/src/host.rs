@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 use datalium_strata::checkpoint::{
     CheckpointQuery, CheckpointRetention, CheckpointStore, MAX_PAGE_SIZE, PurgeStates, ThreadState,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CheckpointPolicy, CompiledGraph};
 use datalium_strata::memory::{MAX_LIMIT, MemoryPurge, MemoryRetention};
 use datalium_strata::recovery::RecoverOptions;
@@ -139,7 +139,7 @@ pub struct WakeDriver {
     /// (`design/40-Run-Scheduler.md`). Not set: the config's.
     pub priority: Option<i32>,
     #[serde(skip)]
-    config: RunConfig,
+    config: RunOptions,
 }
 
 impl Default for WakeDriver {
@@ -150,7 +150,7 @@ impl Default for WakeDriver {
             metadata: BTreeMap::new(),
             match_graph: true,
             priority: None,
-            config: RunConfig::default(),
+            config: RunOptions::default(),
         }
     }
 }
@@ -180,11 +180,17 @@ impl WakeDriver {
         self
     }
 
-    /// The config of every run the driver starts: its lease, services,
+    /// The options of every run the driver starts: its lease, services,
     /// observer, metadata and scheduler.
-    pub fn with_config(mut self, config: RunConfig) -> Self {
-        self.config = config;
+    pub fn with_run(mut self, run: RunOptions) -> Self {
+        self.config = run;
         self
+    }
+
+    /// Renamed [`Self::with_run`], as on `WakeOptions`.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    pub fn with_config(self, config: RunOptions) -> Self {
+        self.with_run(config)
     }
 
     /// The priority of the runs it wakes, for the run scheduler.
@@ -201,7 +207,7 @@ impl WakeDriver {
         let mut options = WakeOptions::new()
             .with_limit(self.batch_size)
             .with_match_graph(self.match_graph)
-            .with_config(config)
+            .with_run(config)
             .with_stop(stop.clone());
         for (key, value) in &self.metadata {
             options = options.with_metadata(key, value);
@@ -256,7 +262,7 @@ pub struct RecoveryDriver {
     /// (`design/40-Run-Scheduler.md`). Not set: the config's.
     pub priority: Option<i32>,
     #[serde(skip)]
-    config: RunConfig,
+    config: RunOptions,
 }
 
 impl Default for RecoveryDriver {
@@ -270,7 +276,7 @@ impl Default for RecoveryDriver {
             metadata: BTreeMap::new(),
             match_graph: true,
             priority: None,
-            config: RunConfig::default(),
+            config: RunOptions::default(),
         }
     }
 }
@@ -315,11 +321,17 @@ impl RecoveryDriver {
         self
     }
 
-    /// The config of every recovery: its lease (every worker's, or none's),
+    /// The options of every recovery: its lease (every worker's, or none's),
     /// services, observer, metadata and scheduler.
-    pub fn with_config(mut self, config: RunConfig) -> Self {
-        self.config = config;
+    pub fn with_run(mut self, run: RunOptions) -> Self {
+        self.config = run;
         self
+    }
+
+    /// Renamed [`Self::with_run`], as on `RecoverOptions`.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    pub fn with_config(self, config: RunOptions) -> Self {
+        self.with_run(config)
     }
 
     /// The priority of the runs it recovers, for the run scheduler.
@@ -337,7 +349,7 @@ impl RecoveryDriver {
             .with_limit(self.batch_size)
             .with_max_concurrency(self.max_concurrency)
             .with_match_graph(self.match_graph)
-            .with_config(config)
+            .with_run(config)
             .with_stop(stop.clone());
         if let Some(age) = self.stale_after {
             options = options.with_stale_after(age);
@@ -513,12 +525,12 @@ impl MemoryRetentionDriver {
 
     /// The purge of records last written before `older_than`.
     fn purge(&self, older_than: DateTime<Utc>) -> MemoryPurge {
-        let mut purge = MemoryPurge::new(older_than).limit(self.batch_size);
+        let mut purge = MemoryPurge::new(older_than).with_limit(self.batch_size);
         if let Some(namespace) = &self.namespace {
-            purge = purge.namespace(namespace);
+            purge = purge.with_namespace(namespace);
         }
         if let Some(tenant) = &self.tenant {
-            purge = purge.tenant(tenant);
+            purge = purge.with_tenant(tenant);
         }
         purge
     }

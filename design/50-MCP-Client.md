@@ -570,6 +570,33 @@ Built 2026-11-22 in both engines, in one change, as specified above: STR-151 (`D
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** `McpRegistryExt` is sealed (a private supertrait implemented for `ToolRegistry`); `LEGACY_VERSIONS` and `MODERN_VERSION` are crate-private, as .NET's `McpProtocol` is; and the Rust tool handle implements only `StrataTool::execute_with`, now the required method.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** the changes S10 makes before the first publish, free since nothing was published.
+
+- **Rust builders are `with_*`**, with no aliases: `McpToolOptions::{with_prefix, with_include}`, `HttpServer::{with_header, with_access_token}`, `StdioServer::{with_shutdown_timeout, with_inherit_env}`. `StdioServer::{arg, args, env, env_remove, current_dir}` keep `std::process::Command`'s names.
+- **`HttpServer::client(reqwest::Client)` is removed** (R6): the transport always builds its own client, which follows no redirects. No test used it. .NET keeps `HttpMcpServer.HttpClient`, a BCL type.
+- **`ToText()` means the same in both engines** (AR-AI-13): .NET's `McpToolResult.ToText()` is the text without the error wrapper, as Rust's `text()`, and the new `ToToolText()` is what the tool returns, `{"error": "…"}` for the tool's own error, as Rust's `tool_text()`. The tool provider returns `ToToolText()`, so what a model reads is unchanged.
+- **`McpImplementation`'s version is optional in both:** Rust's `version` is an `Option<String>`, `None` when `serverInfo` has no `version` or not a string, which is when .NET's `Version` is `null`. Neither engine writes it: the client's own `clientInfo.version` is always sent.
+- **.NET `McpServer`'s kinds are closed** (AR-AI-6): a record of another assembly could derive from it through the copy constructor C# synthesizes as `protected`. The review asked for a `private protected McpServer(McpServer original)`, which C# refuses for a record that isn't sealed (CS8878), so `McpServer` has an `internal abstract McpChannel Open(McpClientOptions)` instead, which each of the three kinds implements and a type of another assembly can't. `McpClient` opens a server through it, so the `switch` on the three types and its "isn't one Strata can reach" branch are gone. The three kinds still copy with `with`.
+- `reqwest` was already optional in `datalium-strata-mcp`, behind `http`: `cargo tree -p datalium-strata-mcp --no-default-features -e normal` has none.
+
+**The cross-engine name map** (`design/52-API-Review-1.0.md`, R7 and AR-AI-14). Where the engines name one thing differently, it is on purpose: a .NET name that avoids a collision, or each engine's own model. None is renamed.
+
+| .NET | Rust | Why they differ |
+|:--|:--|:--|
+| `StrataAgent`, `StrataAgentOptions` | `Agent`, `AgentOptions` | `Strata*` beside MEAI's types |
+| `StrataMemory` | `Memory` | `System.Memory<T>` |
+| `StrataChat.GetResponseAsync`, `StrataChatOptions` | `complete` / `complete_with`, `CallOptions` | beside MEAI's `ChatOptions` and `ChatResponse`; a static class against free functions |
+| `StrataEmbeddings.GenerateAsync` | `embed` / `embed_with` | the same |
+| `ModelCallException`, `ModelFault`, `ModelRouteException` | `ChatError` | exceptions against an error value |
+| `ModelBreaker` | `BreakerOptions` | the same two settings (failures, open for); Rust names it as its other options types |
+| `CheckpointThreadState` | `store::ThreadState` | `System.Threading.ThreadState` |
+| `Admission` | `scheduler::RunSlot` | different shapes, each its engine's idiom |
+| `CompilationOptions` | `graph::CompileOptions` | Decision 5: different, not wrong, and a hard .NET break |
+| `McpClient.ToolProvider` + `ToolRegistry.Register` | `McpClient::tool_set` + `register_mcp` | the tool unit: .NET registers one provider (a class with many tools), Rust one tool per trait object |
+| `McpTelemetry.Name` | `OPERATION_DURATION` | (AR-AI-8's second half, not yet aligned) |
+
+**Aligned by the review's fix PR 5a**, Rust taking .NET's name (the old ones deprecated): `RunOptions`, `BackoffJitter`, `RetryBackoff`, `JoinPolicy`, `RunSchedulerOptions`, `RecoverOptions::with_run` / `WakeOptions::with_run` (`Run`), the six `Graph*Definition`s, `DeltaOptions`, `GroupCommitOptions`, `OffloadOptions`, `StoreRetryPolicy`, `CheckpointBlobStore`, `FileSystemCheckpointBlobStore`, `InMemoryCheckpointBlobStore`, `StrataCloudDecisions`, `CloudDecisionPage`, `CloudDecisionQuery`, `StrataCloudRetryPolicy` and `ModelCallInfo::with_candidate` (`Candidate`). In MCP, unpublished: `McpToolResult` `text` / `ToText()` (unwrapped) and `tool_text` / `ToToolText()` (with the error wrapper) mean the same in both, and `McpImplementation`'s version is optional in both.
+
 ## Not built (deliberately out of scope)
 
 - **Strata as an MCP server:** exposing a `ToolRegistry`'s tools to MCP clients.

@@ -11,6 +11,13 @@ public abstract record McpServer
     {
     }
 
+    /// <summary>
+    /// Opens the channel to this server. Internal and abstract, so the kinds of server are Strata's three: a record of
+    /// another assembly could otherwise derive from this one through its synthesized <c>protected</c> copy constructor,
+    /// which C# won't let a record that isn't sealed make <c>private protected</c> (CS8878).
+    /// </summary>
+    internal abstract McpChannel Open(McpClientOptions options);
+
     /// <summary>A server Strata starts as a child process and talks to over its stdin and stdout.</summary>
     /// <param name="command">The program: a path, or a name found through <c>PATH</c> (and on Windows <c>PATHEXT</c>,
     /// so <c>npx</c> finds <c>npx.cmd</c>).</param>
@@ -74,6 +81,8 @@ public sealed record StdioMcpServer : McpServer
     /// <summary>How long <see cref="McpClient.DisposeAsync"/> waits for the server to exit once its stdin is
     /// closed, before stopping it and the processes it started.</summary>
     public TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    internal override McpChannel Open(McpClientOptions options) => StdioChannel.Start(this, options);
 }
 
 /// <summary>A server at a Streamable HTTP endpoint (<see cref="McpServer.Http"/>).</summary>
@@ -98,6 +107,8 @@ public sealed record HttpMcpServer : McpServer
     /// When <see langword="null"/>, the MCP client makes one of its own, which follows no redirects, and disposes it.
     /// </summary>
     public HttpClient? HttpClient { get; init; }
+
+    internal override McpChannel Open(McpClientOptions options) => new HttpChannel(this, options);
 }
 
 /// <summary>A server reached through two streams (<see cref="McpServer.Streams"/>).</summary>
@@ -114,4 +125,6 @@ public sealed record StreamMcpServer : McpServer
 
     /// <summary>What Strata writes to the server.</summary>
     public Stream ToServer { get; init; }
+
+    internal override McpChannel Open(McpClientOptions options) => new LineChannel(FromServer, ToServer, options);
 }

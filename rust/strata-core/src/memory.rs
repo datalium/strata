@@ -242,25 +242,49 @@ impl MemorySearch {
         }
     }
 
-    pub fn tenant(mut self, tenant: impl Into<String>) -> Self {
+    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
         self.tenant = tenant.into();
         self
     }
 
-    pub fn limit(mut self, limit: usize) -> Self {
+    /// [`Self::with_tenant`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    pub fn tenant(self, tenant: impl Into<String>) -> Self {
+        self.with_tenant(tenant)
+    }
+
+    pub fn with_limit(mut self, limit: usize) -> Self {
         self.limit = limit;
         self
     }
 
-    pub fn min_similarity(mut self, min_similarity: f64) -> Self {
+    /// [`Self::with_limit`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    pub fn limit(self, limit: usize) -> Self {
+        self.with_limit(limit)
+    }
+
+    pub fn with_min_similarity(mut self, min_similarity: f64) -> Self {
         self.min_similarity = Some(min_similarity);
         self
     }
 
+    /// [`Self::with_min_similarity`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_min_similarity`")]
+    pub fn min_similarity(self, min_similarity: f64) -> Self {
+        self.with_min_similarity(min_similarity)
+    }
+
     /// Never returns the record `id`; call again for each id.
-    pub fn exclude(mut self, id: impl Into<String>) -> Self {
+    pub fn with_exclude(mut self, id: impl Into<String>) -> Self {
         self.exclude.insert(id.into());
         self
+    }
+
+    /// [`Self::with_exclude`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_exclude`")]
+    pub fn exclude(self, id: impl Into<String>) -> Self {
+        self.with_exclude(id)
     }
 
     pub fn with_metadata(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
@@ -340,9 +364,15 @@ impl MemoryQuery {
         }
     }
 
-    pub fn tenant(mut self, tenant: impl Into<String>) -> Self {
+    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
         self.tenant = tenant.into();
         self
+    }
+
+    /// [`Self::with_tenant`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    pub fn tenant(self, tenant: impl Into<String>) -> Self {
+        self.with_tenant(tenant)
     }
 
     pub fn with_metadata(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
@@ -350,14 +380,26 @@ impl MemoryQuery {
         self
     }
 
-    pub fn limit(mut self, limit: usize) -> Self {
+    pub fn with_limit(mut self, limit: usize) -> Self {
         self.limit = limit;
         self
     }
 
-    pub fn cursor(mut self, cursor: impl Into<String>) -> Self {
+    /// [`Self::with_limit`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    pub fn limit(self, limit: usize) -> Self {
+        self.with_limit(limit)
+    }
+
+    pub fn with_cursor(mut self, cursor: impl Into<String>) -> Self {
         self.cursor = Some(cursor.into());
         self
+    }
+
+    /// [`Self::with_cursor`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_cursor`")]
+    pub fn cursor(self, cursor: impl Into<String>) -> Self {
+        self.with_cursor(cursor)
     }
 
     /// Refuses a bad namespace, tenant or metadata key, a limit outside 1 to
@@ -439,19 +481,37 @@ impl MemoryPurge {
         }
     }
 
-    pub fn namespace(mut self, namespace: impl Into<String>) -> Self {
+    pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
         self.namespace = Some(namespace.into());
         self
     }
 
-    pub fn tenant(mut self, tenant: impl Into<String>) -> Self {
+    /// [`Self::with_namespace`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_namespace`")]
+    pub fn namespace(self, namespace: impl Into<String>) -> Self {
+        self.with_namespace(namespace)
+    }
+
+    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
         self.tenant = Some(tenant.into());
         self
     }
 
-    pub fn limit(mut self, limit: usize) -> Self {
+    /// [`Self::with_tenant`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    pub fn tenant(self, tenant: impl Into<String>) -> Self {
+        self.with_tenant(tenant)
+    }
+
+    pub fn with_limit(mut self, limit: usize) -> Self {
         self.limit = limit;
         self
+    }
+
+    /// [`Self::with_limit`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    pub fn limit(self, limit: usize) -> Self {
+        self.with_limit(limit)
     }
 
     /// Refuses an empty or too long namespace, a too long tenant and a limit
@@ -631,10 +691,11 @@ pub fn metadata_matches(
         .all(|(key, value)| metadata.get(key) == Some(value))
 }
 
-/// The clock [`InMemoryMemoryStore`] stamps records with: the system clock
-/// unless [`InMemoryMemoryStore::with_clock`] gives it another, as a test
-/// does. The same type as `strata-memory`'s `Clock`.
-pub type MemoryClock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+/// The name [`Clock`](crate::Clock) had here before 1.0, when
+/// [`InMemoryMemoryStore::with_clock`] took a clock of its own; it was always
+/// the same type.
+#[deprecated(since = "1.0.0-rc.1", note = "use `datalium_strata::Clock`")]
+pub type MemoryClock = crate::Clock;
 
 /// The in-memory store's records, keyed by (namespace, tenant, id), so one
 /// namespace and tenant's records are a range in id order.
@@ -647,7 +708,7 @@ type Records = BTreeMap<(String, String, String), MemoryRecord>;
 pub struct InMemoryMemoryStore {
     dimensions: usize,
     records: Mutex<Records>,
-    clock: MemoryClock,
+    clock: crate::Clock,
 }
 
 impl InMemoryMemoryStore {
@@ -669,7 +730,7 @@ impl InMemoryMemoryStore {
 
     /// Stamps records on `clock` instead of the system clock: how a test makes
     /// time pass.
-    pub fn with_clock(mut self, clock: MemoryClock) -> Self {
+    pub fn with_clock(mut self, clock: crate::Clock) -> Self {
         self.clock = clock;
         self
     }
@@ -873,7 +934,7 @@ mod tests {
         assert_eq!(
             search
                 .clone()
-                .min_similarity(1.5)
+                .with_min_similarity(1.5)
                 .validate(2)
                 .unwrap_err()
                 .message(),
@@ -882,13 +943,13 @@ mod tests {
         assert_eq!(
             search
                 .clone()
-                .min_similarity(-2.0)
+                .with_min_similarity(-2.0)
                 .validate(2)
                 .unwrap_err()
                 .message(),
             "the minimum similarity is -2; it must be from -1 to 1"
         );
-        assert!(search.min_similarity(-1.0).validate(2).is_ok());
+        assert!(search.with_min_similarity(-1.0).validate(2).is_ok());
     }
 
     #[test]
@@ -939,7 +1000,7 @@ mod tests {
     fn a_listing_and_a_purge_refuse_a_limit_out_of_range() {
         assert_eq!(
             MemoryQuery::new("n")
-                .limit(0)
+                .with_limit(0)
                 .validate()
                 .unwrap_err()
                 .message(),
@@ -947,7 +1008,7 @@ mod tests {
         );
         assert_eq!(
             MemoryQuery::new("n")
-                .limit(1001)
+                .with_limit(1001)
                 .validate()
                 .unwrap_err()
                 .message(),
@@ -955,12 +1016,17 @@ mod tests {
         );
         assert_eq!(
             MemoryPurge::new(Utc::now())
-                .limit(0)
+                .with_limit(0)
                 .validate()
                 .unwrap_err()
                 .message(),
             "the limit is 0; it must be at least 1"
         );
-        assert!(MemoryPurge::new(Utc::now()).limit(5000).validate().is_ok());
+        assert!(
+            MemoryPurge::new(Utc::now())
+                .with_limit(5000)
+                .validate()
+                .is_ok()
+        );
     }
 }

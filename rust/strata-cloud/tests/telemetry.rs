@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use common::{API_KEY, RecordingSleep, Reply, Server, envelope};
 use datalium_strata::store::{CheckpointQuery, CheckpointStore, ThreadQuery};
-use datalium_strata_cloud::{DecisionQuery, Decisions, StrataCloudCheckpointStore};
+use datalium_strata_cloud::{CloudDecisionQuery, StrataCloudCheckpointStore, StrataCloudDecisions};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder, Snapshotter};
 use serde_json::json;
 use tracing::Instrument;
@@ -165,8 +165,8 @@ async fn each_attempt_is_a_span_each_retry_is_counted_and_idle_polls_leave_no_tr
         Reply::json(200, json!({ "items": [item], "next_cursor": null })),
     ])
     .await;
-    let decisions = Decisions::new(server.options(&RecordingSleep::default())).unwrap();
-    let poll = DecisionQuery::new().with_wait(Duration::from_secs(25));
+    let decisions = StrataCloudDecisions::new(server.options(&RecordingSleep::default())).unwrap();
+    let poll = CloudDecisionQuery::new().with_wait(Duration::from_secs(25));
     decisions.get(&poll).await.unwrap();
     assert!(requests("decisions").is_empty());
     decisions.get(&poll).await.unwrap();

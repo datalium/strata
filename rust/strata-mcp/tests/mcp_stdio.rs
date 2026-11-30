@@ -209,7 +209,7 @@ async fn close_stops_a_server_that_won_t_exit_and_the_processes_it_started() {
             "--child",
             pid_file.to_str().unwrap(),
         ])
-        .shutdown_timeout(Duration::from_millis(300)),
+        .with_shutdown_timeout(Duration::from_millis(300)),
     )
     .await
     .unwrap();
@@ -284,7 +284,7 @@ async fn the_environment_is_inherited_added_to_and_withheld() {
 
     let withheld = McpClient::connect(
         stdio(&["modern"])
-            .inherit_env(false)
+            .with_inherit_env(false)
             .env("STRATA_MCP_GIVEN", "given"),
     )
     .await

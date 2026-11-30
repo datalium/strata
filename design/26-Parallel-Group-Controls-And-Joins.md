@@ -478,6 +478,8 @@ Built 2026-10-05 in both engines, the shared validator, the schema and the CLI, 
   - Failing a race on its first failure (treating every join as `All`) fails 2 in each.
   - Handing the plain reducer the deciding states in completion order fails 4 in .NET and 2 in Rust (.NET's older group suite checks the order in more places).
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `Join<S>` is `JoinPolicy<S>`, .NET's name; `Join` is a deprecated alias.
+
 ## Not built (deliberately out of scope)
 
 - **Per-branch retry policies** and per-branch backoff. The group retries as a whole.

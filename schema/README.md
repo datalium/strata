@@ -515,7 +515,7 @@ The DDL is a literal string in two places — `strata-memory`
   cancelled checkpoint nests a cancelled child the same way, and a `failed`
   one may nest a `cancelled` child (its subgraph node timed out).
 - **Caller metadata (2026-10-02).** A run's metadata (`RunOptions.Metadata` /
-  `RunConfig::with_metadata`, `design/18-Run-Observability.md`) goes in the
+  `RunOptions::with_metadata`, `design/18-Run-Observability.md`) goes in the
   existing `metadata` column, beside the engine's keys, on every checkpoint it
   writes. No DDL change, no migration, no new `schema_version`.
 - **The thread head table (2026-10-02).** See "Thread head table" below.
@@ -698,7 +698,7 @@ CREATE TABLE IF NOT EXISTS checkpoint_threads (
 
 ## Thread leases
 
-A run given a lease (`RunOptions.Lease` / `RunConfig::with_lease`,
+A run given a lease (`RunOptions.Lease` / `RunOptions::with_lease`,
 `design/32-Thread-Leases.md`) holds its thread in the store the thread's
 checkpoints are in, so one owner at a time works on it and a stale owner's
 saves are refused. Both engines write the same rows and keys, so a lease one
@@ -819,7 +819,7 @@ first.
 
 A store given deltas (`design/41-Checkpoint-Efficiency.md`: .NET
 `DeltaOptions` on `PostgresStoreOptions`, `RedisStoreOptions` and
-`SqliteStoreOptions`; Rust `Deltas` and `with_deltas`) stores a `running`
+`SqliteStoreOptions`; Rust `DeltaOptions` and `with_deltas`) stores a `running`
 checkpoint as the changes to the thread's previous row, when it knows that row
 and is still fewer than `FullEvery` (16) rows from a whole one; every other
 checkpoint, and every `FullEvery`-th row, is stored as it always was. Such a
@@ -859,7 +859,7 @@ before a writer turns deltas on (see "Compatibility").
 
 A store given offload (`design/41-Checkpoint-Efficiency.md`, "Offload": .NET
 `OffloadOptions` on `PostgresStoreOptions`, `RedisStoreOptions` and
-`SqliteStoreOptions`; Rust `Offload` and `with_offload`) stores each top-level
+`SqliteStoreOptions`; Rust `OffloadOptions` and `with_offload`) stores each top-level
 value of a level's state whose JSON is at least `Threshold` bytes (64 KiB)
 once, in a blob store, and names it in the level's envelope. Such a row is
 `1.8.0`'s encoded form with `schema_version` `1.9.0`, a delta or not, of any
@@ -876,7 +876,7 @@ status:
   changed is named; one that didn't is inherited from the row before,
   offloaded or not.
 - **Where blobs go:** the checkpoint store's own database by default, or any
-  `ICheckpointBlobStore` / `BlobStore` its options name (built in: in memory,
+  `ICheckpointBlobStore` / `CheckpointBlobStore` its options name (built in: in memory,
   and the filesystem, `<root>/<thread id as lowercase hex of its UTF-8>/<the
   hash's hex digest>`). A store reads blobs from where its options say,
   whatever its threshold, and from nowhere else.

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use common::{Scripted, ScriptedChatClient};
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::StateGraph;
 use datalium_strata::observability::{RunEventChannel, RunEventKind, ToolCallResult};
 use datalium_strata::prelude::*;
@@ -21,7 +21,7 @@ use datalium_strata::tools::{Next, ToolCall, ToolMiddleware};
 use datalium_strata::{BoxFuture, CancellationToken};
 use datalium_strata_ai::{
     Agent, AgentOptions, AgentResult, AgentTurn, ChatClient, Message, ResponseFormat, Role,
-    StateGraphAiExt, ToolChoice,
+    StateGraphAiExt, ToolChoice, ToolFailures,
 };
 use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
@@ -159,6 +159,70 @@ async fn a_strata_tool_that_can_t_read_its_arguments_is_refused_back_to_the_mode
     assert!(results[1].contains("3 pods in shop"), "{results:?}");
     assert_eq!(result.tool_calls[0].result, ToolCallResult::Refused);
     assert_eq!(result.tool_calls[1].result, ToolCallResult::Succeeded);
+}
+
+#[derive(Debug)]
+struct Protected(&'static str);
+
+impl std::fmt::Display for Protected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the pod {} is protected", self.0)
+    }
+}
+
+#[strata_tool(name = "restart", description = "Restarts a namespace's pods.")]
+async fn restart(args: PodsArgs) -> Result<String, Protected> {
+    if args.namespace == "kube-system" {
+        return Err(Protected("coredns"));
+    }
+    Ok(format!("restarted {}", args.namespace))
+}
+
+/// An error that isn't `Display`: the model learns only that the tool failed.
+#[derive(Debug)]
+struct Silent;
+
+#[strata_tool(name = "drain", description = "Drains a node.")]
+async fn drain(_args: PodsArgs) -> Result<String, Silent> {
+    Err(Silent)
+}
+
+#[tokio::test]
+async fn a_strata_tool_s_own_error_is_what_the_model_reads_after_it_failed() {
+    // What .NET's `StrataAgent` tells the model: `tool '<name>' failed: <message>`.
+    let mut registry = ToolRegistry::new();
+    registry.register(Box::new(RestartTool));
+    registry.register(Box::new(DrainTool));
+    let chat = ScriptedChatClient::new(vec![
+        Scripted::tools(&[("1", "restart", r#"{"namespace":"kube-system"}"#)]),
+        Scripted::tools(&[("2", "drain", r#"{"namespace":"shop"}"#)]),
+        Scripted::text(&["done"]),
+    ]);
+    let agent = Agent::<String>::new(
+        chat,
+        Arc::new(registry),
+        AgentOptions::new("a").with_tool_failures(ToolFailures::ReturnToModel),
+    );
+    let ctx = datalium_strata::context::NodeContext::new("thread", "Node");
+
+    let result = agent.run(vec![Message::user("?")], &ctx).await.unwrap();
+
+    let results: Vec<String> = result
+        .messages
+        .iter()
+        .filter(|m| m.role == Role::Tool)
+        .map(|m| format!("{:?}", m.content))
+        .collect();
+    assert!(
+        results[0].contains("tool 'restart' failed: the pod coredns is protected"),
+        "{results:?}"
+    );
+    assert!(
+        results[1].contains("tool 'drain' failed: the tool returned an error"),
+        "{results:?}"
+    );
+    assert_eq!(result.tool_calls[0].result, ToolCallResult::Failed);
+    assert_eq!(result.tool_calls[1].result, ToolCallResult::Failed);
 }
 
 #[tokio::test]
@@ -472,7 +536,7 @@ async fn cancelling_the_run_while_a_tool_runs_ends_the_node_cancelled() {
                     "cancelled",
                     Job::default(),
                     store(),
-                    RunConfig::new()
+                    RunOptions::new()
                         .with_cancellation(token)
                         .with_observer(observer),
                 )

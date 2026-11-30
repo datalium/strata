@@ -104,7 +104,7 @@ async fn connect_over_http() -> Result<(), Box<dyn std::error::Error>> {
     let http = InventoryOverHttp::start("token-1").await;
     let endpoint = http.endpoint.clone();
     // docs:begin guides/tools/mcp-servers/connect-http
-    let inventory = McpClient::connect(McpServer::http(&endpoint)?.access_token(move || {
+    let inventory = McpClient::connect(McpServer::http(&endpoint)?.with_access_token(move || {
         // Called before each request, so the code that owns the token can refresh it.
         let secrets = secrets.clone();
         async move { secrets.get("inventory-mcp-token").await }
@@ -128,7 +128,7 @@ async fn a_wrong_token_fails_connecting() {
     let refused = McpClient::connect(
         McpServer::http(&http.endpoint)
             .unwrap()
-            .access_token(|| async { Ok::<_, String>(Some("token-2".to_string())) }),
+            .with_access_token(|| async { Ok::<_, String>(Some("token-2".to_string())) }),
     )
     .await
     .err()
@@ -157,8 +157,8 @@ async fn register_call_and_close() -> Result<(), Box<dyn std::error::Error>> {
             inventory
                 .tool_set(
                     McpToolOptions::new()
-                        .prefix("inventory.")
-                        .include(["lookup_stock", "list_warehouses"]), // the server's names, before the prefix
+                        .with_prefix("inventory.")
+                        .with_include(["lookup_stock", "list_warehouses"]), // the server's names, before the prefix
                 )
                 .expect("the server lists both"),
         )
@@ -247,7 +247,7 @@ async fn an_included_name_the_server_did_not_list_is_refused()
         McpClient::connect(McpServer::stdio("inventory-mcp").env("PATH", inventory_mcp_path()))
             .await?;
 
-    let refused = inventory.tool_set(McpToolOptions::new().include(["restock"]));
+    let refused = inventory.tool_set(McpToolOptions::new().with_include(["restock"]));
 
     assert!(matches!(refused, Err(StrataError::ToolNotFound(name)) if name == "restock"));
     inventory.close().await;

@@ -29,7 +29,7 @@ use crate::context::NodeContext;
 use crate::graph::NodeError;
 use crate::node::{AttemptInputs, BoxFuture};
 use crate::observability::{BranchEndReason, BranchResult, BranchScope, CatchUnwind, RunTelemetry};
-use crate::schema::GraphJoinDef;
+use crate::schema::GraphJoinDefinition;
 use crate::streaming::StreamContext;
 
 /// One branch of a parallel group. Borrows the state as it was when the group
@@ -91,7 +91,7 @@ pub(crate) struct GroupShape {
     pub(crate) metadata: BTreeMap<String, BTreeMap<String, String>>,
     /// The group's join, when it isn't the default
     /// (`design/26-Parallel-Group-Controls-And-Joins.md`).
-    pub(crate) join: Option<GraphJoinDef>,
+    pub(crate) join: Option<GraphJoinDefinition>,
     /// Kept for `.compile()` to refuse a limit of 0 or a zero timeout.
     pub(crate) max_concurrency: Option<usize>,
     pub(crate) branch_timeout: Option<Duration>,
@@ -258,7 +258,7 @@ pub enum PartialResults {
     KeepSucceeded,
 }
 
-/// Which join a [`Join`] is.
+/// Which join a [`JoinPolicy`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -269,7 +269,7 @@ pub enum JoinKind {
     FirstSuccess,
     /// A branch succeeded with a result that passes the predicate.
     FirstMatching,
-    /// [`Join::count`] branches succeeded.
+    /// [`JoinPolicy::count`] branches succeeded.
     Quorum,
 }
 
@@ -290,15 +290,19 @@ type MatchFn<S> = Arc<dyn Fn(&S) -> bool + Send + Sync>;
 /// When a parallel group is done
 /// (`design/26-Parallel-Group-Controls-And-Joins.md`). Branches still running
 /// when it is met are cancelled: they lost the race. Mirrors the .NET engine's
-/// `JoinPolicy`.
-pub struct Join<S> {
+/// `JoinPolicy`; named `Join` before 1.0.
+pub struct JoinPolicy<S> {
     kind: JoinKind,
     count: Option<usize>,
     predicate: Option<MatchFn<S>>,
     description: Option<String>,
 }
 
-impl<S> Clone for Join<S> {
+/// The name [`JoinPolicy`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `JoinPolicy`")]
+pub type Join<S> = JoinPolicy<S>;
+
+impl<S> Clone for JoinPolicy<S> {
     fn clone(&self) -> Self {
         Self {
             kind: self.kind,
@@ -309,7 +313,7 @@ impl<S> Clone for Join<S> {
     }
 }
 
-impl<S> Join<S> {
+impl<S> JoinPolicy<S> {
     fn of(kind: JoinKind) -> Self {
         Self {
             kind,
@@ -381,7 +385,7 @@ pub struct ParallelGroupOptions<S> {
     branch_timeout: Option<Duration>,
     cancel_siblings_on_failure: bool,
     partial: PartialResults,
-    join: Join<S>,
+    join: JoinPolicy<S>,
 }
 
 impl<S> Default for ParallelGroupOptions<S> {
@@ -391,7 +395,7 @@ impl<S> Default for ParallelGroupOptions<S> {
             branch_timeout: None,
             cancel_siblings_on_failure: true,
             partial: PartialResults::FailGroup,
-            join: Join::all(),
+            join: JoinPolicy::all(),
         }
     }
 }
@@ -438,7 +442,7 @@ impl<S> ParallelGroupOptions<S> {
         self.with_partial(PartialResults::KeepSucceeded)
     }
 
-    pub fn with_join(mut self, join: Join<S>) -> Self {
+    pub fn with_join(mut self, join: JoinPolicy<S>) -> Self {
         self.join = join;
         self
     }
@@ -459,17 +463,17 @@ impl<S> ParallelGroupOptions<S> {
         self.partial
     }
 
-    pub fn join(&self) -> &Join<S> {
+    pub fn join(&self) -> &JoinPolicy<S> {
         &self.join
     }
 
     /// The join the definition exports: `None` for the default (`All`,
     /// failing the group).
-    pub(crate) fn join_def(&self) -> Option<GraphJoinDef> {
+    pub(crate) fn join_def(&self) -> Option<GraphJoinDefinition> {
         if self.join.kind == JoinKind::All && self.partial == PartialResults::FailGroup {
             return None;
         }
-        Some(GraphJoinDef {
+        Some(GraphJoinDefinition {
             policy: self.join.kind,
             count: self.join.count,
             condition: self.join.description.clone(),
@@ -709,7 +713,7 @@ pub(crate) struct FanOut<'a, R> {
     pub(crate) timeout: Option<Duration>,
     pub(crate) cancel_siblings_on_failure: bool,
     pub(crate) partial: PartialResults,
-    pub(crate) join: &'a Join<R>,
+    pub(crate) join: &'a JoinPolicy<R>,
     pub(crate) noun: Noun,
     pub(crate) winds_down: bool,
 }
@@ -1261,7 +1265,12 @@ where
 /// The fan-out's failure, once its join wasn't met
 /// (`design/26-Parallel-Group-Controls-And-Joins.md`): transient if a retry
 /// could meet it, with the longest retry hint among the transient failures.
-fn failure<R>(join: &Join<R>, needed: usize, results: &BranchOutcomes<R>, noun: Noun) -> NodeError {
+fn failure<R>(
+    join: &JoinPolicy<R>,
+    needed: usize,
+    results: &BranchOutcomes<R>,
+    noun: Noun,
+) -> NodeError {
     let failures: Vec<(&str, &NodeError)> = results
         .outcomes
         .iter()

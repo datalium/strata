@@ -16,7 +16,7 @@
 //! answer.
 //!
 //! **Hardening** (`design/34-Storage-Hardening.md`). Every call runs under a
-//! [`StoreRetry`]: a transient failure (a dropped connection, a server
+//! [`StoreRetryPolicy`]: a transient failure (a dropped connection, a server
 //! shutting down, a deadlock) is repeated, and a save that may have been
 //! written is looked up before it is made again, so it happens once. A store
 //! built with `connect` / `connect_with` replaces a connection that has
@@ -76,13 +76,15 @@ use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, Config, NoTls, Row, Statement, Transaction};
 
 use crate::deltas::{
-    self, CheckpointWriter, Decoded, Deltas, ENCODED_VERSIONS_SQL, Encoding, depth_of,
+    self, CheckpointWriter, Decoded, DeltaOptions, ENCODED_VERSIONS_SQL, Encoding, depth_of,
     listed_version,
 };
-use crate::group_commit::{Flush, GroupCommit, Queue, Row as FlushRow, Verdict, record_saved};
-use crate::offload::{self, Blob, BlobStore, Offload};
+use crate::group_commit::{
+    Flush, GroupCommitOptions, Queue, Row as FlushRow, Verdict, record_saved,
+};
+use crate::offload::{self, Blob, CheckpointBlobStore, OffloadOptions};
 use crate::read_only;
-use crate::retry::{Failure, FaultHook, Retrier, SaveFate, StoreRetry, fate_of, fault_at};
+use crate::retry::{Failure, FaultHook, Retrier, SaveFate, StoreRetryPolicy, fate_of, fault_at};
 use crate::schema_versions::{self, SchemaStep};
 use crate::support::{
     ACQUIRE_ATTEMPTS, from_millis, json_err, lease_kept_changing, parse_status, status_str,
@@ -383,12 +385,12 @@ const FLUSH_WAVE_SQL: &str = "WITH rows AS (
 /// the .NET `PostgresStoreOptions`.
 #[derive(Clone)]
 pub struct PostgresStoreOptions {
-    retry: StoreRetry,
+    retry: StoreRetryPolicy,
     auto_migrate: bool,
     pool_size: usize,
-    group_commit: Option<GroupCommit>,
-    deltas: Option<Deltas>,
-    offload: Option<Offload>,
+    group_commit: Option<GroupCommitOptions>,
+    deltas: Option<DeltaOptions>,
+    offload: Option<OffloadOptions>,
     fault: Option<FaultHook>,
     later_steps: Vec<SchemaStep>,
 }
@@ -399,7 +401,7 @@ pub const DEFAULT_POOL_SIZE: usize = 16;
 impl Default for PostgresStoreOptions {
     fn default() -> Self {
         Self {
-            retry: StoreRetry::new(),
+            retry: StoreRetryPolicy::new(),
             auto_migrate: true,
             pool_size: DEFAULT_POOL_SIZE,
             group_commit: None,
@@ -430,8 +432,8 @@ impl PostgresStoreOptions {
     }
 
     /// How a call that failed for a transient reason is repeated.
-    /// [`StoreRetry::none`] turns it off.
-    pub fn with_retry(mut self, retry: StoreRetry) -> Self {
+    /// [`StoreRetryPolicy::none`] turns it off.
+    pub fn with_retry(mut self, retry: StoreRetryPolicy) -> Self {
         self.retry = retry;
         self
     }
@@ -456,13 +458,13 @@ impl PostgresStoreOptions {
     /// Flushes saves that arrive while others are being written together, in
     /// one transaction (`design/41-Checkpoint-Efficiency.md`). Off by default.
     /// The history store ignores it.
-    pub fn with_group_commit(mut self, group_commit: GroupCommit) -> Self {
+    pub fn with_group_commit(mut self, group_commit: GroupCommitOptions) -> Self {
         self.group_commit = Some(group_commit);
         self
     }
 
     /// The group commit the checkpoint store runs, if any.
-    pub fn group_commit(&self) -> Option<&GroupCommit> {
+    pub fn group_commit(&self) -> Option<&GroupCommitOptions> {
         self.group_commit.as_ref()
     }
 
@@ -472,34 +474,34 @@ impl PostgresStoreOptions {
     }
 
     /// Stores a `running` checkpoint as the changes to the thread's previous
-    /// row, with a whole row every [`Deltas::with_full_every`]
+    /// row, with a whole row every [`DeltaOptions::with_full_every`]
     /// (`design/41-Checkpoint-Efficiency.md`, "Deltas"). Off by default. A
     /// store reads rows stored this way whatever its own options say. The
     /// history store ignores it.
-    pub fn with_deltas(mut self, deltas: Deltas) -> Self {
+    pub fn with_deltas(mut self, deltas: DeltaOptions) -> Self {
         self.deltas = Some(deltas);
         self
     }
 
     /// The deltas the checkpoint store writes, if any.
-    pub fn deltas(&self) -> Option<&Deltas> {
+    pub fn deltas(&self) -> Option<&DeltaOptions> {
         self.deltas.as_ref()
     }
 
     /// Stores each top-level value of a level's state whose JSON is at least
-    /// [`Offload::with_threshold`] bytes once, in a blob store, and refers to
+    /// [`OffloadOptions::with_threshold`] bytes once, in a blob store, and refers to
     /// it (`design/41-Checkpoint-Efficiency.md`, "Offload"). Off by default.
     /// The blobs are read from where these options say, whatever the
     /// threshold: this database's `checkpoint_blobs` unless
-    /// [`Offload::with_blobs`] names another store. The history store ignores
+    /// [`OffloadOptions::with_blobs`] names another store. The history store ignores
     /// it.
-    pub fn with_offload(mut self, offload: Offload) -> Self {
+    pub fn with_offload(mut self, offload: OffloadOptions) -> Self {
         self.offload = Some(offload);
         self
     }
 
     /// The offload the checkpoint store does, if any.
-    pub fn offload(&self) -> Option<&Offload> {
+    pub fn offload(&self) -> Option<&OffloadOptions> {
         self.offload.as_ref()
     }
 
@@ -858,7 +860,7 @@ pub(crate) struct Link {
     writer: Option<CheckpointWriter>,
     /// Where the checkpoint store's offloaded values go when not in this
     /// database.
-    blobs: Option<Arc<dyn BlobStore>>,
+    blobs: Option<Arc<dyn CheckpointBlobStore>>,
     /// Whether the database has a `checkpoint_blobs` table to read offloaded
     /// values from: one at the checkpoints component's version 1, opened
     /// read-only, has none, and none of its rows can refer to one.
@@ -1458,7 +1460,7 @@ impl Link {
 /// SQLite stores keep (one row per `save` at the next `sequence` for its
 /// `thread_id`; `load` returns the highest), but safe for concurrent writers.
 ///
-/// Every call runs under the store's [`StoreRetry`]
+/// Every call runs under the store's [`StoreRetryPolicy`]
 /// (`design/34-Storage-Hardening.md`): a transient failure is repeated, a save
 /// that may have been written is looked up first, and a store built with
 /// [`connect`](Self::connect) connects again when its connection has dropped.

@@ -13,18 +13,19 @@ keywords.workspace = true
 categories.workspace = true
 
 # design/44-LLM-Integration.md: HTTP and TLS for model providers live here, so they reach only the
-# programs that call models. The engine, reqwest with rustls, serde: the clients are behind features.
+# programs that call models. The engine and serde always; reqwest with rustls only with a provider
+# feature (`openai`, `anthropic`), so a build that brings its own `ChatClient` leaves both out.
 [features]
 default = ["openai", "anthropic"]
-openai = []
-anthropic = []
+openai = ["dep:reqwest"]
+anthropic = ["dep:reqwest"]
 
 [dependencies]
 chrono = "0.4"
 datalium-strata = { workspace = true }
 futures-core = "0.3"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "time"] }

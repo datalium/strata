@@ -18,7 +18,7 @@ use datalium_strata::checkpoint::{
     CheckpointQuery, CheckpointStore, GraphExecutionResult, LeaseAttempt, LeaseOptions,
     ThreadQuery, ThreadState,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::recovery::RecoverOptions;
 use datalium_strata::schema::CheckpointStatus;
@@ -27,7 +27,7 @@ use datalium_strata_memory::checkpoint::{InMemoryCheckpointStore, SqliteCheckpoi
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::redis_store::RedisCheckpointStore;
 use datalium_strata_memory::{
-    Deltas, GroupCommit, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
+    DeltaOptions, GroupCommitOptions, PostgresStoreOptions, RedisStoreOptions, SqliteStoreOptions,
 };
 use serde::{Deserialize, Serialize};
 
@@ -86,7 +86,7 @@ where
     use CheckpointStatus::{Completed, Running};
     let graph = wire_transfer_graph();
     let leased =
-        || RunConfig::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(60)));
+        || RunOptions::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(60)));
     let initial = WireTransferState {
         invoice_generated: false,
         is_completed: false,
@@ -128,7 +128,7 @@ where
     );
     assert_eq!(running(&*store).await, ["wire-dead"]);
 
-    let options = || RecoverOptions::new().with_config(leased());
+    let options = || RecoverOptions::new().with_run(leased());
     let held = graph
         .recover_stale(store.clone(), Utc::now(), options())
         .await
@@ -209,7 +209,7 @@ async fn postgres_store_runs_durably() {
 #[tokio::test]
 async fn sqlite_store_runs_durably_with_group_commit() {
     let store = SqliteCheckpointStore::open_in_memory_with(
-        SqliteStoreOptions::new().with_group_commit(GroupCommit::new()),
+        SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
     )
     .unwrap();
     run_durable_run(Arc::new(store)).await;
@@ -223,7 +223,7 @@ async fn postgres_store_runs_durably_with_group_commit() {
     let sandbox = PgSandbox::new(&url, "durable_batched");
     let store = PostgresCheckpointStore::connect_with(
         &sandbox.url(None),
-        PostgresStoreOptions::new().with_group_commit(GroupCommit::new()),
+        PostgresStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
     )
     .await
     .unwrap();
@@ -234,8 +234,8 @@ async fn postgres_store_runs_durably_with_group_commit() {
 async fn sqlite_store_runs_durably_with_deltas() {
     let store = SqliteCheckpointStore::open_in_memory_with(
         SqliteStoreOptions::new()
-            .with_deltas(Deltas::new())
-            .with_group_commit(GroupCommit::new()),
+            .with_deltas(DeltaOptions::new())
+            .with_group_commit(GroupCommitOptions::new()),
     )
     .unwrap();
     run_durable_run(Arc::new(store)).await;
@@ -249,7 +249,7 @@ async fn postgres_store_runs_durably_with_deltas() {
     let sandbox = PgSandbox::new(&url, "durable_deltas");
     let store = PostgresCheckpointStore::connect_with(
         &sandbox.url(None),
-        PostgresStoreOptions::new().with_deltas(Deltas::new()),
+        PostgresStoreOptions::new().with_deltas(DeltaOptions::new()),
     )
     .await
     .unwrap();
@@ -266,7 +266,7 @@ async fn redis_store_runs_durably_with_deltas() {
         &url,
         RedisStoreOptions::new()
             .with_prefix(&sandbox.prefix)
-            .with_deltas(Deltas::new()),
+            .with_deltas(DeltaOptions::new()),
     )
     .await
     .unwrap();

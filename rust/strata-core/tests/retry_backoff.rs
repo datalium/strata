@@ -15,9 +15,9 @@ use std::time::Duration;
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{
-    CompiledGraph, Jitter, NodeError, NodeFailure, RecoveryPolicy, StateGraph,
+    BackoffJitter, CompiledGraph, NodeError, NodeFailure, RecoveryPolicy, StateGraph,
 };
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, RunObserver};
 use datalium_strata::parallel::ParallelBranches;
@@ -153,7 +153,7 @@ async fn drain(mut events: mpsc::UnboundedReceiver<RunEvent>) -> Vec<RunEvent> {
 async fn run_observed(
     graph: &CompiledGraph<Job>,
     store: Arc<TestStore>,
-    config: RunConfig,
+    config: RunOptions,
 ) -> (GraphExecutionResult<Job>, Vec<Duration>) {
     let (observer, events) = RunEventChannel::new();
     let result = graph
@@ -195,7 +195,7 @@ async fn without_backoff_retries_start_at_once_hint_or_not() {
     let graph = flaky.graph(RecoveryPolicy::retry(2));
     let begun = Instant::now();
 
-    let (result, delays) = run_observed(&graph, store(), RunConfig::new()).await;
+    let (result, delays) = run_observed(&graph, store(), RunOptions::new()).await;
 
     completed(result);
     assert_eq!(flaky.calls(), 3);
@@ -206,9 +206,10 @@ async fn without_backoff_retries_start_at_once_hint_or_not() {
 #[tokio::test(start_paused = true)]
 async fn delays_double_from_initial_and_stop_at_max() {
     let flaky = Flaky::times(5, || transient(None));
-    let graph = flaky.graph(RecoveryPolicy::retry(5).with_backoff(secs(1), secs(5), Jitter::None));
+    let graph =
+        flaky.graph(RecoveryPolicy::retry(5).with_backoff(secs(1), secs(5), BackoffJitter::None));
 
-    let (result, delays) = run_observed(&graph, store(), RunConfig::new()).await;
+    let (result, delays) = run_observed(&graph, store(), RunOptions::new()).await;
 
     completed(result);
     assert_eq!(delays, vec![secs(1), secs(2), secs(4), secs(5), secs(5)]);
@@ -223,14 +224,14 @@ async fn delays_double_from_initial_and_stop_at_max() {
     }
 }
 
-async fn jitter_stays_within_its_bounds(jitter: Jitter, floor: f64) {
+async fn jitter_stays_within_its_bounds(jitter: BackoffJitter, floor: f64) {
     let ceilings = [secs(1), secs(2), secs(4), secs(8), secs(8)];
     let mut ratios = Vec::new();
     for _ in 0..5 {
         let flaky = Flaky::times(5, || transient(None));
         let graph = flaky.graph(RecoveryPolicy::retry(5).with_backoff(secs(1), secs(8), jitter));
 
-        let (result, delays) = run_observed(&graph, store(), RunConfig::new()).await;
+        let (result, delays) = run_observed(&graph, store(), RunOptions::new()).await;
 
         completed(result);
         assert_eq!(delays.len(), 5);
@@ -249,12 +250,12 @@ async fn jitter_stays_within_its_bounds(jitter: Jitter, floor: f64) {
 
 #[tokio::test(start_paused = true)]
 async fn full_jitter_stays_within_zero_and_the_ceiling() {
-    jitter_stays_within_its_bounds(Jitter::Full, 0.0).await;
+    jitter_stays_within_its_bounds(BackoffJitter::Full, 0.0).await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn equal_jitter_stays_within_half_the_ceiling_and_the_ceiling() {
-    jitter_stays_within_its_bounds(Jitter::Equal, 0.5).await;
+    jitter_stays_within_its_bounds(BackoffJitter::Equal, 0.5).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -266,9 +267,10 @@ async fn the_hint_replaces_the_delay_up_to_max_unjittered() {
         transient(Some(secs(60))),
         transient(None),
     ]);
-    let graph = flaky.graph(RecoveryPolicy::retry(3).with_backoff(secs(1), secs(10), Jitter::Full));
+    let graph =
+        flaky.graph(RecoveryPolicy::retry(3).with_backoff(secs(1), secs(10), BackoffJitter::Full));
 
-    let (result, delays) = run_observed(&graph, store(), RunConfig::new()).await;
+    let (result, delays) = run_observed(&graph, store(), RunOptions::new()).await;
 
     completed(result);
     assert_eq!(delays.len(), 3);
@@ -293,7 +295,7 @@ impl RunObserver for CancelOnRetry {
 async fn cancelling_the_run_stops_the_wait() {
     let flaky = Flaky::new(vec![transient(None)]);
     let hour = secs(3600);
-    let graph = flaky.graph(RecoveryPolicy::retry(1).with_backoff(hour, hour, Jitter::None));
+    let graph = flaky.graph(RecoveryPolicy::retry(1).with_backoff(hour, hour, BackoffJitter::None));
     let store = store();
     let token = CancellationToken::new();
     let begun = Instant::now();
@@ -303,7 +305,7 @@ async fn cancelling_the_run_stops_the_wait() {
             "t",
             job(),
             store.clone(),
-            RunConfig::new()
+            RunOptions::new()
                 .with_cancellation(token.clone())
                 .with_observer(Arc::new(CancelOnRetry(token))),
         )
@@ -327,7 +329,7 @@ async fn cancelling_the_run_stops_the_wait() {
 async fn a_deadline_inside_the_wait_cancels_when_it_passes_and_not_before() {
     let flaky = Flaky::new(vec![transient(None)]);
     let graph =
-        flaky.graph(RecoveryPolicy::retry(1).with_backoff(secs(60), secs(60), Jitter::None));
+        flaky.graph(RecoveryPolicy::retry(1).with_backoff(secs(60), secs(60), BackoffJitter::None));
     let begun = Instant::now();
 
     let result = graph
@@ -335,7 +337,7 @@ async fn a_deadline_inside_the_wait_cancels_when_it_passes_and_not_before() {
             "t",
             job(),
             store(),
-            RunConfig::new().with_deadline((begun + secs(5)).into_std()),
+            RunOptions::new().with_deadline((begun + secs(5)).into_std()),
         )
         .await;
 
@@ -437,7 +439,7 @@ async fn the_fallback_sees_why_a_transient_failure_ran_out_of_retries() {
         &seen,
         seen.record("Charge", |_| Some(transient(Some(secs(2))))),
         RecoveryPolicy::retry(1)
-            .with_backoff(secs(1), secs(5), Jitter::Full)
+            .with_backoff(secs(1), secs(5), BackoffJitter::Full)
             .with_fallback("Fallback"),
         never,
     )
@@ -626,12 +628,12 @@ async fn a_group_backs_off_for_the_longest_hint_among_its_failed_branches() {
         )
         .set_recovery_policy(
             "Ask",
-            RecoveryPolicy::retry(1).with_backoff(secs(1), secs(10), Jitter::None),
+            RecoveryPolicy::retry(1).with_backoff(secs(1), secs(10), BackoffJitter::None),
         )
         .compile()
         .unwrap();
 
-    let (result, delays) = run_observed(&graph, store(), RunConfig::new()).await;
+    let (result, delays) = run_observed(&graph, store(), RunOptions::new()).await;
 
     completed(result);
     assert_eq!(delays, vec![secs(5)]);
@@ -667,12 +669,12 @@ async fn a_subgraph_backs_off_for_its_childs_hint() {
         )
         .set_recovery_policy(
             "Work",
-            RecoveryPolicy::retry(1).with_backoff(secs(1), secs(10), Jitter::None),
+            RecoveryPolicy::retry(1).with_backoff(secs(1), secs(10), BackoffJitter::None),
         )
         .compile()
         .unwrap();
 
-    let (result, delays) = run_observed(&parent, store(), RunConfig::new()).await;
+    let (result, delays) = run_observed(&parent, store(), RunOptions::new()).await;
 
     completed(result);
     assert_eq!(delays, vec![secs(3)]);
@@ -741,7 +743,7 @@ fn a_backoff_whose_max_is_below_its_initial_delay_is_refused() {
         .add_fallible_node("Charge", |job: &Job| Ok(job.clone()))
         .set_recovery_policy(
             "Charge",
-            RecoveryPolicy::retry(1).with_backoff(secs(2), secs(1), Jitter::None),
+            RecoveryPolicy::retry(1).with_backoff(secs(2), secs(1), BackoffJitter::None),
         )
         .compile();
 

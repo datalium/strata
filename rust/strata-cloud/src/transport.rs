@@ -117,15 +117,12 @@ impl Transport {
             root.push('/');
         }
         let base = Url::parse(&root).map_err(|err| CloudError::Config(err.to_string()))?;
-        let client = match &options.client {
-            Some(client) => client.clone(),
-            None => reqwest::Client::builder()
-                .connect_timeout(options.connect_timeout)
-                .gzip(true)
-                .user_agent(USER_AGENT)
-                .build()
-                .map_err(|err| CloudError::Config(format!("can't build the HTTP client: {err}")))?,
-        };
+        let client = reqwest::Client::builder()
+            .connect_timeout(options.connect_timeout)
+            .gzip(true)
+            .user_agent(USER_AGENT)
+            .build()
+            .map_err(|err| CloudError::Config(format!("can't build the HTTP client: {err}")))?;
         Ok(Self {
             client,
             base,
