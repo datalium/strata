@@ -396,6 +396,9 @@ public sealed partial class CompiledGraph<TState>
             return Skip(problem);
         }
 
+        // The recovery continues the level as migrated, so the migration runs once, and the run starts at the
+        // migrated level's node with its metadata. The claim is still conditional on the sequence loaded.
+        latest = latest with { Checkpoint = adopted.Checkpoint! };
         using var root = RootScope.Start(threadId, options.Run, cancellationToken, RunMode.Recover, Checkpointing, admission);
         var result = await ObserveAsync(root, store, observed =>
                 RecoverLoadedAsync(threadId, latest, observed, stream: null, root.Level))

@@ -1265,6 +1265,112 @@ public class DurableExecutionTests(ITestOutputHelper output)
         Assert.True(Interlocked.Read(ref recoveries) >= 1);
     }
 
+    // --- Identity and migration ---
+
+    /// <summary>The durable graph <c>jobs</c> at <paramref name="version"/> (<c>design/31-Graph-Identity.md</c>).</summary>
+    private static CompilationOptions Jobs(string version, Func<Checkpoint, Checkpoint?>? migrate = null) =>
+        new() { Checkpointing = CheckpointPolicy.EveryNode, GraphId = "jobs", GraphVersion = version, Migrate = migrate };
+
+    /// <summary>
+    /// Version 2 of <c>A</c> -> <c>B</c> -> <c>C</c>, whose <c>B</c> is called <c>B2</c>: its migration counts its
+    /// calls, moves a level standing before <c>B</c> to <c>B2</c>, and marks the level's metadata.
+    /// </summary>
+    private static CompiledGraph<Job> RenamedJobs(Journal journal, StrongBox<int> migrations) =>
+        Chain(journal, "A", "B2", "C").Compile(Jobs("2", checkpoint =>
+        {
+            Interlocked.Increment(ref migrations.Value);
+            return checkpoint with
+            {
+                NextNode = checkpoint.NextNode == "B" ? "B2" : checkpoint.NextNode,
+                Metadata = new Dictionary<string, string>(checkpoint.Metadata ?? new Dictionary<string, string>())
+                {
+                    ["migrated_from"] = "1",
+                },
+            };
+        }));
+
+    [Fact]
+    public async Task A_Durable_Graph_Writes_Its_Identity_On_Running_Completed_And_Claim_Checkpoints()
+    {
+        var store = new InMemoryCheckpointStore();
+        var journal = new Journal();
+        var graph = Chain(journal, "A", "B", "C").Compile(Jobs("1"));
+
+        Completed(await graph.RunAsync("t", new Job(string.Empty), store));
+        await Crash(graph, journal, store, "c", "B");
+        Completed(await graph.RecoverAsync("c", store));
+
+        Assert.Equal(["running:->A", "running:A>B", "running:B>C", "completed:C>-"], await Shapes(store, "t"));
+        var claim = (await Log(store, "c"))[2];
+        Assert.Equal(("running:A>B", "1"), (Shape(claim), claim.Metadata!["strata.recoveries"]));
+        foreach (var checkpoint in (await Log(store, "t")).Concat(await Log(store, "c")))
+        {
+            Assert.Equal(new GraphIdentity("jobs", "1"), checkpoint.Graph);
+        }
+    }
+
+    [Fact]
+    public async Task A_Migration_Through_RecoverStaleAsync_Runs_Once_And_The_Recovery_Starts_At_The_Migrated_Level()
+    {
+        var store = new InMemoryCheckpointStore();
+        var journal = new Journal();
+        await Crash(Chain(journal, "A", "B", "C").Compile(Jobs("1")), journal, store, "t", "B");
+        var migrations = new StrongBox<int>();
+        var v2 = RenamedJobs(journal, migrations);
+        var collector = new Collector();
+        var later = new FakeTimeProvider(DateTimeOffset.UtcNow + TimeSpan.FromMinutes(10));
+
+        var report = await v2.RecoverStaleAsync(
+            store,
+            new RecoverOptions
+            {
+                StaleAfter = TimeSpan.FromMinutes(5),
+                Run = new RunOptions { TimeProvider = later, Observer = collector },
+            });
+
+        var recovered = Assert.Single(report.Recovered);
+        Assert.Equal(["B2"], recovered.At);
+        Assert.Equal("AB2C", Completed(recovered.Result).Trail);
+        Assert.Equal(1, migrations.Value);
+        var started = (await collector.After(1)).OfType<RunStarted>().Single();
+        Assert.Equal("B2", started.Node);
+        Assert.Equal("1", started.Metadata["migrated_from"]);
+        var claim = (await Log(store, "t"))[2];
+        Assert.Equal("running:A>B2", Shape(claim));
+        Assert.Equal(new GraphIdentity("jobs", "2"), claim.Graph);
+        Assert.Equal(("1", "1"), (claim.Metadata!["migrated_from"], claim.Metadata!["strata.recoveries"]));
+    }
+
+    [Fact]
+    public async Task A_Migration_Through_RecoverAsync_Or_EndAsync_Runs_Once_And_Writes_The_New_Identity()
+    {
+        var store = new InMemoryCheckpointStore();
+        var journal = new Journal();
+        var v1 = Chain(journal, "A", "B", "C").Compile(Jobs("1"));
+        await Crash(v1, journal, store, "recovered", "B");
+        await Crash(v1, journal, store, "ended", "B");
+        var migrations = new StrongBox<int>();
+        var v2 = RenamedJobs(journal, migrations);
+
+        var state = Completed(await v2.RecoverAsync("recovered", store));
+
+        Assert.Equal("AB2C", state.Trail);
+        Assert.Equal(1, migrations.Value);
+        var log = await Log(store, "recovered");
+        Assert.Equal(
+            ["running:->A", "running:A>B", "running:A>B2", "running:B2>C", "completed:C>-"],
+            log.Select(Shape));
+        Assert.All(log.Skip(2), c => Assert.Equal(new GraphIdentity("jobs", "2"), c.Graph));
+
+        var ended = await v2.EndAsync("ended", store);
+
+        Assert.Equal(CancelReason.Ended, Assert.IsType<GraphExecutionResult<Job>.Cancelled>(ended).Reason);
+        Assert.Equal(2, migrations.Value);
+        var endedCheckpoint = (await Log(store, "ended"))[^1];
+        Assert.Equal("ended:B2>-", Shape(endedCheckpoint));
+        Assert.Equal(new GraphIdentity("jobs", "2"), endedCheckpoint.Graph);
+    }
+
     // --- Shared fixtures ---
 
     private static Checkpoint LifecycleFixture(string name, [CallerFilePath] string sourceFilePath = "")

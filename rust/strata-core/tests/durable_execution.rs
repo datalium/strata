@@ -27,7 +27,7 @@ use datalium_strata::graph::{
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, RunMode};
 use datalium_strata::parallel::ParallelBranches;
 use datalium_strata::recovery::{RECOVERIES_KEY, RecoverOptions, SkippedThread, recoveries_of};
-use datalium_strata::schema::{Checkpoint, CheckpointStatus};
+use datalium_strata::schema::{Checkpoint, CheckpointStatus, GraphIdentity};
 use datalium_strata::store::LeasedSave;
 use datalium_strata::streaming::StreamChunkType;
 use datalium_strata::{BoxFuture, CancellationToken, StrataError};
@@ -1976,6 +1976,168 @@ async fn a_recovery_says_so_in_its_events() {
             CheckpointStatus::Completed
         ]
     );
+}
+
+// --- Identity and migration --------------------------------------------------
+
+/// The durable graph `jobs` at `version` (`design/31-Graph-Identity.md`).
+fn jobs(version: &str) -> CompileOptions {
+    durable().with_graph_id("jobs").with_graph_version(version)
+}
+
+fn jobs_identity(version: &str) -> Option<GraphIdentity> {
+    Some(GraphIdentity::new("jobs", Some(version.to_string())))
+}
+
+/// Version 2 of `A` -> `B` -> `C`, whose `B` is called `B2`: its migration
+/// counts its calls, moves a level standing before `B` to `B2`, and marks the
+/// level's metadata.
+fn renamed_jobs(journal: &Arc<Journal>, migrations: &Arc<AtomicUsize>) -> Arc<CompiledGraph<Job>> {
+    let migrations = migrations.clone();
+    let migrate = move |mut checkpoint: Checkpoint| {
+        migrations.fetch_add(1, Ordering::SeqCst);
+        if checkpoint.next_node.as_deref() == Some("B") {
+            checkpoint.next_node = Some("B2".to_string());
+        }
+        checkpoint
+            .metadata
+            .get_or_insert_with(HashMap::new)
+            .insert("migrated_from".to_string(), "1".to_string());
+        Some(checkpoint)
+    };
+    Arc::new(
+        chain(journal, &["A", "B2", "C"])
+            .compile_with(jobs("2").with_migration(migrate))
+            .unwrap(),
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_durable_graph_writes_its_identity_on_running_completed_and_claim_checkpoints() {
+    let store = LeaseStore::new();
+    let journal = Journal::new();
+    let graph = Arc::new(
+        chain(&journal, &["A", "B", "C"])
+            .compile_with(jobs("1"))
+            .unwrap(),
+    );
+
+    completed(graph.run("t", job(), store.clone()).await);
+    crash(&graph, &journal, &store, "c", "B", RunOptions::new()).await;
+    completed(graph.recover("c", store.clone()).await);
+
+    assert_eq!(
+        shapes(&store, "t"),
+        ["running:->A", "running:A>B", "running:B>C", "completed:C>-"]
+    );
+    let claim = &store.log("c")[2];
+    assert_eq!(
+        (shape(claim).as_str(), meta(claim, "strata.recoveries")),
+        ("running:A>B", Some("1"))
+    );
+    for checkpoint in store.log("t").iter().chain(store.log("c").iter()) {
+        assert_eq!(
+            checkpoint.graph,
+            jobs_identity("1"),
+            "{}",
+            shape(checkpoint)
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_migration_through_recover_stale_runs_once_and_the_recovery_starts_at_the_migrated_level()
+{
+    let store = LeaseStore::new();
+    let journal = Journal::new();
+    let v1 = Arc::new(
+        chain(&journal, &["A", "B", "C"])
+            .compile_with(jobs("1"))
+            .unwrap(),
+    );
+    crash(&v1, &journal, &store, "t", "B", RunOptions::new()).await;
+    let migrations = Arc::new(AtomicUsize::new(0));
+    let v2 = renamed_jobs(&journal, &migrations);
+    let (observer, events) = RunEventChannel::new();
+    let later = Utc::now() + chrono::Duration::minutes(10);
+
+    let mut report = v2
+        .recover_stale(
+            store.clone(),
+            later,
+            RecoverOptions::new()
+                .with_stale_after(Duration::from_secs(300))
+                .with_run(RunOptions::new().with_observer(observer)),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(report.recovered.len(), 1);
+    let recovered = report.recovered.remove(0);
+    assert_eq!(recovered.at, ["B2"]);
+    assert_eq!(completed(recovered.result).trail, "AB2C");
+    assert_eq!(migrations.load(Ordering::SeqCst), 1);
+    let started = events_of(events)
+        .await
+        .into_iter()
+        .find_map(|e| match e.kind {
+            RunEventKind::RunStarted { node, metadata, .. } => Some((node, metadata)),
+            _ => None,
+        });
+    let (node, metadata) = started.expect("a RunStarted event");
+    assert_eq!(node, "B2");
+    assert_eq!(metadata.get("migrated_from").map(String::as_str), Some("1"));
+    let claim = &store.log("t")[2];
+    assert_eq!(shape(claim), "running:A>B2");
+    assert_eq!(claim.graph, jobs_identity("2"));
+    assert_eq!(meta(claim, "migrated_from"), Some("1"));
+    assert_eq!(meta(claim, "strata.recoveries"), Some("1"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_migration_through_recover_or_end_runs_once_and_writes_the_new_identity() {
+    let store = LeaseStore::new();
+    let journal = Journal::new();
+    let v1 = Arc::new(
+        chain(&journal, &["A", "B", "C"])
+            .compile_with(jobs("1"))
+            .unwrap(),
+    );
+    crash(&v1, &journal, &store, "recovered", "B", RunOptions::new()).await;
+    crash(&v1, &journal, &store, "ended", "B", RunOptions::new()).await;
+    let migrations = Arc::new(AtomicUsize::new(0));
+    let v2 = renamed_jobs(&journal, &migrations);
+
+    let state = completed(v2.recover("recovered", store.clone()).await);
+
+    assert_eq!(state.trail, "AB2C");
+    assert_eq!(migrations.load(Ordering::SeqCst), 1);
+    let log = store.log("recovered");
+    assert_eq!(
+        log.iter().map(shape).collect::<Vec<_>>(),
+        [
+            "running:->A",
+            "running:A>B",
+            "running:A>B2",
+            "running:B2>C",
+            "completed:C>-"
+        ]
+    );
+    assert!(log[2..].iter().all(|c| c.graph == jobs_identity("2")));
+
+    let ended = v2.end("ended", store.clone()).await;
+
+    assert!(matches!(
+        ended,
+        GraphExecutionResult::Cancelled {
+            reason: CancelReason::Ended,
+            ..
+        }
+    ));
+    assert_eq!(migrations.load(Ordering::SeqCst), 2);
+    let ended = store.log("ended").pop().unwrap();
+    assert_eq!(shape(&ended), "ended:B2>-");
+    assert_eq!(ended.graph, jobs_identity("2"));
 }
 
 // --- Shared fixtures ---------------------------------------------------------
