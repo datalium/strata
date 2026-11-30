@@ -40,3 +40,78 @@ services:
             interval: 2s
             timeout: 3s
             retries: 30
+
+    # The TLS tests' servers (design/34-Storage-Hardening.md, "TLS"), on other ports. Generate their certificates
+    # first, then start them by name:
+    #
+    #   .github/scripts/tls-certs.sh
+    #   docker compose up -d --wait postgres-tls redis-tls
+    #   export STRATA_TEST_POSTGRES_TLS_URL=postgres://strata:strata@localhost:5433/strata
+    #   export STRATA_TEST_REDIS_TLS_URL=rediss://localhost:6380
+    #   export STRATA_TEST_TLS_DIR=$PWD/.tls
+    #   docker compose --profile tls down   # the TLS servers are in the `tls` profile, so `up` alone leaves them out
+    #
+    # Postgres takes only TLS connections over TCP (`hostssl`), and logs strata_cert in by its client certificate
+    # alone (`cert`). It refuses a key file that isn't its user's with mode 0600, which a bind mount from Windows
+    # can't give, so the files are copied in when the container starts.
+    postgres-tls:
+        image: pgvector/pgvector:pg16
+        profiles: [tls]
+        environment:
+            POSTGRES_USER: strata
+            POSTGRES_PASSWORD: strata
+            POSTGRES_DB: strata
+        ports:
+            - '5433:5432'
+        tmpfs:
+            - /var/lib/postgresql/data
+        volumes:
+            - ./.tls:/tls:ro
+        entrypoint: ['/bin/sh', '-c']
+        command:
+            - |
+                set -e
+                mkdir -p /etc/strata-tls
+                cp /tls/server.crt /tls/server.key /tls/ca.crt /etc/strata-tls/
+                printf '%s\n' 'local all all trust' 'hostssl all strata_cert all cert' 'hostssl all all all scram-sha-256' > /etc/strata-tls/pg_hba.conf
+                chown -R postgres:postgres /etc/strata-tls
+                chmod 600 /etc/strata-tls/server.key
+                printf '%s\n' 'CREATE ROLE strata_cert LOGIN;' 'CREATE SCHEMA strata_cert AUTHORIZATION strata_cert;' > /docker-entrypoint-initdb.d/strata-cert.sql
+                exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/strata-tls/server.crt -c ssl_key_file=/etc/strata-tls/server.key -c ssl_ca_file=/etc/strata-tls/ca.crt -c hba_file=/etc/strata-tls/pg_hba.conf
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U strata -d strata']
+            interval: 2s
+            timeout: 3s
+            retries: 30
+
+    # TLS only (`--port 0`). A client certificate is optional, and checked against the test CA when one is sent.
+    redis-tls:
+        image: redis:8
+        profiles: [tls]
+        command:
+            - redis-server
+            - --save
+            - ''
+            - --appendonly
+            - 'no'
+            - --port
+            - '0'
+            - --tls-port
+            - '6380'
+            - --tls-cert-file
+            - /tls/server.crt
+            - --tls-key-file
+            - /tls/server.key
+            - --tls-ca-cert-file
+            - /tls/ca.crt
+            - --tls-auth-clients
+            - optional
+        ports:
+            - '6380:6380'
+        volumes:
+            - ./.tls:/tls:ro
+        healthcheck:
+            test: ['CMD', 'redis-cli', '--tls', '-p', '6380', '--cacert', '/tls/ca.crt', 'ping']
+            interval: 2s
+            timeout: 3s
+            retries: 30

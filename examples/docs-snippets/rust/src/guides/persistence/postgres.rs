@@ -82,15 +82,12 @@ async fn tls() -> TestResult {
         return Ok(());
     };
     // docs:begin guides/persistence/postgres/tls
-    let config = "host=db.internal user=strata password=... dbname=strata sslmode=require";
+    let url = "postgres://strata:...@db.internal/strata?sslmode=verify-full&sslrootcert=/etc/strata/db-ca.pem";
     // docs:hide
-    // The test's server has no TLS and no db.internal: the same calls, on the sandbox, with TLS if the server offers it.
-    let config = &*format!("{}&sslmode=prefer", sandbox.instead_of(config));
+    // The test's server has no TLS and no db.internal: the same call, on the sandbox, with TLS if the server offers it.
+    let url = &*format!("{}&sslmode=prefer", sandbox.instead_of(url));
     // docs:show
-    let connector = postgres_native_tls::MakeTlsConnector::new(native_tls::TlsConnector::new()?);
-    let (client, connection) = tokio_postgres::connect(config, connector).await?;
-    tokio::spawn(connection);
-    let checkpoints = PostgresCheckpointStore::from_client(client).await?;
+    let checkpoints = PostgresCheckpointStore::connect(url).await?;
     // docs:end guides/persistence/postgres/tls
 
     let checkpoints = Arc::new(checkpoints);
@@ -106,6 +103,39 @@ async fn tls() -> TestResult {
     assert!(checkpoints.load("refund-1042").await?.is_some());
     drop(checkpoints);
     sandbox.remove().await;
+    Ok(())
+}
+
+/// `with_tls`, against the TLS server of the repository's
+/// `docker-compose.yml` (`STRATA_TEST_POSTGRES_TLS_URL`), whose certificate
+/// the test CA in `STRATA_TEST_TLS_DIR` signed.
+#[tokio::test]
+async fn tls_options() -> TestResult {
+    let (Some(server), Some(dir)) = (
+        backend_url("STRATA_TEST_POSTGRES_TLS_URL"),
+        backend_url("STRATA_TEST_TLS_DIR"),
+    ) else {
+        return Ok(());
+    };
+    // docs:begin guides/persistence/postgres/tls-options
+    use datalium_strata_memory::{PostgresCheckpointStore, PostgresStoreOptions, StoreTls};
+
+    let url = "postgres://strata:...@db.internal/strata";
+    let tls = StoreTls::new()
+        .with_ca_file("/etc/strata/db-ca.pem")
+        .with_client_certificate("/etc/strata/client.pem", "/etc/strata/client.key");
+    // docs:hide
+    // The test's server: the same calls, with the test CA and no client certificate.
+    assert!(url.contains("db.internal") && tls.client_certificate().is_some());
+    let url = server.as_str();
+    let tls = StoreTls::new().with_ca_file(std::path::Path::new(&dir).join("ca.crt"));
+    // docs:show
+    let options = PostgresStoreOptions::new().with_tls(tls);
+    let checkpoints = PostgresCheckpointStore::connect_with(url, options).await?;
+    // docs:end guides/persistence/postgres/tls-options
+
+    let thread = format!("docs-tls-{}", std::process::id());
+    assert!(checkpoints.load(&thread).await?.is_none());
     Ok(())
 }
 

@@ -4,7 +4,12 @@
 //! layout, the listing rules or the status names to keep in step.
 //!
 //! `--storage` is a SQLite file path, a `postgres://` URL, or a `redis://`
-//! URL. A Redis key prefix other than `strata` is given as `?prefix=<name>`.
+//! or `rediss://` URL. A Redis key prefix other than `strata` is given as
+//! `?prefix=<name>`. TLS comes from the URL alone, as the stores read it
+//! (`design/34-Storage-Hardening.md`, "TLS"): Postgres's `sslmode`,
+//! `sslrootcert`, `sslcert` and `sslkey`, and `rediss://`, which verifies the
+//! server against the operating system's trusted roots (`#insecure` after it
+//! checks nothing). The CLI has no flag for a Redis CA file yet.
 //! Either runtime's logs read the same, since both write the shared layout.
 //! Offloaded values (`design/41-Checkpoint-Efficiency.md`, "Offload") are
 //! read from the store's own database, or from a filesystem blob store given
@@ -37,7 +42,8 @@ pub struct Storage {
     query: Arc<dyn CheckpointQuery>,
 }
 
-/// Opens the log `storage` names: a path, `postgres://…` or `redis://…`.
+/// Opens the log `storage` names: a path, `postgres://…`, `redis://…` or
+/// `rediss://…`.
 pub async fn open(storage: &str) -> Result<Storage, String> {
     open_with(storage, None).await
 }
@@ -68,7 +74,7 @@ pub async fn open_with(storage: &str, blobs: Option<&str>) -> Result<Storage, St
             .await
             .map_err(|e| e.to_string())?;
         Ok(both(store))
-    } else if lower.starts_with("redis://") {
+    } else if lower.starts_with("redis://") || lower.starts_with("rediss://") {
         let (url, prefix) = redis_prefix(storage);
         let mut options = RedisStoreOptions::new().with_prefix(prefix);
         if let Some(offload) = offload {
@@ -90,10 +96,14 @@ pub async fn open_with(storage: &str, blobs: Option<&str>) -> Result<Storage, St
 }
 
 /// Splits a `prefix` query parameter off a Redis URL: the URL the store
-/// connects to, and the prefix.
+/// connects to, and the prefix. A fragment (`#insecure`) stays on the URL.
 pub fn redis_prefix(url: &str) -> (String, String) {
+    let (url, fragment) = match url.split_once('#') {
+        Some((url, fragment)) => (url, format!("#{fragment}")),
+        None => (url, String::new()),
+    };
     let Some((base, query)) = url.split_once('?') else {
-        return (url.to_string(), DEFAULT_PREFIX.to_string());
+        return (format!("{url}{fragment}"), DEFAULT_PREFIX.to_string());
     };
     let mut prefix = DEFAULT_PREFIX.to_string();
     let rest: Vec<&str> = query
@@ -107,9 +117,9 @@ pub fn redis_prefix(url: &str) -> (String, String) {
         })
         .collect();
     let url = if rest.is_empty() {
-        base.to_string()
+        format!("{base}{fragment}")
     } else {
-        format!("{base}?{}", rest.join("&"))
+        format!("{base}?{}{fragment}", rest.join("&"))
     };
     (url, prefix)
 }
@@ -441,6 +451,20 @@ mod tests {
             (
                 "redis://localhost?protocol=resp3".to_string(),
                 "acme".to_string()
+            )
+        );
+        assert_eq!(
+            redis_prefix("rediss://localhost:6380?prefix=acme#insecure"),
+            (
+                "rediss://localhost:6380#insecure".to_string(),
+                "acme".to_string()
+            )
+        );
+        assert_eq!(
+            redis_prefix("rediss://localhost:6380#insecure"),
+            (
+                "rediss://localhost:6380#insecure".to_string(),
+                "strata".to_string()
             )
         );
     }

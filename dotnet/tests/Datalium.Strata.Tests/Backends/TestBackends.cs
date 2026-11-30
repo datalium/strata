@@ -37,6 +37,34 @@ internal static class TestBackends
     public static string PostgresUrl => Url(PostgresVar);
 
     public static string RedisUrl => Url(RedisVar);
+
+    /// <summary>
+    /// The TLS servers (<c>docker-compose.yml</c>'s <c>postgres-tls</c> and <c>redis-tls</c>) and the directory of
+    /// their certificates (<c>.github/scripts/tls-certs.sh</c>), the variables the Rust tests read too.
+    /// </summary>
+    public const string PostgresTlsVar = "STRATA_TEST_POSTGRES_TLS_URL";
+
+    public const string RedisTlsVar = "STRATA_TEST_REDIS_TLS_URL";
+
+    public const string TlsDirVar = "STRATA_TEST_TLS_DIR";
+
+    /// <summary>The reason to skip a test that needs <paramref name="variable"/> and the certificates, or <c>null</c>.</summary>
+    public static string? TlsSkipReason(string variable) => SkipReason(variable) ?? SkipReason(TlsDirVar);
+
+    /// <summary>A file of the TLS servers' certificates, such as <c>ca.crt</c>.</summary>
+    public static string TlsFile(string name) => Path.Combine(Url(TlsDirVar), name);
+}
+
+/// <summary>A test that needs the TLS Postgres from <see cref="TestBackends.PostgresTlsVar"/>.</summary>
+public sealed class PostgresTlsFactAttribute : FactAttribute
+{
+    public PostgresTlsFactAttribute() => Skip = TestBackends.TlsSkipReason(TestBackends.PostgresTlsVar);
+}
+
+/// <summary>A test that needs the TLS Redis from <see cref="TestBackends.RedisTlsVar"/>.</summary>
+public sealed class RedisTlsFactAttribute : FactAttribute
+{
+    public RedisTlsFactAttribute() => Skip = TestBackends.TlsSkipReason(TestBackends.RedisTlsVar);
 }
 
 /// <summary>A test that needs the live Postgres from <see cref="TestBackends.PostgresVar"/>.</summary>

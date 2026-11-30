@@ -16,9 +16,11 @@ use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::store::ThreadState;
 use datalium_strata_host::{
     DeltaSettings, GroupCommitSettings, LeaseSettings, OffloadSettings, PostgresSettings,
-    RedisSettings, RetrySettings, SqliteSettings, StrataSettings,
+    RedisSettings, RetrySettings, SqliteSettings, StrataSettings, TlsSettings,
 };
-use datalium_strata_memory::{DeltaOptions, GroupCommitOptions, StoreRetryPolicy};
+use datalium_strata_memory::{
+    DeltaOptions, GroupCommitOptions, StoreRetryPolicy, StoreTls, TlsMode,
+};
 use serde_json::json;
 
 fn backend_url(var: &str) -> Option<String> {
@@ -649,4 +651,115 @@ fn the_scheduler_section_opens_a_scheduler() {
     let invalid: StrataSettings =
         serde_json::from_value(json!({ "scheduler": { "max_concurrent": 0 } })).unwrap();
     assert!(invalid.scheduler.unwrap().open().is_err());
+}
+
+/// `postgres.tls` and `redis.tls` (`design/34-Storage-Hardening.md`, "TLS"):
+/// a section turns TLS on, its mode is read in any case, an empty one
+/// verifies fully, and half a client certificate is refused when a store
+/// opens.
+#[tokio::test]
+async fn tls_sections_reach_the_stores_options() {
+    let settings: StrataSettings = serde_json::from_value(json!({
+        "postgres": {
+            "url": "postgres://db/strata",
+            "tls": {
+                "mode": "VerifyCA",
+                "ca_file": "/etc/strata/ca.pem",
+                "client_cert_file": "/etc/strata/client.pem",
+                "client_key_file": "/etc/strata/client.key"
+            }
+        },
+        "redis": { "url": "redis://cache", "tls": {} }
+    }))
+    .unwrap();
+    let postgres = settings.postgres.tls.clone().unwrap();
+    assert_eq!(postgres.mode, TlsMode::VerifyCa);
+    let expected = StoreTls::new()
+        .with_mode(TlsMode::VerifyCa)
+        .with_ca_file("/etc/strata/ca.pem")
+        .with_client_certificate("/etc/strata/client.pem", "/etc/strata/client.key");
+    assert_eq!(settings.postgres.options().tls(), Some(&expected));
+    assert_eq!(settings.redis.tls, Some(TlsSettings::default()));
+    assert_eq!(settings.redis.options().tls(), Some(&StoreTls::new()));
+    let memory = serde_json::from_value(json!({ "dimensions": 3 })).unwrap();
+    assert_eq!(
+        settings.postgres.memory_options(&memory).unwrap().tls(),
+        Some(&expected)
+    );
+    assert_eq!(
+        settings.redis.memory_options(&memory).unwrap().tls(),
+        Some(&StoreTls::new())
+    );
+
+    // Without a section, the URL decides.
+    assert_eq!(StrataSettings::default().postgres.options().tls(), None);
+
+    let refused = serde_json::from_value::<StrataSettings>(json!({
+        "redis": { "tls": { "mode": "prefer" } }
+    }))
+    .unwrap_err()
+    .to_string();
+    assert!(refused.contains("'prefer' is not a TLS mode"), "{refused}");
+
+    let half: StrataSettings = serde_json::from_value(json!({
+        "postgres": { "url": "postgres://db/strata", "tls": { "client_cert_file": "c.pem" } }
+    }))
+    .unwrap();
+    assert_eq!(
+        half.postgres.open().await.err().unwrap().message(),
+        "postgres.tls sets one of client_cert_file and client_key_file: a client certificate needs both"
+    );
+}
+
+#[tokio::test]
+async fn tls_settings_open_the_stores_over_tls() {
+    let (Some(postgres_url), Some(redis_url), Some(dir)) = (
+        backend_url("STRATA_TEST_POSTGRES_TLS_URL"),
+        backend_url("STRATA_TEST_REDIS_TLS_URL"),
+        backend_url("STRATA_TEST_TLS_DIR"),
+    ) else {
+        return;
+    };
+    let tls: TlsSettings = serde_json::from_value(json!({
+        "ca_file": std::path::Path::new(&dir).join("ca.crt"),
+    }))
+    .unwrap();
+
+    // The servers take only TLS, and the test CA is in no system store: a
+    // round trip shows the section was used.
+    let postgres = {
+        let mut postgres_settings = PostgresSettings::default();
+        postgres_settings.url = Some(postgres_url);
+        postgres_settings.tls = Some(tls.clone());
+        postgres_settings
+    };
+    let history = postgres.open_history().await.unwrap();
+    let session = unique_name("tls");
+    history.append(&session, hello()).await.unwrap();
+    assert_eq!(history.get_history(&session, 10).await.unwrap().len(), 1);
+
+    let prefix = unique_name("redis_tls");
+    let redis = {
+        let mut redis_settings = RedisSettings::default();
+        // A redis:// URL: the section turns TLS on.
+        redis_settings.url = Some(redis_url.replacen("rediss://", "redis://", 1));
+        redis_settings.prefix = prefix.clone();
+        redis_settings.tls = Some(tls);
+        redis_settings
+    };
+    let store = redis.open().await.unwrap();
+    store.save(finished("t")).await.unwrap();
+    assert!(store.load("t").await.unwrap().is_some());
+
+    let mut conn = redis_connection(&format!("{redis_url}#insecure")).await;
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("{prefix}:*"))
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    let _: i64 = redis::cmd("DEL")
+        .arg(keys)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
 }

@@ -41,6 +41,17 @@ export STRATA_TEST_REDIS_URL=redis://localhost:6379
 docker compose down
 ```
 
+**The TLS tests** (`design/34-Storage-Hardening.md`, "TLS") need a Postgres and a Redis that take only TLS, with throwaway certificates. They skip without these variables too:
+
+```bash
+.github/scripts/tls-certs.sh                       # writes .tls/ (git-ignored)
+docker compose up -d --wait postgres-tls redis-tls
+export STRATA_TEST_POSTGRES_TLS_URL=postgres://strata:strata@localhost:5433/strata
+export STRATA_TEST_REDIS_TLS_URL=rediss://localhost:6380
+export STRATA_TEST_TLS_DIR=$PWD/.tls
+docker compose --profile tls down                  # stops the TLS servers with the others
+```
+
 **Packaging**, if you changed a project file, a `Cargo.toml` or the version:
 
 ```bash

@@ -51,6 +51,7 @@ use crate::postgres_store::{
 use crate::retry::{Failure, StoreRetryPolicy};
 use crate::schema_versions;
 use crate::support::{Clock, system_clock};
+use crate::tls::StoreTls;
 
 /// The table a store uses unless [`PostgresMemoryOptions::with_table`] names
 /// another: [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE), under the
@@ -78,6 +79,7 @@ pub struct PostgresMemoryOptions {
     auto_migrate: bool,
     pool_size: usize,
     clock: Clock,
+    tls: Option<StoreTls>,
 }
 
 impl std::fmt::Debug for PostgresMemoryOptions {
@@ -89,6 +91,7 @@ impl std::fmt::Debug for PostgresMemoryOptions {
             .field("retry", &self.retry)
             .field("auto_migrate", &self.auto_migrate)
             .field("pool_size", &self.pool_size)
+            .field("tls", &self.tls)
             .finish_non_exhaustive()
     }
 }
@@ -106,6 +109,7 @@ impl PostgresMemoryOptions {
             auto_migrate: true,
             pool_size: DEFAULT_POOL_SIZE,
             clock: system_clock(),
+            tls: None,
         }
     }
 
@@ -155,6 +159,18 @@ impl PostgresMemoryOptions {
         self
     }
 
+    /// Connects over TLS: see [`PostgresStoreOptions::with_tls`], which this
+    /// is. A store built from a client ignores it.
+    pub fn with_tls(mut self, tls: StoreTls) -> Self {
+        self.tls = Some(tls);
+        self
+    }
+
+    /// The TLS the store connects with, if the options set one.
+    pub fn tls(&self) -> Option<&StoreTls> {
+        self.tls.as_ref()
+    }
+
     pub fn dimensions(&self) -> usize {
         self.dimensions
     }
@@ -201,9 +217,13 @@ impl PostgresMemoryOptions {
 
     /// The connection options the checkpoint stores' link takes.
     fn link_options(&self) -> PostgresStoreOptions {
-        PostgresStoreOptions::new()
+        let options = PostgresStoreOptions::new()
             .with_retry(self.retry.clone())
-            .with_pool_size(self.pool_size)
+            .with_pool_size(self.pool_size);
+        match &self.tls {
+            Some(tls) => options.with_tls(tls.clone()),
+            None => options,
+        }
     }
 }
 
@@ -359,7 +379,8 @@ impl PostgresMemoryStore {
         Self::prepared(link, options).await
     }
 
-    /// Over an already-connected client: the way to use TLS or a connection
+    /// Over an already-connected client: the way to use a TLS setup
+    /// [`PostgresMemoryOptions::with_tls`] can't express, or a connection
     /// the application already manages. The store can't replace a client it
     /// didn't make: once its connection drops, every later call fails.
     pub async fn from_client(

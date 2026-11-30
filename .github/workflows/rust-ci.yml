@@ -18,6 +18,11 @@ jobs:
         env:
             STRATA_TEST_POSTGRES_URL: postgres://strata:strata@localhost:5432/strata
             STRATA_TEST_REDIS_URL: redis://localhost:6379
+            # The TLS servers (design/34-Storage-Hardening.md, "TLS"), started by a step below: a service container
+            # starts before the steps, so it can't be given the certificates a step generates.
+            STRATA_TEST_POSTGRES_TLS_URL: postgres://strata:strata@localhost:5433/strata
+            STRATA_TEST_REDIS_TLS_URL: rediss://localhost:6380
+            STRATA_TEST_TLS_DIR: ${{ github.workspace }}/.tls
             # Makes the Postgres/Redis adapter tests fail, not skip, if the URLs above are ever missing.
             STRATA_REQUIRE_BACKENDS: '1'
         services:
@@ -45,6 +50,12 @@ jobs:
                     --health-retries 30
         steps:
             - uses: actions/checkout@v4
+
+            # Throwaway certificates, then the Postgres and Redis that take only TLS (docker-compose.yml).
+            - name: Start the TLS Servers
+              run: |
+                  .github/scripts/tls-certs.sh
+                  docker compose up -d --wait postgres-tls redis-tls
 
             - name: Setup Rust Toolchain
               uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable

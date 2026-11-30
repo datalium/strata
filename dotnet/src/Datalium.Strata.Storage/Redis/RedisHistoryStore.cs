@@ -17,8 +17,8 @@ namespace Datalium.Strata.Storage.Redis;
 /// A read is repeated after a transient failure (<c>design/34-Storage-Hardening.md</c>); an append only when
 /// it never reached the server, since the store can't tell a message that was written from one that wasn't.
 ///
-/// Not built: expiry/eviction (a list grows until you delete it), Redis Cluster/Sentinel, and TLS beyond
-/// what StackExchange.Redis offers through your own <see cref="IDatabase"/>.
+/// Not built: expiry/eviction (a list grows until you delete it), Redis Cluster/Sentinel, and TLS beyond a
+/// <c>rediss://</c> URL and what StackExchange.Redis offers through your own <see cref="IDatabase"/>.
 /// </summary>
 public sealed class RedisHistoryStore : IHistoryStore, IDisposable
 {

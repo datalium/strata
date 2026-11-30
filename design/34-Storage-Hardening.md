@@ -391,13 +391,55 @@ Built 2026-10-10 in both engines, every store adapter and the CLI's tests, in on
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** .NET's static class `CheckpointRetention` (`Finished`, `Takes`) is `PurgeStates`, as Rust's `store::PurgeStates`, so `CheckpointRetention` names the port in Rust only (.NET's `ICheckpointRetention`). The hosting package's `RetentionOptions` is `RetentionDriverOptions` (`design/35`). Rust's host reads `retention.states` as `ThreadState`s, in any case, and refuses an unknown one when the settings are read. .NET's `Checkpoint.Metadata` is an `IReadOnlyDictionary<string, string>?`, and a checkpoint keeps a read-only copy of the map it is given, so a store never hands out a map another caller can change (`design/52`, S7's one fix now).
 
+### TLS (FR-MP-09, 2026-11-30)
+
+The Rust Postgres and Redis stores, checkpoint, history and memory, and the `strata` CLI connect over TLS. Before, Postgres connected with `NoTls` (TLS only through `from_client` and a connector of your own) and the `redis` crate's TLS features were off, so a `rediss://` URL failed. .NET already had TLS through its drivers' connection strings; it gains the URL forms below, so one URL means the same to both engines.
+
+**The type** (`datalium-strata-memory`'s `tls.rs`, at the crate root): `StoreTls`, with a mode, a CA file and a client certificate, all private, built with `StoreTls::new()`, `with_mode`, `with_ca_file`, `with_client_certificate(certificate, key)` and read with `mode()`, `ca_file()`, `client_certificate()`. `TlsMode` is `#[non_exhaustive]`: `Require`, `VerifyCa`, `VerifyFull`. No rustls, tokio-rustls or `redis` TLS type is in a signature (`design/52`, R6). The files are PEM and are read when a store connects, so `with_tls` can't fail and a missing file is the connect's error, naming the path. `with_tls(StoreTls)` and `tls()` are on `PostgresStoreOptions`, `PostgresMemoryOptions`, `RedisStoreOptions` and `RedisMemoryOptions`; `connect_read_only` honours them.
+
+**The modes** mean what libpq's and Npgsql's `sslmode` values mean:
+
+| Mode | Encrypts | Checks the chain | Checks the name | Postgres URL | Redis URL |
+|---|---|---|---|---|---|
+| — | no | | | `sslmode=disable` | `redis://` |
+| — | if the server offers it | no | no | no `sslmode`, or `sslmode=prefer` | — |
+| `Require` | yes | no | no | `sslmode=require` | `rediss://…#insecure` |
+| `VerifyCa` | yes | yes | no | `sslmode=verify-ca` | not available |
+| `VerifyFull` (`StoreTls::new()`) | yes | yes | yes | `sslmode=verify-full` | `rediss://` |
+
+- **The roots:** the operating system's (`rustls-native-certs`), or only the CA file's (`with_ca_file`, a URL's `sslrootcert`), as libpq's `sslrootcert` and Npgsql's `Root Certificate` replace the default. `require` and `prefer` check nothing even with a CA file, as Npgsql (a live .NET test shows it); libpq's `require` would check the chain then.
+- **`prefer` is the default** for a Postgres URL without `sslmode`, as it is for libpq, Npgsql and `tokio-postgres`. With a real connector, `tokio-postgres` now tries TLS under it, unchecked, so a server with a self-signed certificate that connected before still connects; a server without TLS answers no and the session is plain, as before. That a URL with no `sslmode` may now be encrypted is the one change in behaviour (CHANGELOG).
+- **Channel binding:** a Postgres session over TLS gives `tokio-postgres` RFC 5929's `tls-server-end-point` (the certificate's hash with its signature's hash, SHA-256 for MD5 and SHA-1), so SCRAM authenticates with `SCRAM-SHA-256-PLUS`, as libpq and Npgsql do. A certificate signed with RSA-PSS or Ed25519 gets no binding, and the session authenticates without it, as before.
+- **A TLS failure is not repeated:** a certificate that doesn't verify, or a handshake the server refused, is not transient, so the retry policy fails it at once.
+
+**The URL and the options** (the precedence):
+
+- **The URL alone decides** when the options have no `StoreTls`. Postgres: `sslmode` and libpq's `sslrootcert`, `sslcert` and `sslkey`, in a `postgres://` URL's query or a `key=value` connection string. `tokio-postgres` 0.7 knows `sslmode` only as `disable`, `prefer` and `require`, and none of the other three, so the stores take the four out before it parses the rest. `sslmode` is read in any case; `allow` is refused (`tokio-postgres` can't try plain first), and so is `sslcert` without `sslkey`. Redis: `rediss://` (the `redis` crate's parser, which also takes `valkeys://`), and its `#insecure`.
+- **`with_tls` decides when it is set,** and the URL's own TLS parameters (`sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `#insecure`) are not used. It turns TLS on for a `redis://` URL and for a Postgres URL without `sslmode`.
+- **A Postgres URL that says `sslmode=disable` with `with_tls` is an error**, not a guess: `the Postgres URL says sslmode=disable, and the store's options turn TLS on (with_tls): remove one of them`. A Unix-socket Redis URL with `with_tls` is refused too.
+- **.NET:** `PostgresConnection.ToConnectionString` maps a URL's `sslmode` (the same five values, in any case) to `SslMode`, and `sslrootcert`, `sslcert`, `sslkey` to `Root Certificate`, `SSL Certificate`, `SSL Key`. `RedisConnection.ToConfigurationOptions` takes `rediss://` (`Ssl`, `SslHost` the URL's host) and maps `#insecure` to a validation callback that accepts any certificate; any other fragment is refused, as the `redis` crate refuses it. .NET has no option type for TLS: the connection string, an `NpgsqlDataSource` or `ConfigurationOptions` (`TrustIssuer` for a private CA) carry it, as before.
+
+**rustls, no OpenSSL:** `rustls` 0.23 with the `aws-lc-rs` provider, as the workspace's HTTPS clients use, named explicitly in every `ClientConfig` Strata builds (`builder_with_provider`). The `redis` crate builds its own configuration with rustls's process default, which panics when both `ring` and `aws-lc-rs` are compiled in and nobody chose one: the Redis stores install `aws-lc-rs` as the process default before a TLS connection when nothing is installed, and an application that installed its own keeps it. `tests/tls_provider.rs` proves it in a build with both. **No Cargo feature:** TLS is always compiled in, since a feature's name would be a 1.0 promise (`design/36`); making it optional later is possible as an additive, default-on feature. The `strata` release binary grew from 8.3 MB to 11.1 MB (Windows x64), and a clean release build of the CLI from about 72 s to 108 s with 4 jobs, mostly `aws-lc-sys`.
+
+**Hosting** (`datalium-strata-host`): `postgres.tls` and `redis.tls` (`TlsSettings`: `mode`, `ca_file`, `client_cert_file`, `client_key_file`). A section turns TLS on and is fed to `with_tls`; an empty one is `verify-full` against the system's roots. `mode` is read in any case, with or without its dash. A section with one of the two client files is refused when a store opens. URLs with TLS work through `postgres.url` and `redis.url` as they are. Rust only (`design/35`, "Settings keys").
+
+**CLI:** `--storage` takes `rediss://` and Postgres URLs with the four parameters, through the read-only open; a `?prefix=` and `#insecure` go together on a Redis URL. No new flag: a Redis whose certificate a private CA signed is reachable from the CLI only with `#insecure`, or if the operating system trusts the CA.
+
+**Tests:** a Postgres and a Redis that take only TLS (`docker-compose.yml`'s `postgres-tls` on 5433, `hostssl` only and `cert` authentication for `strata_cert`; `redis-tls` on 6380, `--port 0`, client certificates checked when sent), with a throwaway CA, a server certificate for `localhost` and `127.0.0.1`, a client certificate, and a second, untrusted CA and client certificate from `.github/scripts/tls-certs.sh`. Both CI workflows generate them and start the two servers in a step, since service containers start before any step. The variables are `STRATA_TEST_POSTGRES_TLS_URL`, `STRATA_TEST_REDIS_TLS_URL` and `STRATA_TEST_TLS_DIR`; without them the tests skip, and with `STRATA_REQUIRE_BACKENDS=1` they fail.
+
+- **Rust** (`tests/tls_stores.rs`, 13, and `tests/tls_provider.rs`): every store round-trips over TLS verified against the test CA with `with_tls`, the read-only open too; a URL alone connects to each server (Postgres `verify-full` with `sslrootcert`, with channel binding required; Redis `#insecure`); `verify-full` refuses an untrusted CA (a CA file's, the system's) on both, and a certificate for another host on Postgres (`hostaddr` with another name), which `verify-ca` takes; `require` and `prefer` take what they can't verify; a client certificate logs `strata_cert` in by `with_tls` and by `sslcert`/`sslkey`, and none or an untrusted one doesn't; Redis sends one (an untrusted one is refused); `with_tls` turns TLS on for `redis://`; `verify-ca` on Redis and `sslmode=disable` with `with_tls` are refused; a URL without `sslmode` still reaches the plain server, in plain text. Unit tests cover the URL splitting (both syntaxes), the precedence and the channel binding's hash. `strata-host`: the sections' reading and both stores opened through them. CLI: `thread list`, `inspect`, `checkpoint log` and `replay` read a TLS Postgres and a TLS Redis log as they read the plain ones, and say why when the CA isn't trusted.
+- **.NET** (`TlsTests.cs`): both URL converters, and live: `verify-full` with the test CA, `require` with an untrusted root, no `sslmode`, and a client certificate against the TLS Postgres; a store over `rediss://` with `TrustIssuer`, `#insecure`, and a refusal without the CA against the TLS Redis.
+- **Mutation checks:** with verification off for `verify-ca` and `verify-full` in Rust's Postgres connector, 2 tests fail (the untrusted CA and the wrong host). With `verify-full` sent to the `redis` crate as insecure, 1 fails.
+
+**Not built:** `verify-ca` for Redis; `sslmode=allow`; an encrypted client key (`sslpassword`); certificate revocation (CRLs, OCSP); libpq's defaults files (`~/.postgresql/root.crt`, `postgresql.crt`) and `PG*` variables; `sslrootcert=system` (libpq 16); a CLI flag for a CA file or client certificate.
+
 ## Not built (deliberately out of scope)
 
 - **Retention for history stores**, and purging by metadata or graph.
 - **Archiving before deletion.** ~~A background sweeper.~~ Built 2026-10-10 (`35-Hosting-Integration.md`), as something an application opts into: `AddRetention()` in .NET and `Host::retain` in Rust call `PurgeAsync` on a cadence, with an age the application must give. Nothing purges by default.
 - **Checkpoint deltas and blob offload** (SG-15): purge deletes whole threads; it doesn't shrink a live one.
 - **Connection pooling in Rust's Postgres store**: still one connection, now replaced when it drops.
-- **Redis Cluster and Sentinel**, and TLS in the Rust adapters beyond what they had.
+- **Redis Cluster and Sentinel**. ~~And TLS in the Rust adapters beyond what they had.~~ Built (FR-MP-09): "TLS", above.
 - **Down migrations.** A database moves forward only.
 - **A `strata migrate` or `strata purge` CLI command**: the CLI is read-only. It opens every store with the read-only factories (`design/51-Read-Only-Store-Open.md`), so it never migrates.
 - **Retries in the Cloud store**: it has its own (`design/30`).

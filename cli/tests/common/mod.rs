@@ -21,7 +21,7 @@ pub struct Seed {
     store: Arc<dyn CheckpointStore>,
 }
 
-/// Opens `storage` (a SQLite path, `postgres://…` or `redis://…?prefix=…`,
+/// Opens `storage` (a SQLite path, `postgres://…` or `redis[s]://…?prefix=…`,
 /// as the CLI reads it) writable: a SQLite file is created if missing, as an
 /// application's store does.
 pub async fn seed(storage: &str) -> Seed {
@@ -30,7 +30,7 @@ pub async fn seed(storage: &str) -> Seed {
         || lower.starts_with("postgresql://")
     {
         Arc::new(PostgresCheckpointStore::connect(storage).await.unwrap())
-    } else if lower.starts_with("redis://") {
+    } else if lower.starts_with("redis://") || lower.starts_with("rediss://") {
         let (url, prefix) = cli::store::redis_prefix(storage);
         Arc::new(
             RedisCheckpointStore::connect_with(&url, RedisStoreOptions::new().with_prefix(prefix))

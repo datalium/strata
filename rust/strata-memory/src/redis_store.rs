@@ -46,8 +46,12 @@
 //! state. A thread whose list is gone leaves the index when a listing next
 //! finds it, or with [`RedisCheckpointStore::rebuild_index`].
 //!
-//! **Not built:** TLS (the `redis` crate's TLS features aren't enabled, so
-//! `rediss://` URLs don't work) and Redis Cluster/Sentinel (one save's keys
+//! **TLS** (`design/34-Storage-Hardening.md`, "TLS"): a `rediss://` URL, or
+//! [`RedisStoreOptions::with_tls`], with rustls. `rediss://` verifies the
+//! server against the operating system's trusted roots; `#insecure` after it
+//! checks nothing.
+//!
+//! **Not built:** Redis Cluster/Sentinel (one save's keys
 //! hash to different slots). Redis persistence (RDB/AOF) decides whether a
 //! checkpoint survives a Redis restart; the adapter can't.
 
@@ -78,6 +82,7 @@ use crate::offload::{self, CheckpointBlobStore, OffloadOptions};
 use crate::read_only;
 use crate::retry::{Failure, FaultHook, Retrier, SaveFate, StoreRetryPolicy, fate_of, fault_at};
 use crate::support::{from_millis, json_err};
+use crate::tls::{self, StoreTls, TlsMode};
 
 /// The key namespace used when none is given.
 pub const DEFAULT_PREFIX: &str = "strata";
@@ -422,6 +427,7 @@ pub struct RedisStoreOptions {
     finished_thread_ttl: Option<Duration>,
     deltas: Option<DeltaOptions>,
     offload: Option<OffloadOptions>,
+    tls: Option<StoreTls>,
     fault: Option<FaultHook>,
 }
 
@@ -433,6 +439,7 @@ impl Default for RedisStoreOptions {
             finished_thread_ttl: None,
             deltas: None,
             offload: None,
+            tls: None,
             fault: None,
         }
     }
@@ -446,6 +453,7 @@ impl std::fmt::Debug for RedisStoreOptions {
             .field("finished_thread_ttl", &self.finished_thread_ttl)
             .field("deltas", &self.deltas)
             .field("offload", &self.offload)
+            .field("tls", &self.tls)
             .finish_non_exhaustive()
     }
 }
@@ -509,6 +517,23 @@ impl RedisStoreOptions {
         self.offload.as_ref()
     }
 
+    /// Connects over TLS, checking the server as `tls` says
+    /// (`design/34-Storage-Hardening.md`, "TLS"): for a `redis://` URL too,
+    /// and it decides over a `rediss://` URL's own `#insecure`. Without it
+    /// the URL decides: `rediss://` verifies the server against the
+    /// operating system's trusted roots, and `rediss://…#insecure` checks
+    /// nothing. [`TlsMode::VerifyCa`] isn't available for Redis, and is
+    /// refused when the store connects.
+    pub fn with_tls(mut self, tls: StoreTls) -> Self {
+        self.tls = Some(tls);
+        self
+    }
+
+    /// The TLS the stores connect with, if the options set one.
+    pub fn tls(&self) -> Option<&StoreTls> {
+        self.tls.as_ref()
+    }
+
     /// For tests: `fault` is called at named points of a call
     /// (`"save:before"`, `"save:after"`, `"save:recheck"`), where `true` fails
     /// the call as a lost connection would.
@@ -531,10 +556,13 @@ pub fn is_transient_reply(code: &str) -> bool {
 
 impl From<redis::RedisError> for Failure {
     fn from(err: redis::RedisError) -> Self {
-        let transient = err.is_io_error()
-            || err.is_timeout()
-            || err.is_connection_dropped()
-            || err.code().is_some_and(is_transient_reply);
+        // A certificate that doesn't verify, a handshake the server refused:
+        // the same again on every attempt.
+        let transient = !tls::is_tls_failure(&err)
+            && (err.is_io_error()
+                || err.is_timeout()
+                || err.is_connection_dropped()
+                || err.code().is_some_and(is_transient_reply));
         Failure {
             message: err.to_string(),
             transient,
@@ -552,11 +580,76 @@ impl From<redis::ParsingError> for Failure {
     }
 }
 
+/// The client for `url`, with the TLS its scheme asks for (`rediss://`,
+/// `#insecure` for no check), or `tls`, which decides when it is set
+/// (`design/34-Storage-Hardening.md`, "TLS").
+pub(crate) fn client(url: &str, tls: Option<&StoreTls>) -> Result<redis::Client, Failure> {
+    use redis::{ConnectionAddr, IntoConnectionInfo};
+
+    let info = url.into_connection_info()?;
+    let Some(tls) = tls else {
+        if matches!(info.addr(), ConnectionAddr::TcpTls { .. }) {
+            tls::ensure_default_provider();
+        }
+        return Ok(redis::Client::open(info)?);
+    };
+    let (host, port) = match info.addr() {
+        ConnectionAddr::Tcp(host, port) | ConnectionAddr::TcpTls { host, port, .. } => {
+            (host.clone(), *port)
+        }
+        _ => {
+            return Err(Failure::fatal(
+                "TLS needs a Redis server reached over TCP: a Unix socket's URL can't be given with_tls",
+            ));
+        }
+    };
+    let insecure = match tls.mode() {
+        TlsMode::Require => true,
+        TlsMode::VerifyFull => false,
+        TlsMode::VerifyCa => {
+            return Err(Failure::fatal(
+                "TLS mode verify-ca isn't available for Redis: use verify-full, or require",
+            ));
+        }
+    };
+    let client_tls = match tls.client_certificate() {
+        Some((certificate, key)) => {
+            let (client_cert, client_key) = tls::client_pem(certificate, key)?;
+            Some(redis::ClientTlsConfig {
+                client_cert,
+                client_key,
+            })
+        }
+        None => None,
+    };
+    let root_cert = match tls.ca_file() {
+        Some(path) if !insecure => Some(tls::ca_pem(path)?),
+        _ => None,
+    };
+    let info = info.set_addr(ConnectionAddr::TcpTls {
+        host,
+        port,
+        insecure,
+        tls_params: None,
+    });
+    tls::ensure_default_provider();
+    Ok(redis::Client::build_with_tls(
+        info,
+        redis::TlsCertificates {
+            client_tls,
+            root_cert,
+        },
+    )?)
+}
+
 /// A connection that replaces itself when it drops: the command that finds it
 /// dropped fails, the ones made while the manager reconnects wait for it, and
 /// the store's retry policy makes the failed ones again.
-pub(crate) async fn connect(url: &str) -> Result<ConnectionManager, redis::RedisError> {
-    let client = redis::Client::open(url)?;
+pub(crate) async fn connect(
+    url: &str,
+    tls: Option<&StoreTls>,
+) -> Result<ConnectionManager, Failure> {
+    let client = client(url, tls)?;
     // One plain attempt first. The manager tries an unreachable server several
     // times before it says so; the first connection is the store's own policy
     // to repeat, so a wrong URL is an error in seconds, not minutes.
@@ -571,19 +664,18 @@ pub(crate) async fn connect(url: &str) -> Result<ConnectionManager, redis::Redis
     let config = ConnectionManagerConfig::new()
         .set_connection_timeout(Some(CONNECT_TIMEOUT))
         .set_response_timeout(Some(RESPONSE_TIMEOUT));
-    ConnectionManager::new_lazy_with_config(client, config)
+    Ok(ConnectionManager::new_lazy_with_config(client, config)?)
 }
 
 /// [`connect`] under `retry`, counting a retry under `operation`.
 async fn connect_retrying(
     url: &str,
+    tls: Option<&StoreTls>,
     retry: &Retrier,
     operation: &'static str,
 ) -> Result<ConnectionManager, Failure> {
     retry
-        .run(operation, || async {
-            connect(url).await.map_err(Failure::from)
-        })
+        .run(operation, || async { connect(url, tls).await })
         .await
 }
 
@@ -699,7 +791,7 @@ impl RedisCheckpointStore {
             .and_then(|offload| offload.blobs().cloned());
         let retry = Retrier::new(options.retry, "redis");
         let store = Self {
-            conn: connect_retrying(url, &retry, "migrate").await?,
+            conn: connect_retrying(url, options.tls.as_ref(), &retry, "migrate").await?,
             prefix: options.prefix,
             retry,
             finished_ttl,
@@ -726,9 +818,9 @@ impl RedisCheckpointStore {
     /// Redis user allowed only read commands can use the store; on older
     /// Redis, read-only is the store's promise, not the server's.
     ///
-    /// Of `options`, the prefix, the retry policy and the offload's blob
-    /// store (where offloaded values are read from, checked to be there) are
-    /// used. The finished-thread ttl, deltas and the offload threshold have
+    /// Of `options`, the prefix, the retry policy, the TLS and the offload's
+    /// blob store (where offloaded values are read from, checked to be there)
+    /// are used. The finished-thread ttl, deltas and the offload threshold have
     /// no effect. Every write method, and [`Self::rebuild_index`], returns
     /// `the store was opened read-only: <operation> is refused`.
     pub async fn connect_read_only(
@@ -738,7 +830,7 @@ impl RedisCheckpointStore {
         let blobs = read_only::blobs(options.offload.as_ref())?;
         let retry = Retrier::new(options.retry, "redis");
         let mut store = Self {
-            conn: connect_retrying(url, &retry, "load").await?,
+            conn: connect_retrying(url, options.tls.as_ref(), &retry, "load").await?,
             prefix: options.prefix,
             retry,
             finished_ttl: 0,
@@ -1936,7 +2028,7 @@ impl RedisHistoryStore {
     ) -> Result<Self, HistoryStoreError> {
         let retry = Retrier::new(options.retry, "redis");
         Ok(Self {
-            conn: connect_retrying(url, &retry, "migrate").await?,
+            conn: connect_retrying(url, options.tls.as_ref(), &retry, "migrate").await?,
             prefix: options.prefix,
             retry,
         })

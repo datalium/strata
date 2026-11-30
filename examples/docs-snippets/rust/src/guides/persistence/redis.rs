@@ -120,6 +120,53 @@ async fn create() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// TLS, against the TLS server of the repository's `docker-compose.yml`
+/// (`STRATA_TEST_REDIS_TLS_URL`, `rediss://localhost:6380`), whose
+/// certificate the test CA in `STRATA_TEST_TLS_DIR` signed.
+#[tokio::test]
+async fn tls() -> Result<(), Box<dyn std::error::Error>> {
+    let (Some(server), Some(dir)) = (
+        super::postgres::backend_url("STRATA_TEST_REDIS_TLS_URL"),
+        super::postgres::backend_url("STRATA_TEST_TLS_DIR"),
+    ) else {
+        return Ok(());
+    };
+    let prefix = unique_prefix("tls");
+
+    // docs:begin guides/persistence/redis/tls
+    use datalium_strata_memory::{RedisCheckpointStore, RedisStoreOptions, StoreTls};
+
+    // rediss:// verifies the server against the operating system's trusted roots.
+    let url = "rediss://redis.internal:6380";
+    // A server whose certificate a CA of your own signed:
+    let options = RedisStoreOptions::new()
+        .with_prefix("acme")
+        .with_tls(StoreTls::new().with_ca_file("/etc/strata/redis-ca.pem"));
+    // docs:hide
+    // The test's server, and its CA.
+    assert!(url.starts_with("rediss://") && options.tls().is_some());
+    let url = server.as_str();
+    let options = options
+        .with_prefix(&prefix)
+        .with_tls(StoreTls::new().with_ca_file(std::path::Path::new(&dir).join("ca.crt")));
+    // docs:show
+    let store = RedisCheckpointStore::connect_with(url, options).await?;
+    // docs:end guides/persistence/redis/tls
+
+    use datalium_strata::store::CheckpointStore;
+    assert!(store.load("redis-tls-nothing").await?.is_none());
+    // The keys the store wrote, over a connection that checks nothing.
+    let mut conn = redis::Client::open(format!("{server}#insecure"))?
+        .get_multiplexed_async_connection()
+        .await?;
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("{prefix}:*"))
+        .query_async(&mut conn)
+        .await?;
+    let _: i64 = redis::cmd("DEL").arg(keys).query_async(&mut conn).await?;
+    Ok(())
+}
+
 /// The prefix `run_thread`'s program writes under: its `main` is an item, so
 /// it can't see the test's variables.
 static RUN_THREAD_PREFIX: LazyLock<String> = LazyLock::new(|| unique_prefix("run"));

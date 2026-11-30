@@ -79,6 +79,7 @@ use crate::redis_store::{self, DEFAULT_PREFIX};
 use crate::retry::{Failure, Retrier, StoreRetryPolicy};
 use crate::schema_versions;
 use crate::support::{Clock, system_clock};
+use crate::tls::StoreTls;
 
 /// The store's name on its metrics.
 const STORE: &str = "redis";
@@ -152,6 +153,7 @@ pub struct RedisMemoryOptions {
     index: MemoryIndex,
     retry: StoreRetryPolicy,
     clock: Clock,
+    tls: Option<StoreTls>,
 }
 
 impl std::fmt::Debug for RedisMemoryOptions {
@@ -161,6 +163,7 @@ impl std::fmt::Debug for RedisMemoryOptions {
             .field("prefix", &self.prefix)
             .field("index", &self.index)
             .field("retry", &self.retry)
+            .field("tls", &self.tls)
             .finish_non_exhaustive()
     }
 }
@@ -176,6 +179,7 @@ impl RedisMemoryOptions {
             index: MemoryIndex::None,
             retry: StoreRetryPolicy::new(),
             clock: system_clock(),
+            tls: None,
         }
     }
 
@@ -206,6 +210,19 @@ impl RedisMemoryOptions {
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = clock;
         self
+    }
+
+    /// Connects over TLS: see
+    /// [`RedisStoreOptions::with_tls`](crate::RedisStoreOptions::with_tls),
+    /// which this is.
+    pub fn with_tls(mut self, tls: StoreTls) -> Self {
+        self.tls = Some(tls);
+        self
+    }
+
+    /// The TLS the store connects with, if the options set one.
+    pub fn tls(&self) -> Option<&StoreTls> {
+        self.tls.as_ref()
     }
 
     pub fn dimensions(&self) -> usize {
@@ -646,7 +663,7 @@ impl RedisMemoryStore {
         let retry = Retrier::new(options.retry.clone(), "redis");
         let conn = retry
             .run(OPERATION, || async {
-                redis_store::connect(url).await.map_err(Failure::from)
+                redis_store::connect(url, options.tls.as_ref()).await
             })
             .await?;
         let store = Self {
