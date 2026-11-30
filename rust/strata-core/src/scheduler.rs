@@ -403,9 +403,10 @@ type Undelivered = Vec<RunSlot>;
 
 impl RunScheduler {
     /// A scheduler with `options`; invalid options are
-    /// [`StrataError::ExecutionAborted`].
+    /// [`StrataError::InvalidOptions`] (.NET's `RunScheduler` throws an
+    /// `ArgumentException`).
     pub fn new(options: SchedulerOptions) -> Result<Self, StrataError> {
-        options.validate().map_err(StrataError::ExecutionAborted)?;
+        options.validate().map_err(StrataError::InvalidOptions)?;
         crate::observability::describe_metrics();
         let limits = options.tenant_limits.clone();
         Ok(Self {

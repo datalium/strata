@@ -262,7 +262,9 @@ impl PostgresSettings {
     /// that is behind, or can't be reached, is the error.
     pub async fn open(&self) -> Result<PostgresCheckpointStore, CheckpointStoreError> {
         let url = self.url.as_deref().ok_or_else(|| {
-            CheckpointStoreError("Strata's Postgres store has no url: set postgres.url".to_string())
+            CheckpointStoreError::new(
+                "Strata's Postgres store has no url: set postgres.url".to_string(),
+            )
         })?;
         PostgresCheckpointStore::connect_with(url, self.options()).await
     }
@@ -270,7 +272,9 @@ impl PostgresSettings {
     /// [`Self::open`] for the history store.
     pub async fn open_history(&self) -> Result<PostgresHistoryStore, HistoryStoreError> {
         let url = self.url.as_deref().ok_or_else(|| {
-            HistoryStoreError("Strata's Postgres store has no url: set postgres.url".to_string())
+            HistoryStoreError::new(
+                "Strata's Postgres store has no url: set postgres.url".to_string(),
+            )
         })?;
         PostgresHistoryStore::connect_with(url, self.options()).await
     }
@@ -286,7 +290,9 @@ impl PostgresSettings {
     ) -> Result<PostgresMemoryStore, MemoryStoreError> {
         let options = self.memory_options(memory)?;
         let url = self.url.as_deref().ok_or_else(|| {
-            MemoryStoreError("Strata's Postgres store has no url: set postgres.url".to_string())
+            MemoryStoreError::new(
+                "Strata's Postgres store has no url: set postgres.url".to_string(),
+            )
         })?;
         PostgresMemoryStore::connect(url, options).await
     }
@@ -359,7 +365,7 @@ impl RedisSettings {
     /// Connects, and indexes a prefix an older runtime wrote to.
     pub async fn open(&self) -> Result<RedisCheckpointStore, CheckpointStoreError> {
         let url = self.url.as_deref().ok_or_else(|| {
-            CheckpointStoreError("Strata's Redis store has no url: set redis.url".to_string())
+            CheckpointStoreError::new("Strata's Redis store has no url: set redis.url".to_string())
         })?;
         RedisCheckpointStore::connect_with(url, self.options()).await
     }
@@ -367,7 +373,7 @@ impl RedisSettings {
     /// [`Self::open`] for the history store.
     pub async fn open_history(&self) -> Result<RedisHistoryStore, HistoryStoreError> {
         let url = self.url.as_deref().ok_or_else(|| {
-            HistoryStoreError("Strata's Redis store has no url: set redis.url".to_string())
+            HistoryStoreError::new("Strata's Redis store has no url: set redis.url".to_string())
         })?;
         RedisHistoryStore::connect_with(url, self.options()).await
     }
@@ -383,7 +389,7 @@ impl RedisSettings {
     ) -> Result<RedisMemoryStore, MemoryStoreError> {
         let options = self.memory_options(memory)?;
         let url = self.url.as_deref().ok_or_else(|| {
-            MemoryStoreError("Strata's Redis store has no url: set redis.url".to_string())
+            MemoryStoreError::new("Strata's Redis store has no url: set redis.url".to_string())
         })?;
         RedisMemoryStore::connect(url, options).await
     }
@@ -436,12 +442,12 @@ impl SqliteSettings {
         if let Some(offload) = self.offload.offload() {
             options = options.with_offload(offload);
         }
-        SqliteCheckpointStore::open_with(self.file().map_err(CheckpointStoreError)?, options)
+        SqliteCheckpointStore::open_with(self.file().map_err(CheckpointStoreError::new)?, options)
     }
 
     /// [`Self::open`] for the history store.
     pub fn open_history(&self) -> Result<SqliteHistoryStore, HistoryStoreError> {
-        SqliteHistoryStore::open(self.file().map_err(HistoryStoreError)?)
+        SqliteHistoryStore::open(self.file().map_err(HistoryStoreError::new)?)
     }
 
     /// The memory store `memory` describes in this file, the checkpoint
@@ -459,7 +465,7 @@ impl SqliteSettings {
         if let Some(table) = &memory.table {
             options = options.with_table(table);
         }
-        SqliteMemoryStore::open(self.file().map_err(MemoryStoreError)?, options)
+        SqliteMemoryStore::open(self.file().map_err(MemoryStoreError::new)?, options)
     }
 }
 
@@ -495,7 +501,7 @@ impl MemorySettings {
         let dimensions = self.required_dimensions()?;
         self.index.index()?;
         if !(1..=MAX_DIMENSIONS).contains(&dimensions) {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "a memory store has 1 to {MAX_DIMENSIONS} dimensions, not {dimensions}"
             )));
         }
@@ -508,7 +514,7 @@ impl MemorySettings {
         self.dimensions
             .filter(|&dimensions| dimensions > 0)
             .ok_or_else(|| {
-                MemoryStoreError(
+                MemoryStoreError::new(
                     "Strata's memory store has no dimensions: set memory.dimensions".to_string(),
                 )
             })
@@ -545,7 +551,7 @@ impl MemoryIndexSettings {
         match self.kind.to_ascii_lowercase().as_str() {
             "none" => Ok(MemoryIndex::None),
             "hnsw" => MemoryIndex::hnsw_with(self.m, self.ef_construction),
-            other => Err(MemoryStoreError(format!(
+            other => Err(MemoryStoreError::new(format!(
                 "Strata's memory index kind '{other}' is unknown: use none or hnsw"
             ))),
         }

@@ -6,6 +6,99 @@ use std::sync::Arc;
 // `#[strata_tool]` functions to also declare its own direct `serde_json` dependency.
 pub use serde_json;
 
+/// The cause an opaque error keeps: shared, so the error stays `Clone`.
+type SharedSource = Arc<dyn std::error::Error + Send + Sync>;
+
+/// The cause as an opaque error holds it. Unwind-safe, as `anyhow::Error`
+/// is: the cause is never changed once kept, so an error (and a
+/// `StrataError` or a run's result that holds one) stays `UnwindSafe` and
+/// `RefUnwindSafe` whatever its cause's type.
+#[derive(Debug, Clone)]
+struct Source(SharedSource);
+
+impl std::panic::UnwindSafe for Source {}
+impl std::panic::RefUnwindSafe for Source {}
+
+impl Source {
+    /// `source`, kept. One that already is a [`SharedSource`] (another
+    /// error's cause, handed on) is kept as it is rather than wrapped again,
+    /// so downcasting it still finds the original error.
+    fn new<E: std::error::Error + Send + Sync + 'static>(source: E) -> Self {
+        let mut source = Some(source);
+        if let Some(shared) =
+            (&mut source as &mut dyn std::any::Any).downcast_mut::<Option<SharedSource>>()
+        {
+            return Self(shared.take().expect("the source is there"));
+        }
+        Self(Arc::new(source.expect("the source is there")))
+    }
+
+    fn get(&self) -> &(dyn std::error::Error + 'static) {
+        &*self.0
+    }
+}
+
+/// The one shape of the store errors (`design/52-API-Review-1.0.md`, R4): a
+/// message, and the error beneath it when there was one. `Display` is the
+/// message; two errors are equal when their messages are.
+macro_rules! opaque_error {
+    ($(#[$meta:meta])* $name:ident) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone)]
+        pub struct $name {
+            message: String,
+            source: Option<$crate::Source>,
+        }
+
+        impl $name {
+            /// An error that says `message`, with no source.
+            pub fn new(message: impl Into<String>) -> Self {
+                Self {
+                    message: message.into(),
+                    source: None,
+                }
+            }
+
+            /// What went wrong: the error's `Display`.
+            pub fn message(&self) -> &str {
+                &self.message
+            }
+
+            /// The error with `source` as its cause, which
+            /// [`std::error::Error::source`] returns: the database driver's
+            /// error, an I/O error, a remote service's. The message stays as
+            /// it is.
+            pub fn with_source(
+                mut self,
+                source: impl std::error::Error + Send + Sync + 'static,
+            ) -> Self {
+                self.source = Some($crate::Source::new(source));
+                self
+            }
+        }
+
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                self.message == other.message
+            }
+        }
+
+        impl Eq for $name {}
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(&self.message)
+            }
+        }
+
+        impl std::error::Error for $name {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                self.source.as_ref().map($crate::Source::get)
+            }
+        }
+    };
+}
+
 pub mod checkpoint;
 pub mod context;
 pub mod graph;
@@ -84,9 +177,19 @@ pub enum StrataError {
     /// (a timeout, an unreachable policy backend, `design/23-Tool-Middleware.md`),
     /// or a tool that knows why it failed (an MCP server's protocol or
     /// transport failure, `design/50-MCP-Client.md`).
+    ///
+    /// `transient` says asking again may succeed (a lost connection, a
+    /// server that is busy), and `retry_after` when the cause said when (a
+    /// 429's `Retry-After`): an agent's default fault classifier retries such
+    /// a failure (`datalium-strata-ai`, `design/25-Retry-Backoff.md`). Built
+    /// with [`StrataError::tool_call_failed`] or
+    /// [`StrataError::tool_call_failed_transient`].
+    #[non_exhaustive]
     ToolCallFailed {
         tool: String,
         message: String,
+        transient: bool,
+        retry_after: Option<std::time::Duration>,
     },
     /// A node had one or more outgoing conditional edges, but none of
     /// their predicates matched the state at runtime — a graph author's
@@ -128,6 +231,62 @@ pub enum StrataError {
         reason: scheduler::NotAdmittedReason,
         waited: std::time::Duration,
     },
+    /// A checkpoint store call failed during a run: a save, a load, a lease,
+    /// a listing. Carries the store's error, with the cause it kept
+    /// ([`std::error::Error::source`]); its `Display` is the store's message.
+    /// In .NET the store's exception propagates out of the run.
+    Store(store::CheckpointStoreError),
+    /// Options refused when they were built or handed to the engine (a
+    /// [`scheduler::RunScheduler`]'s, a recovery's or a wake's): the message
+    /// says which value and why. Nothing ran. .NET throws an
+    /// `ArgumentException` for the same options.
+    InvalidOptions(String),
+}
+
+impl StrataError {
+    /// [`StrataError::ToolCallFailed`] for a failure asking again won't fix.
+    pub fn tool_call_failed(tool: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::ToolCallFailed {
+            tool: tool.into(),
+            message: message.into(),
+            transient: false,
+            retry_after: None,
+        }
+    }
+
+    /// [`StrataError::ToolCallFailed`] for a failure asking again may fix (a
+    /// lost connection, a timeout, a busy server), after `retry_after` when
+    /// the cause said when.
+    pub fn tool_call_failed_transient(
+        tool: impl Into<String>,
+        message: impl Into<String>,
+        retry_after: Option<std::time::Duration>,
+    ) -> Self {
+        Self::ToolCallFailed {
+            tool: tool.into(),
+            message: message.into(),
+            transient: true,
+            retry_after,
+        }
+    }
+}
+
+/// The run event's and the span's error message
+/// (`observability::error_message`), so the two never differ.
+impl std::fmt::Display for StrataError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&observability::error_message(self))
+    }
+}
+
+impl std::error::Error for StrataError {
+    /// The store's error for [`StrataError::Store`].
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            StrataError::Store(error) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 /// Represents the global context configuration accessible by all running nodes.
@@ -203,5 +362,93 @@ mod tests {
 
         let history = ctx.history().get_history("thread_1", 10).await.unwrap();
         assert_eq!(history[0].content.as_ref(), "from the context handle");
+    }
+
+    #[test]
+    fn a_store_error_keeps_its_message_and_its_source() {
+        use crate::store::CheckpointStoreError;
+        use std::error::Error;
+
+        let io = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
+        let error = CheckpointStoreError::new("the save failed").with_source(io);
+        assert_eq!(error.message(), "the save failed");
+        assert_eq!(error.to_string(), "the save failed");
+        let source = error.source().expect("the source is kept");
+        assert_eq!(
+            source.downcast_ref::<std::io::Error>().map(|io| io.kind()),
+            Some(std::io::ErrorKind::ConnectionReset)
+        );
+        // A clone shares it; equality is the message's.
+        assert!(error.clone().source().is_some());
+        assert_eq!(error, CheckpointStoreError::new("the save failed"));
+        assert!(CheckpointStoreError::new("x").source().is_none());
+
+        // Unwind-safe whatever the source, as before it had one.
+        fn unwind_safe<T: std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
+        unwind_safe::<CheckpointStoreError>();
+        unwind_safe::<StrataError>();
+        unwind_safe::<crate::checkpoint::GraphExecutionResult<String>>();
+
+        // A shared source handed on is kept as it is, not wrapped again.
+        let shared: SharedSource = Arc::new(std::io::Error::other("lost"));
+        let handed = HistoryStoreError::new("lost").with_source(shared);
+        assert!(
+            handed
+                .source()
+                .and_then(|source| source.downcast_ref::<std::io::Error>())
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_run_error_displays_its_message_and_a_store_failure_has_the_store_error_as_its_source() {
+        use crate::store::CheckpointStoreError;
+        use std::error::Error;
+
+        let store = StrataError::Store(
+            CheckpointStoreError::new("the database is down")
+                .with_source(std::io::Error::other("refused")),
+        );
+        assert_eq!(store.to_string(), "the database is down");
+        assert_eq!(store.to_string(), observability::error_message(&store));
+        let source = store.source().expect("the store error");
+        assert!(source.downcast_ref::<CheckpointStoreError>().is_some());
+        assert!(source.source().is_some());
+
+        let tool = StrataError::tool_call_failed("lookup", "busy");
+        assert_eq!(tool.to_string(), "tool 'lookup' failed: busy");
+        assert!(matches!(
+            tool,
+            StrataError::ToolCallFailed {
+                transient: false,
+                retry_after: None,
+                ..
+            }
+        ));
+        let again = StrataError::tool_call_failed_transient(
+            "lookup",
+            "busy",
+            Some(std::time::Duration::from_secs(2)),
+        );
+        assert!(matches!(
+            again,
+            StrataError::ToolCallFailed { transient: true, retry_after: Some(after), .. }
+                if after == std::time::Duration::from_secs(2)
+        ));
+        assert_eq!(
+            StrataError::InvalidOptions("max_concurrent must be at least 1".into()).to_string(),
+            "max_concurrent must be at least 1"
+        );
+        assert!(
+            StrataError::ExecutionAborted("no".into())
+                .source()
+                .is_none()
+        );
+
+        // Into the usual error boxes.
+        let boxed: Box<dyn Error + Send + Sync> = store.into();
+        assert_eq!(boxed.to_string(), "the database is down");
+        let node: Box<dyn Error> = crate::graph::NodeError::Fatal("bad input".into()).into();
+        assert_eq!(node.to_string(), "bad input");
     }
 }

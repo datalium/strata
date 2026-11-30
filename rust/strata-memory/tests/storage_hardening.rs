@@ -289,7 +289,7 @@ async fn eventually(
             .load("t")
             .await
             .map(|checkpoint| checkpoint.is_some())
-            .map_err(|refused| refused.0);
+            .map_err(|refused| refused.message().to_string());
         if wanted(&found) {
             return;
         }
@@ -349,7 +349,7 @@ async fn without_retries_a_transient_failure_is_the_calls() {
         .await
         .unwrap_err();
 
-    assert_eq!(refused.0, "injected fault at save:before-commit");
+    assert_eq!(refused.message(), "injected fault at save:before-commit");
     assert_eq!(log_length(&store, "t").await, 0);
     assert_eq!(retries.count(), 0);
 }
@@ -380,7 +380,7 @@ async fn a_store_built_from_a_client_cannot_reconnect() {
         found.as_ref().is_err_and(|refused| refused == cannot)
     })
     .await;
-    assert_eq!(store.load("t").await.unwrap_err().0, cannot);
+    assert_eq!(store.load("t").await.unwrap_err().message(), cannot);
 }
 
 // --- Postgres: a save that may have happened ---
@@ -704,7 +704,7 @@ async fn a_newer_postgres_database_is_refused_and_left_alone() {
         .expect("a newer database is refused");
 
     assert_eq!(
-        refused.0,
+        refused.message(),
         "database is at checkpoints schema version 3, and this build knows 2: upgrade the runtime"
     );
     // Asking for a migration doesn't take it back either.
@@ -725,7 +725,7 @@ async fn a_store_that_does_not_migrate_refuses_a_database_that_is_behind() {
         .err()
         .expect("a database that is behind is refused");
     assert_eq!(
-        refused.0,
+        refused.message(),
         "database is at checkpoints schema version 0, and this build needs 2: run its migration"
     );
 
@@ -879,7 +879,7 @@ async fn a_sqlite_file_has_the_version_table_and_runs_later_steps_once() {
         .err()
         .expect("a newer file is refused");
     assert_eq!(
-        refused.0,
+        refused.message(),
         "database is at checkpoints schema version 4, and this build knows 2: upgrade the runtime"
     );
     let _ = std::fs::remove_file(&path);

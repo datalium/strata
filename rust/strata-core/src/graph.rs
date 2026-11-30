@@ -103,6 +103,16 @@ impl NodeError {
     }
 }
 
+/// The message: what [`StrataError::NodeFailed`] carries once the policy
+/// gives up.
+impl std::fmt::Display for NodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+impl std::error::Error for NodeError {}
+
 /// How the engine reacts when a fallible node fails
 /// (`design/04-Error-Recovery.md`).
 ///

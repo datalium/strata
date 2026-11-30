@@ -15,7 +15,6 @@ use datalium_strata::StrataError;
 use datalium_strata::tools::{ToolCallContext, ToolRegistry};
 use datalium_strata_mcp::{
     McpClient, McpClientOptions, McpError, McpLogLevel, McpRegistryExt, McpServer, McpToolOptions,
-    mcp_fault_classifier,
 };
 use serde_json::{Value, json};
 use support::http::{HttpFixture, Mode, State};
@@ -324,7 +323,13 @@ async fn a_5xx_is_a_transient_failure() {
         panic!("{error:?}")
     };
     assert_eq!(message, "mcp transport error: HTTP 503: busy");
-    assert!(mcp_fault_classifier(&error).is_some_and(|n| n.is_transient()));
+    assert!(matches!(
+        error,
+        StrataError::ToolCallFailed {
+            transient: true,
+            ..
+        }
+    ));
     assert_eq!(
         tools.dispatch("fail", "{}").await.unwrap(),
         r#"{"error":"it failed"}"#

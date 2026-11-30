@@ -198,10 +198,7 @@ impl StrataTool for McpToolHandle {
             {
                 Ok(result) => Ok(result.tool_text()),
                 Err(McpError::Cancelled) => Err(StrataError::ToolCancelled(self.name.to_string())),
-                Err(error) => Err(StrataError::ToolCallFailed {
-                    tool: self.name.to_string(),
-                    message: error.to_string(),
-                }),
+                Err(error) => Err(crate::error::tool_failure(self.name, &error)),
             }
         })
     }

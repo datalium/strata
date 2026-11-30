@@ -97,7 +97,7 @@ impl Process {
         call: impl FnOnce() -> BoxFuture<'a, Result<T, CheckpointStoreError>>,
     ) -> BoxFuture<'a, Result<T, CheckpointStoreError>> {
         if self.dead.load(Ordering::SeqCst) {
-            Box::pin(std::future::ready(Err(CheckpointStoreError(
+            Box::pin(std::future::ready(Err(CheckpointStoreError::new(
                 DIED.to_string(),
             ))))
         } else {
@@ -467,6 +467,19 @@ fn completed(result: GraphExecutionResult<Job>) -> Job {
     }
 }
 
+/// The store error a run failed with: what a process that died mid-save
+/// leaves its run with.
+fn store_failure<S>(result: GraphExecutionResult<S>) -> String {
+    match result {
+        GraphExecutionResult::Failed {
+            error: StrataError::Store(error),
+            ..
+        } => error.message().to_string(),
+        GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
+        _ => panic!("expected a store failure"),
+    }
+}
+
 fn refused<S>(result: GraphExecutionResult<S>) -> String {
     match result {
         GraphExecutionResult::Failed {
@@ -557,7 +570,7 @@ async fn crash(
     let process = Process::new(store);
     journal.die_at(thread_id, path, &process);
     let result = graph.run_with(thread_id, job(), process, config).await;
-    assert_eq!(refused(result), DIED);
+    assert_eq!(store_failure(result), DIED);
 }
 
 async fn events_of(mut events: tokio::sync::mpsc::UnboundedReceiver<RunEvent>) -> Vec<RunEvent> {
@@ -1147,7 +1160,7 @@ async fn a_crash_after_an_approval_is_recovered_with_the_decision() {
             process,
         )
         .await;
-    assert_eq!(refused(died), DIED);
+    assert_eq!(store_failure(died), DIED);
 
     // The claim is all that was written, and it is enough.
     assert_eq!(
@@ -1339,7 +1352,7 @@ async fn a_graph_with_a_streaming_node_is_recovered_by_recover_streaming() {
     journal.die_at("t", "S", &process);
     let (dying, mut chunks) = graph.clone().run_streaming("t", job(), process);
     while chunks.recv().await.is_some() {}
-    assert_eq!(refused(dying.await.unwrap()), DIED);
+    assert_eq!(store_failure(dying.await.unwrap()), DIED);
 
     let (handle, mut chunks) = graph.clone().recover_streaming("t", store.clone());
     let mut seen = Vec::new();
@@ -1516,7 +1529,7 @@ async fn without_leases_the_driver_needs_an_age_and_recovers_only_threads_older_
     let five_minutes = || RecoverOptions::new().with_stale_after(Duration::from_secs(300));
 
     // Only the caller knows how long its nodes take.
-    let Err(StrataError::ExecutionAborted(refusal)) = graph
+    let Err(StrataError::InvalidOptions(refusal)) = graph
         .recover_stale(store.clone(), Utc::now(), RecoverOptions::new())
         .await
     else {
@@ -1656,7 +1669,7 @@ async fn the_driver_stops_recovering_a_thread_that_keeps_dying() {
             .recover_stale(process, Utc::now(), options())
             .await
             .unwrap();
-        assert_eq!(refused(report.recovered.remove(0).result), DIED);
+        assert_eq!(store_failure(report.recovered.remove(0).result), DIED);
         assert_eq!(
             meta(&store.latest("t"), "strata.recoveries"),
             Some(recovery.to_string().as_str())
@@ -1739,7 +1752,7 @@ async fn with_concurrency_the_driver_still_recovers_no_more_than_its_limit() {
     }
     let options = || RecoverOptions::new().with_stale_after(Duration::ZERO);
 
-    let Err(StrataError::ExecutionAborted(refusal)) = graph
+    let Err(StrataError::InvalidOptions(refusal)) = graph
         .recover_stale(store.clone(), Utc::now(), options().with_max_concurrency(0))
         .await
     else {
@@ -1818,7 +1831,7 @@ async fn an_application_limits_its_own_recoveries_by_the_public_count() {
     while recoveries_of(&store.latest("t")) < LIMIT {
         let process = Process::new(&store);
         journal.die_at("t", "B", &process);
-        assert_eq!(refused(graph.recover("t", process).await), DIED);
+        assert_eq!(store_failure(graph.recover("t", process).await), DIED);
         recoveries += 1;
     }
 
@@ -2043,7 +2056,7 @@ async fn a_durable_run_writes_what_the_shared_fixtures_hold() {
             process,
         )
         .await;
-    assert_eq!(refused(died), DIED);
+    assert_eq!(store_failure(died), DIED);
     assert_matches_fixture("claimed.json", store.latest("thread_claimed_demo"));
 }
 

@@ -28,8 +28,9 @@ use crate::types::{ChatRequest, Message, ResponseFormat};
 #[non_exhaustive]
 pub enum ToolFailures {
     /// The node fails: transient or fatal as the agent's fault classifier
-    /// says ([`AgentOptions::with_fault_classifier`]), fatal when it says
-    /// nothing.
+    /// says ([`AgentOptions::with_fault_classifier`]). When it says nothing,
+    /// transient if the tool said so (`StrataError::ToolCallFailed` with
+    /// `transient`, as an MCP tool's lost link or timeout is), else fatal.
     #[default]
     FailNode,
     /// The model is told, as `{"error": "…"}`, and the loop goes on.
@@ -156,9 +157,11 @@ impl<O> AgentOptions<O> {
         self
     }
 
-    /// Reads a tool's failure (`ToolFailures::FailNode`): a Rust tool's
-    /// error carries no kind, so this is where one that is worth retrying
-    /// (a timeout, an unreachable backend) says so.
+    /// Reads a tool's failure (`ToolFailures::FailNode`) before the default
+    /// does: where a tool's error that is worth retrying (a timeout, an
+    /// unreachable backend) but isn't marked `transient` says so. `None`
+    /// leaves the failure to the default: transient for a
+    /// `StrataError::ToolCallFailed` marked `transient`, else fatal.
     pub fn with_fault_classifier(
         mut self,
         classifier: impl Fn(&StrataError) -> Option<NodeError> + Send + Sync + 'static,
@@ -519,12 +522,7 @@ where
                         .fault_classifier
                         .as_ref()
                         .and_then(|classify| classify(&error))
-                        .unwrap_or_else(|| {
-                            NodeError::Fatal(format!(
-                                "tool '{strata}' failed: {}",
-                                failure_message(&error)
-                            ))
-                        })),
+                        .unwrap_or_else(|| default_fault(&strata, &error))),
                 }
             }
         }
@@ -548,6 +546,25 @@ struct Answered {
 
 fn error_json(message: &str) -> String {
     json!({ "error": message }).to_string()
+}
+
+/// A tool failure the fault classifier left alone: transient, with its
+/// hint, when the tool said so (`ToolCallFailed { transient: true, .. }`, an
+/// MCP server's lost link, `5xx`, `429` or timeout), else fatal. .NET's
+/// default reads a tool's exception the same way (`ModelFaults.Classify`).
+fn default_fault(strata: &str, error: &StrataError) -> NodeError {
+    let message = format!("tool '{strata}' failed: {}", failure_message(error));
+    match error {
+        StrataError::ToolCallFailed {
+            transient: true,
+            retry_after: Some(after),
+            ..
+        } => NodeError::transient_after(message, *after),
+        StrataError::ToolCallFailed {
+            transient: true, ..
+        } => NodeError::Transient(message),
+        _ => NodeError::Fatal(message),
+    }
 }
 
 /// What a tool's failure says. A `#[strata_tool]` function's own error is
@@ -646,6 +663,35 @@ fn close(schema: &mut Value, strict: &mut bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_failure_marked_transient_is_transient_by_default() {
+        let after = std::time::Duration::from_secs(3);
+        let hinted = default_fault(
+            "inventory",
+            &StrataError::tool_call_failed_transient("inventory", "busy", Some(after)),
+        );
+        assert_eq!(
+            hinted,
+            NodeError::transient_after("tool 'inventory' failed: busy", after)
+        );
+        let plain = default_fault(
+            "inventory",
+            &StrataError::tool_call_failed_transient("inventory", "lost", None),
+        );
+        assert_eq!(
+            plain,
+            NodeError::Transient("tool 'inventory' failed: lost".into())
+        );
+        let fatal = default_fault(
+            "inventory",
+            &StrataError::tool_call_failed("inventory", "bad sku"),
+        );
+        assert_eq!(
+            fatal,
+            NodeError::Fatal("tool 'inventory' failed: bad sku".into())
+        );
+    }
 
     #[test]
     fn a_fence_is_removed() {

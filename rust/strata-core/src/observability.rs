@@ -2618,7 +2618,11 @@ pub(crate) fn error_message(error: &StrataError) -> String {
         StrataError::ToolCallDenied { tool, reason } => {
             format!("tool '{tool}' was denied: {reason}")
         }
-        StrataError::ToolCallFailed { tool, message } => format!("tool '{tool}' failed: {message}"),
+        StrataError::ToolCallFailed { tool, message, .. } => {
+            format!("tool '{tool}' failed: {message}")
+        }
+        StrataError::Store(error) => error.message().to_string(),
+        StrataError::InvalidOptions(message) => message.clone(),
         StrataError::HopLimitExceeded { node, hops, limit } => format!(
             "hop limit of {limit} reached: node '{node}' would be hop {}",
             u64::from(*hops) + 1

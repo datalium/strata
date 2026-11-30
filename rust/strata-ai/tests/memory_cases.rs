@@ -212,7 +212,7 @@ async fn run_steps(
                 }
             }
             (Err(MemoryError::Store(error)), None, Some(message)) => {
-                if error.0 != text(message) {
+                if error.message() != text(message) {
                     return Err(format!("{at}: refused with '{error}', not {message}"));
                 }
             }

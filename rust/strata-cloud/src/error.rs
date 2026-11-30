@@ -6,8 +6,6 @@ use std::time::Duration;
 
 use datalium_strata::StrataError;
 
-use crate::wire;
-
 /// A request to Strata Cloud failed. Carries the HTTP status and the error
 /// envelope's `code`, never anything else from the body, and never the key.
 #[non_exhaustive]
@@ -157,28 +155,79 @@ impl fmt::Display for CloudError {
 
 impl std::error::Error for CloudError {}
 
+/// The Cloud's error beneath a run's failure: the source of the
+/// [`StrataError::Store`] a Cloud store call failed the run with.
+fn cloud_error(error: &StrataError) -> Option<&CloudError> {
+    match error {
+        StrataError::Store(store) => std::error::Error::source(store)?.downcast_ref::<CloudError>(),
+        _ => None,
+    }
+}
+
 /// Whether a run's failure is a Cloud save refused for the plan's thread
-/// limit (`403 STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED`). The store port's
-/// error is a string, so a store error reaches a run's result as
-/// `Failed { error: ExecutionAborted(message), .. }`; the message carries
-/// the code, and this matches it. A host refuses new executions on it and
-/// lets running ones carry on.
+/// limit (`403 STRATA_CLOUD_API_ENTITLEMENT_EXCEEDED`). The Cloud store keeps
+/// its [`CloudError`] as the source of the store error, which reaches a run's
+/// result as `Failed { error: StrataError::Store(..), .. }`; this reads it
+/// ([`CloudError::EntitlementExceeded`]). A host refuses new executions on it
+/// and lets running ones carry on.
 pub fn is_entitlement_exceeded(error: &StrataError) -> bool {
-    matches!(error, StrataError::ExecutionAborted(message)
-        if message.starts_with("strata cloud: refused (HTTP 403 ")
-            && message.contains(wire::ENTITLEMENT_EXCEEDED_CODE))
+    matches!(
+        cloud_error(error),
+        Some(CloudError::EntitlementExceeded { .. })
+    )
 }
 
 /// Whether a run's failure is a Cloud store call that may succeed later
-/// ([`CloudError::Unavailable`] after its retries), through the engine's
-/// string store error.
+/// ([`CloudError::Unavailable`] after its retries), read from the store
+/// error's source as [`is_entitlement_exceeded`] does.
 pub fn is_unavailable(error: &StrataError) -> bool {
-    matches!(error, StrataError::ExecutionAborted(message)
-        if message.starts_with("strata cloud: unavailable after "))
+    matches!(cloud_error(error), Some(CloudError::Unavailable { .. }))
 }
 
-/// Whether a run's failure is a Cloud store call refused for its key (`401`).
+/// Whether a run's failure is a Cloud store call refused for its key
+/// ([`CloudError::Unauthorized`], `401`), read from the store error's source
+/// as [`is_entitlement_exceeded`] does.
 pub fn is_unauthorized(error: &StrataError) -> bool {
-    matches!(error, StrataError::ExecutionAborted(message)
-        if message.starts_with("strata cloud: unauthorized "))
+    matches!(cloud_error(error), Some(CloudError::Unauthorized { .. }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datalium_strata::store::CheckpointStoreError;
+
+    fn through_a_run(error: CloudError) -> StrataError {
+        StrataError::Store(CheckpointStoreError::new(error.to_string()).with_source(error))
+    }
+
+    #[test]
+    fn the_helpers_read_the_cloud_error_beneath_a_store_failure() {
+        let exceeded = through_a_run(CloudError::EntitlementExceeded {
+            code: Some(crate::wire::ENTITLEMENT_EXCEEDED_CODE.to_string()),
+            attempts: 1,
+        });
+        let unavailable = through_a_run(CloudError::Unavailable {
+            status: Some(503),
+            code: None,
+            retry_after: None,
+            attempts: 3,
+            cause: None,
+        });
+        let unauthorized = through_a_run(CloudError::Unauthorized {
+            code: None,
+            attempts: 1,
+        });
+        assert!(is_entitlement_exceeded(&exceeded));
+        assert!(!is_unavailable(&exceeded) && !is_unauthorized(&exceeded));
+        assert!(is_unavailable(&unavailable));
+        assert!(!is_entitlement_exceeded(&unavailable) && !is_unauthorized(&unavailable));
+        assert!(is_unauthorized(&unauthorized));
+
+        // The message alone no longer counts: a string that reads like one
+        // isn't the Cloud's error.
+        let text = StrataError::ExecutionAborted(exceeded.to_string());
+        assert!(!is_entitlement_exceeded(&text));
+        let plain = StrataError::Store(CheckpointStoreError::new(unavailable.to_string()));
+        assert!(!is_unavailable(&plain));
+    }
 }

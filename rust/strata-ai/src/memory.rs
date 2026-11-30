@@ -87,7 +87,7 @@ impl Memory {
     pub fn label(&self) -> Result<String, MemoryError> {
         if let Some(model) = &self.model {
             if model.trim().is_empty() {
-                return Err(MemoryStoreError("the model is empty".to_string()).into());
+                return Err(MemoryStoreError::new("the model is empty".to_string()).into());
             }
             return Ok(model.clone());
         }

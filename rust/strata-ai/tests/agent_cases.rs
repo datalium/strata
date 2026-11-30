@@ -81,10 +81,10 @@ impl StrataTool for CaseTool {
                 }
             }
             if let Some(message) = self.spec["fails"]["message"].as_str() {
-                return Err(StrataError::ToolCallFailed {
-                    tool: self.name.to_string(),
-                    message: message.to_string(),
-                });
+                return Err(StrataError::tool_call_failed(
+                    self.name.to_string(),
+                    message.to_string(),
+                ));
             }
             Ok(self.spec["answers"]
                 .as_str()
@@ -231,7 +231,7 @@ where
 
     let mut options =
         AgentOptions::<O>::new("investigator").with_fault_classifier(move |error| match error {
-            StrataError::ToolCallFailed { tool, message } if transient.contains(tool) => {
+            StrataError::ToolCallFailed { tool, message, .. } if transient.contains(tool) => {
                 Some(NodeError::Transient(message.clone()))
             }
             _ => None,

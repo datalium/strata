@@ -592,6 +592,7 @@ impl From<tokio_postgres::Error> for Failure {
             transient,
             never_sent: false,
             class,
+            source: Some(Arc::new(err)),
         }
     }
 }
@@ -824,7 +825,7 @@ impl ClientGuard<'_> {
 fn pool_failure(err: PoolError) -> Failure {
     match err {
         PoolError::Backend(err) => Failure::from(err),
-        other => Failure::fatal(format!("the connection pool failed: {other}")),
+        other => Failure::fatal(format!("the connection pool failed: {other}")).caused_by(other),
     }
 }
 
@@ -886,7 +887,9 @@ impl Link {
         let pool = Pool::builder(manager)
             .max_size(options.pool_size)
             .build()
-            .map_err(|err| Failure::fatal(format!("the connection pool can't be built: {err}")))?;
+            .map_err(|err| {
+                Failure::fatal(format!("the connection pool can't be built: {err}")).caused_by(err)
+            })?;
         let retry = Retrier::new(options.retry.clone(), "postgres");
         // One connection now, so a wrong URL or a server that is down is the
         // constructor's failure.
@@ -2958,7 +2961,7 @@ impl PostgresHistoryStore {
             messages.push(
                 ChatMessage::new(role_from_str(&role)?, content.as_str()).with_timestamp(
                     DateTime::parse_from_rfc3339(&timestamp)
-                        .map_err(|e| HistoryStoreError(e.to_string()))?
+                        .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
                         .with_timezone(&Utc),
                 ),
             );
@@ -2986,7 +2989,7 @@ fn role_from_str(role: &str) -> Result<MessageRole, HistoryStoreError> {
         "user" => Ok(MessageRole::User),
         "assistant" => Ok(MessageRole::Assistant),
         "tool" => Ok(MessageRole::Tool),
-        other => Err(HistoryStoreError(format!(
+        other => Err(HistoryStoreError::new(format!(
             "unknown role '{other}' in history store"
         ))),
     }

@@ -43,8 +43,9 @@ pub(crate) fn system_clock() -> Clock {
 
 /// The time `millis` Unix milliseconds are, as a store reads a lease's expiry.
 pub(crate) fn from_millis(millis: i64) -> Result<DateTime<Utc>, CheckpointStoreError> {
-    DateTime::from_timestamp_millis(millis)
-        .ok_or_else(|| CheckpointStoreError(format!("bad lease expiry '{millis}' in the store")))
+    DateTime::from_timestamp_millis(millis).ok_or_else(|| {
+        CheckpointStoreError::new(format!("bad lease expiry '{millis}' in the store"))
+    })
 }
 
 /// How many times an acquisition looks again at a lease that changed while it
@@ -52,17 +53,17 @@ pub(crate) fn from_millis(millis: i64) -> Result<DateTime<Utc>, CheckpointStoreE
 pub(crate) const ACQUIRE_ATTEMPTS: u32 = 3;
 
 pub(crate) fn lease_kept_changing(thread_id: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!(
+    CheckpointStoreError::new(format!(
         "the lease of thread '{thread_id}' kept changing while it was being acquired"
     ))
 }
 
 pub(crate) fn json_err(err: serde_json::Error) -> CheckpointStoreError {
-    CheckpointStoreError(err.to_string())
+    CheckpointStoreError::new(err.to_string()).with_source(err)
 }
 
 pub(crate) fn poisoned() -> CheckpointStoreError {
-    CheckpointStoreError("checkpoint store lock poisoned".to_string())
+    CheckpointStoreError::new("checkpoint store lock poisoned".to_string())
 }
 
 pub(crate) fn status_str(status: CheckpointStatus) -> &'static str {
@@ -85,7 +86,7 @@ pub(crate) fn parse_status(status: &str) -> Result<CheckpointStatus, CheckpointS
         "cancelled" => Ok(CheckpointStatus::Cancelled),
         "ended" => Ok(CheckpointStatus::Ended),
         "running" => Ok(CheckpointStatus::Running),
-        other => Err(CheckpointStoreError(format!(
+        other => Err(CheckpointStoreError::new(format!(
             "unknown checkpoint status '{other}' in the checkpoint log"
         ))),
     }

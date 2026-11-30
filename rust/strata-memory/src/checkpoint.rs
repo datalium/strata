@@ -849,7 +849,7 @@ impl SqliteCheckpointStore {
         let conn = self.conn.clone();
         Box::pin(blocking(
             move || work(&*conn.lock().map_err(|_| poisoned())?),
-            CheckpointStoreError,
+            CheckpointStoreError::new,
         ))
     }
 
@@ -981,7 +981,7 @@ fn migrate(
         .map_err(sqlite_err)?
         .unwrap_or(0);
     if found > known {
-        return Err(CheckpointStoreError(schema_versions::newer(
+        return Err(CheckpointStoreError::new(schema_versions::newer(
             schema_versions::CHECKPOINTS,
             found,
             known,
@@ -1159,7 +1159,7 @@ pub const CHECKPOINT_BLOBS_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_bl
 )";
 
 fn sqlite_err(err: rusqlite::Error) -> CheckpointStoreError {
-    CheckpointStoreError(err.to_string())
+    CheckpointStoreError::new(err.to_string()).with_source(err)
 }
 
 /// The columns every read selects, in this order.

@@ -56,17 +56,68 @@ pub fn wait_after(interval: Duration, failures: u32) -> Duration {
     }
 }
 
-/// Why a [`Host`] didn't start: a driver without what it needs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostError(pub String);
+/// Why a [`Host`] didn't start: a driver without what it needs. A message,
+/// and the error beneath it when there was one, which
+/// [`std::error::Error::source`] returns; the same shape as the engine's store
+/// errors (`datalium_strata::store::CheckpointStoreError`). `Display` is the
+/// message; two errors are equal when their messages are.
+#[derive(Debug, Clone)]
+pub struct HostError {
+    message: String,
+    source: Option<HostErrorSource>,
+}
 
-impl fmt::Display for HostError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+/// The cause a [`HostError`] keeps: shared, so the error stays `Clone`, and
+/// unwind-safe, as the engine's store errors are, since it is never changed.
+#[derive(Debug, Clone)]
+struct HostErrorSource(Arc<dyn std::error::Error + Send + Sync>);
+
+impl std::panic::UnwindSafe for HostErrorSource {}
+impl std::panic::RefUnwindSafe for HostErrorSource {}
+
+impl HostError {
+    /// An error that says `message`, with no source.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            source: None,
+        }
+    }
+
+    /// What went wrong: the error's `Display`.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// The error with `source` as its cause, which
+    /// [`std::error::Error::source`] returns. The message stays as it is.
+    pub fn with_source(mut self, source: impl std::error::Error + Send + Sync + 'static) -> Self {
+        self.source = Some(HostErrorSource(Arc::new(source)));
+        self
     }
 }
 
-impl std::error::Error for HostError {}
+impl PartialEq for HostError {
+    fn eq(&self, other: &Self) -> bool {
+        self.message == other.message
+    }
+}
+
+impl Eq for HostError {}
+
+impl fmt::Display for HostError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for HostError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source
+            .as_ref()
+            .map(|source| &*source.0 as &(dyn std::error::Error + 'static))
+    }
+}
 
 /// The wake driver's settings (`design/29-Event-Waits-And-Timers.md`): how
 /// often it looks for due timers and timeouts, and how it runs them.
@@ -780,7 +831,7 @@ impl Host {
         // A namespace or tenant the store would refuse fails here, not every
         // round.
         if let Err(refusal) = driver.purge(Utc::now()).validate() {
-            self.refusals.push(refusal.0);
+            self.refusals.push(refusal.message().to_string());
         }
         let interval = driver.interval;
         let older_than = driver.older_than.unwrap_or_default();
@@ -845,7 +896,7 @@ impl Host {
     /// lacks what it needs.
     pub async fn run(self, shutdown: CancellationToken) -> Result<(), HostError> {
         if let Some(refusal) = self.refusals.into_iter().next() {
-            return Err(HostError(refusal));
+            return Err(HostError::new(refusal));
         }
         let schedulers = self.schedulers;
         let closing = {
@@ -982,6 +1033,19 @@ fn short_name<S>() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_error_keeps_its_message_and_its_source() {
+        let error = HostError::new("no store").with_source(std::io::Error::other("why"));
+        assert_eq!(error.message(), "no store");
+        assert_eq!(error.to_string(), "no store");
+        assert!(
+            std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<std::io::Error>())
+                .is_some()
+        );
+        assert_eq!(error, HostError::new("no store"));
+    }
 
     #[test]
     fn a_failing_driver_waits_twice_as_long_each_time_up_to_a_cap() {

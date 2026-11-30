@@ -84,12 +84,12 @@ impl Deltas {
 
     pub(crate) fn check(&self) -> Result<(), CheckpointStoreError> {
         if self.full_every < 2 {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "deltas' full every must be at least 2".to_string(),
             ));
         }
         if self.cached_threads == 0 {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "deltas' cached threads must be at least 1".to_string(),
             ));
         }
@@ -579,7 +579,7 @@ pub(crate) fn listed(mut stored: Checkpoint) -> Checkpoint {
 }
 
 fn broken(stored: &Checkpoint, sequence: i64, why: String) -> CheckpointStoreError {
-    CheckpointStoreError(format!(
+    CheckpointStoreError::new(format!(
         "checkpoint '{}' #{sequence} {why}",
         stored.thread_id
     ))
@@ -829,19 +829,20 @@ pub(crate) fn resolve(
             )
         };
         let Some(content) = found.get(&slot.hash) else {
-            return Err(CheckpointStoreError(format!(
+            return Err(CheckpointStoreError::new(format!(
                 "{}, which the blob store doesn't have",
                 refers()
             )));
         };
         if !matches(&slot.hash, content) {
-            return Err(CheckpointStoreError(format!(
+            return Err(CheckpointStoreError::new(format!(
                 "{}, whose content doesn't match",
                 refers()
             )));
         }
-        let value = serde_json::from_slice(content)
-            .map_err(|err| CheckpointStoreError(format!("{}: {err}", refers())))?;
+        let value = serde_json::from_slice(content).map_err(|err| {
+            CheckpointStoreError::new(format!("{}: {err}", refers())).with_source(err)
+        })?;
         values.insert(slot.hash.as_str(), value);
     }
     let values: HashMap<String, Value> = values
@@ -1166,7 +1167,10 @@ mod tests {
         let second = running("t", json!({ "step": 2 }));
         let stored = writer.prepare(&second, true, false).stored(&second).clone();
         let refused = decode(vec![(5, stored)], 0).unwrap_err();
-        assert!(refused.0.contains("#5 is a delta of #4"), "{refused:?}");
+        assert!(
+            refused.message().contains("#5 is a delta of #4"),
+            "{refused:?}"
+        );
     }
 
     #[test]
@@ -1301,7 +1305,7 @@ mod tests {
         let hash = &encoding.blobs[0].hash;
         let missing = read(rows.clone(), 0, &HashMap::new()).unwrap_err();
         assert_eq!(
-            missing.0,
+            missing.message(),
             format!(
                 "checkpoint 't' #7 refers to blob {hash} at 'big', which the blob store doesn't have"
             )
@@ -1309,7 +1313,7 @@ mod tests {
         let tampered = HashMap::from([(hash.clone(), br#""abcdefgX""#.to_vec())]);
         let mismatch = read(rows, 0, &tampered).unwrap_err();
         assert!(
-            mismatch.0.ends_with("whose content doesn't match"),
+            mismatch.message().ends_with("whose content doesn't match"),
             "{mismatch:?}"
         );
     }

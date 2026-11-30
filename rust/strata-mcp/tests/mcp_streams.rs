@@ -17,7 +17,7 @@ use datalium_strata::tools::{
 };
 use datalium_strata_mcp::{
     McpClient, McpClientOptions, McpError, McpLogEntry, McpLogLevel, McpRegistryExt, McpServer,
-    McpToolOptions, TraceContext, mcp_fault_classifier,
+    McpToolOptions, TraceContext,
 };
 use serde_json::{Value, json};
 use support::server::{Era, Script, serve};
@@ -497,7 +497,7 @@ async fn input_required_fails_the_call() {
     let client = connect(&script).await;
     let tools = registry(&client);
     let error = tools.dispatch("ask", "{}").await.err().unwrap();
-    let StrataError::ToolCallFailed { tool, message } = &error else {
+    let StrataError::ToolCallFailed { tool, message, .. } = &error else {
         panic!("{error:?}")
     };
     assert_eq!(tool, "ask");
@@ -505,7 +505,13 @@ async fn input_required_fails_the_call() {
         message.contains("input_required") && message.contains("elicitation/create"),
         "{message}"
     );
-    assert!(mcp_fault_classifier(&error).is_none());
+    assert!(matches!(
+        error,
+        StrataError::ToolCallFailed {
+            transient: false,
+            ..
+        }
+    ));
 }
 
 #[tokio::test]
@@ -526,7 +532,13 @@ async fn a_line_that_isn_t_json_ends_the_connection() {
     let tools = registry(&client);
     let error = tools.dispatch("garbage", "{}").await.err().unwrap();
     assert!(error_text(&error).contains("isn't JSON"), "{error:?}");
-    assert!(mcp_fault_classifier(&error).is_some());
+    assert!(matches!(
+        error,
+        StrataError::ToolCallFailed {
+            transient: true,
+            ..
+        }
+    ));
     // A streams server isn't started again.
     let after = tools.dispatch("echo", "{}").await.err().unwrap();
     assert!(error_text(&after).contains("isn't JSON"), "{after:?}");
@@ -685,7 +697,13 @@ async fn a_call_timeout_is_a_failure_that_cancels_not_a_cancellation() {
         panic!("{error:?}")
     };
     assert_eq!(message, "mcp request tools/call timed out after 0.1s");
-    assert!(matches!(mcp_fault_classifier(&error), Some(n) if n.is_transient()));
+    assert!(matches!(
+        error,
+        StrataError::ToolCallFailed {
+            transient: true,
+            ..
+        }
+    ));
     assert_eq!(received(&script, "notifications/cancelled").await.len(), 1);
     assert!(matches!(
         client.call_tool("slow", json!({"ms": 5000})).await,

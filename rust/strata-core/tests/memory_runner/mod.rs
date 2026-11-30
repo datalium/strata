@@ -233,7 +233,7 @@ async fn run_step(opened: &Opened, step: &Value, at: &str) {
 
     if let Some(error) = step.get("error") {
         match result {
-            Err(err) => assert_eq!(err.0, error.as_str().unwrap(), "{at}: the refusal"),
+            Err(err) => assert_eq!(err.message(), error.as_str().unwrap(), "{at}: the refusal"),
             Ok(_) => panic!("{at}: expected the refusal '{error}', and the call succeeded"),
         }
         return;

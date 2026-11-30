@@ -86,7 +86,7 @@ fn known() -> String {
 fn refusal<T>(result: Result<T, CheckpointStoreError>) -> String {
     match result {
         Ok(_) => panic!("a read-only store must refuse this"),
-        Err(err) => err.0,
+        Err(err) => err.message().to_string(),
     }
 }
 
@@ -414,7 +414,7 @@ async fn assert_sqlite_refuses_writes_itself(store: &SqliteCheckpointStore) {
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|err| err.0.contains("readonly")),
+                .is_err_and(|err| err.message().contains("readonly")),
             "{sql}: {refused:?}"
         );
     }
@@ -1091,7 +1091,7 @@ async fn postgres_itself_refuses_a_write_on_a_read_only_stores_session() {
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|err| err.0.contains("read-only transaction")),
+                .is_err_and(|err| err.message().contains("read-only transaction")),
             "{sql}: {refused:?}"
         );
     }

@@ -79,7 +79,7 @@ async fn an_unreachable_server_is_an_error_not_a_hang() {
         .await
         .err()
         .expect("nothing listens on port 1");
-    assert!(!err.0.is_empty());
+    assert!(!err.message().is_empty());
     assert!(RedisHistoryStore::connect("not a url").await.is_err());
     assert!(started.elapsed().as_secs() < 30);
 }

@@ -67,12 +67,12 @@ impl MemoryIndex {
     /// checks too. Anything else is refused.
     pub fn hnsw_with(m: u32, ef_construction: u32) -> Result<Self, MemoryStoreError> {
         if !(2..=100).contains(&m) {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "an HNSW index's m must be from 2 to 100, not {m}"
             )));
         }
         if ef_construction < 2 * m || ef_construction > 1000 {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "an HNSW index's ef_construction must be from 2 × m ({}) to 1000, not {ef_construction}",
                 2 * m
             )));
@@ -169,7 +169,7 @@ impl StoredRecord {
     /// Postgres store's refusals).
     pub fn into_record(self) -> Result<MemoryRecord, MemoryStoreError> {
         let id = self.id;
-        let bad = |what: &str| MemoryStoreError(format!("memory record '{id}' has {what}"));
+        let bad = |what: &str| MemoryStoreError::new(format!("memory record '{id}' has {what}"));
         let vector = vector_of_bytes(&self.embedding)
             .ok_or_else(|| bad("an embedding that isn't a vector"))?;
         let content = match self.content {
@@ -232,11 +232,11 @@ mod tests {
             );
         }
         assert_eq!(
-            MemoryIndex::hnsw_with(1, 64).unwrap_err().0,
+            MemoryIndex::hnsw_with(1, 64).unwrap_err().message(),
             "an HNSW index's m must be from 2 to 100, not 1"
         );
         assert_eq!(
-            MemoryIndex::hnsw_with(16, 31).unwrap_err().0,
+            MemoryIndex::hnsw_with(16, 31).unwrap_err().message(),
             "an HNSW index's ef_construction must be from 2 × m (32) to 1000, not 31"
         );
     }

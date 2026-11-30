@@ -305,7 +305,7 @@ async fn the_snapshot_shows_each_tenant_and_its_limit() {
 #[test]
 fn invalid_options_are_refused() {
     let refused = |options: SchedulerOptions| match RunScheduler::new(options) {
-        Err(datalium_strata::StrataError::ExecutionAborted(message)) => message,
+        Err(datalium_strata::StrataError::InvalidOptions(message)) => message,
         other => panic!("expected a refusal, got {other:?}"),
     };
     assert!(refused(SchedulerOptions::new(0)).contains("max_concurrent must be at least 1"));

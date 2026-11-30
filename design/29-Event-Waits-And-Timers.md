@@ -445,7 +445,7 @@ Built 2026-10-06 in both engines, every store adapter and the CLI, in one change
 **Where it diverged, or filled a gap, and why:**
 
 - **Argument checks follow each engine's habit.** .NET refuses a non-positive delay or timeout, and a timeout route with no timeout, when the builder is called (`ArgumentOutOfRangeException`, `ArgumentException`), as `SetTimeout` does. Rust refuses them at `.compile()` (`CompilationFailed`), as `set_timeout` does. Both refuse a name that is a wait node and an interrupt boundary at compile time, and a dangling timeout route through validation.
-- **Rust's `wake_due` returns `Result<WakeReport<S>, StrataError>`**, not a store error: an out-of-range limit or a refused config is `ExecutionAborted`, like a refused run, and so is a store error while listing. .NET throws, as its stores do.
+- **Rust's `wake_due` returns `Result<WakeReport<S>, StrataError>`**, not a store error: an out-of-range limit or a refused config is `InvalidOptions`, and a store error while listing is `Store`, carrying the store's error (both were `ExecutionAborted` before `design/52`'s R4, for `1.0.0-rc.1`). .NET throws, as its stores do: an `ArgumentException` for the options.
 - **One store argument.** .NET's `WakeDueAsync<TStore>` constrains `TStore : ICheckpointStore, ICheckpointQuery`; Rust's takes an `Arc<T>` with `T: CheckpointStore + CheckpointQuery`. Every built-in adapter is both.
 - **`ThreadSummary` gained `Wait`** (the innermost wait), so the shared `cases.json` summaries carry a `wait` key, null for threads that don't wait.
 - **The definition's wait `kind`** reuses `WaitKind` in Rust (`check_shape` refuses `human` there); .NET's interop type keeps it a string, and `ToTopology` refuses anything but `event` or `timer`.

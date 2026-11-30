@@ -38,7 +38,9 @@ pub async fn check_store(store: &dyn CheckpointStore, timeout: Duration) -> Stor
         Ok(Ok(_)) => StoreHealth::Healthy {
             latency: started.elapsed(),
         },
-        Ok(Err(error)) => StoreHealth::Unhealthy { error: error.0 },
+        Ok(Err(error)) => StoreHealth::Unhealthy {
+            error: error.message().to_string(),
+        },
         Err(_) => StoreHealth::Unhealthy {
             error: format!("no answer within {timeout:?}"),
         },

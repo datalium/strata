@@ -538,13 +538,14 @@ impl From<redis::RedisError> for Failure {
             // A connection that was refused carried nothing to the server.
             never_sent: err.is_connection_refusal(),
             class: format!("{:?}", err.kind()),
+            source: Some(Arc::new(err)),
         }
     }
 }
 
 impl From<redis::ParsingError> for Failure {
     fn from(err: redis::ParsingError) -> Self {
-        Failure::fatal(err.to_string())
+        Failure::fatal(err.to_string()).caused_by(err)
     }
 }
 
@@ -589,7 +590,7 @@ fn score(updated_at: &str) -> Result<u64, CheckpointStoreError> {
     let digits: String = canonical.chars().filter(char::is_ascii_digit).collect();
     digits
         .parse()
-        .map_err(|_| CheckpointStoreError(format!("bad timestamp '{updated_at}'")))
+        .map_err(|_| CheckpointStoreError::new(format!("bad timestamp '{updated_at}'")))
 }
 
 /// The inverse of [`score`], for cursors.
@@ -678,7 +679,7 @@ impl RedisCheckpointStore {
         let finished_ttl = match options.finished_thread_ttl {
             None => 0,
             Some(ttl) if ttl < Duration::from_millis(1) => {
-                return Err(CheckpointStoreError(
+                return Err(CheckpointStoreError::new(
                     "a finished-thread ttl must be at least a millisecond".to_string(),
                 ));
             }
@@ -1771,7 +1772,7 @@ fn scored(flat: &[String]) -> Result<Vec<(u64, String)>, CheckpointStoreError> {
         .map(|pair| {
             let score = pair[1]
                 .parse::<f64>()
-                .map_err(|_| CheckpointStoreError(format!("bad index score '{}'", pair[1])))?;
+                .map_err(|_| CheckpointStoreError::new(format!("bad index score '{}'", pair[1])))?;
             Ok((score as u64, pair[0].clone()))
         })
         .collect()
@@ -1988,18 +1989,20 @@ impl RedisHistoryStore {
         elements
             .iter()
             .map(|element| {
-                let value: serde_json::Value =
-                    serde_json::from_str(element).map_err(|e| HistoryStoreError(e.to_string()))?;
+                let value: serde_json::Value = serde_json::from_str(element)
+                    .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?;
                 let field = |name: &str| {
                     value[name].as_str().ok_or_else(|| {
-                        HistoryStoreError(format!("history element is missing string '{name}'"))
+                        HistoryStoreError::new(format!(
+                            "history element is missing string '{name}'"
+                        ))
                     })
                 };
                 Ok(
                     ChatMessage::new(role_from_str(field("role")?)?, field("content")?)
                         .with_timestamp(
                             DateTime::parse_from_rfc3339(field("timestamp")?)
-                                .map_err(|e| HistoryStoreError(e.to_string()))?
+                                .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
                                 .with_timezone(&Utc),
                         ),
                 )
@@ -2024,7 +2027,7 @@ fn role_from_str(role: &str) -> Result<MessageRole, HistoryStoreError> {
         "user" => Ok(MessageRole::User),
         "assistant" => Ok(MessageRole::Assistant),
         "tool" => Ok(MessageRole::Tool),
-        other => Err(HistoryStoreError(format!(
+        other => Err(HistoryStoreError::new(format!(
             "unknown role '{other}' in history store"
         ))),
     }
@@ -2076,6 +2079,17 @@ mod tests {
             ));
             assert!(waiting.transient, "{code}");
         }
+    }
+
+    #[test]
+    fn the_store_error_keeps_the_redis_error_as_its_source() {
+        let lost = failure(io::Error::new(io::ErrorKind::ConnectionReset, "gone").into());
+        let error = CheckpointStoreError::from(lost);
+        assert!(
+            std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<redis::RedisError>())
+                .is_some_and(|redis| redis.is_io_error())
+        );
     }
 
     #[test]

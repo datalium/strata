@@ -248,19 +248,25 @@ async fn a_store_with_nowhere_to_connect_says_which_setting_is_missing() {
     let settings = StrataSettings::default();
 
     assert_eq!(
-        settings.postgres.open().await.err().unwrap().0,
+        settings.postgres.open().await.err().unwrap().message(),
         "Strata's Postgres store has no url: set postgres.url"
     );
     assert_eq!(
-        settings.postgres.open_history().await.err().unwrap().0,
+        settings
+            .postgres
+            .open_history()
+            .await
+            .err()
+            .unwrap()
+            .message(),
         "Strata's Postgres store has no url: set postgres.url"
     );
     assert_eq!(
-        settings.redis.open().await.err().unwrap().0,
+        settings.redis.open().await.err().unwrap().message(),
         "Strata's Redis store has no url: set redis.url"
     );
     assert_eq!(
-        settings.sqlite.open().err().unwrap().0,
+        settings.sqlite.open().err().unwrap().message(),
         "Strata's SQLite store has no file: set sqlite.path"
     );
 }
@@ -440,7 +446,7 @@ async fn postgres_settings_open_stores_that_are_migrated_or_only_checked() {
 
     // A store that doesn't migrate refuses a database that is behind.
     assert_eq!(
-        settings(false).open().await.err().unwrap().0,
+        settings(false).open().await.err().unwrap().message(),
         "database is at checkpoints schema version 0, and this build needs 2: run its migration"
     );
 

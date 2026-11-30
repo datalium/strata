@@ -390,7 +390,11 @@ async fn read_only() -> Result<(), Box<dyn std::error::Error>> {
     let latest = store.load("refund-1").await?.expect("the thread is there");
     assert_eq!(latest.status, CheckpointStatus::Interrupted);
     assert_eq!(
-        store.save(latest).await.expect_err("a save is refused").0,
+        store
+            .save(latest)
+            .await
+            .expect_err("a save is refused")
+            .message(),
         "the store was opened read-only: save is refused"
     );
     assert_eq!(sandbox.keys("acme"), keys_before);
@@ -405,7 +409,7 @@ async fn read_only() -> Result<(), Box<dyn std::error::Error>> {
     .err()
     .expect("an unindexed prefix is refused");
     assert_eq!(
-        refused.0,
+        refused.message(),
         format!(
             "no Strata thread index under prefix '{}': nothing was written there, or no current runtime has connected to it",
             unused.prefix

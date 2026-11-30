@@ -19,7 +19,7 @@ use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, St
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::{BoxFuture, CancellationToken};
 use datalium_strata_host::{
-    Host, HostError, MAX_BACKOFF, PROBE_THREAD_ID, ROUNDS_METRIC, RecoveryDriver, RetentionDriver,
+    Host, MAX_BACKOFF, PROBE_THREAD_ID, ROUNDS_METRIC, RecoveryDriver, RetentionDriver,
     StoreHealth, THREADS_METRIC, WakeDriver, check_store,
 };
 use datalium_strata_memory::Clock;
@@ -235,7 +235,7 @@ impl CheckpointStore for FlakyStore {
                 std::future::pending::<()>().await;
             }
             if self.failing.load(Ordering::SeqCst) {
-                return Err(CheckpointStoreError(UNREACHABLE.to_string()));
+                return Err(CheckpointStoreError::new(UNREACHABLE.to_string()));
             }
             self.inner.load_latest(thread_id).await
         })
@@ -257,7 +257,7 @@ impl CheckpointQuery for FlakyStore {
     ) -> BoxFuture<'a, Result<ThreadPage, CheckpointStoreError>> {
         self.listings.fetch_add(1, Ordering::SeqCst);
         if self.failing.load(Ordering::SeqCst) {
-            return Box::pin(std::future::ready(Err(CheckpointStoreError(
+            return Box::pin(std::future::ready(Err(CheckpointStoreError::new(
                 UNREACHABLE.to_string(),
             ))));
         }
@@ -622,8 +622,11 @@ async fn a_driver_without_what_it_needs_stops_the_host_from_starting() {
     let store = Arc::new(InMemoryCheckpointStore::new());
     let refusal = async |host: Host| -> String {
         // Refused before anything starts: no token has to fire.
-        let HostError(refusal) = host.run(CancellationToken::new()).await.unwrap_err();
-        refusal
+        host.run(CancellationToken::new())
+            .await
+            .unwrap_err()
+            .message()
+            .to_string()
     };
     let month = Duration::from_secs(30 * 86_400);
 
