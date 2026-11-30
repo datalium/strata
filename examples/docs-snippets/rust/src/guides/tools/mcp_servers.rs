@@ -296,7 +296,7 @@ fn a_link_failure_is_a_transient_tool_failure() {
         None,
     );
     // docs:show
-    // A link failure, a 5xx or 429, or a timeout is a transient tool failure: an
+    // A link failure, a timeout, or HTTP 408, 409, 429 or a 5xx is a transient tool failure: an
     // agent's node retries it under its recovery policy, with no classifier to
     // set. Anything else is fatal.
     if let StrataError::ToolCallFailed {

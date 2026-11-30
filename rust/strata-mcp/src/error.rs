@@ -46,11 +46,14 @@ pub enum McpError {
 }
 
 impl McpError {
-    /// Worth retrying: the link failed, a `5xx` or `429`, or a timeout.
+    /// Worth retrying: the link failed, a timeout, or an HTTP status a model
+    /// call would retry too (`408`, `409`, `429` and every `5xx`, the rule of
+    /// `datalium_strata_ai::is_transient_status` and of .NET's
+    /// `ModelFaults.IsTransientStatus`).
     pub fn is_transient(&self) -> bool {
         match self {
             Self::Transport(_) | Self::Timeout { .. } => true,
-            Self::Http { status, .. } => *status >= 500 || *status == 429,
+            Self::Http { status, .. } => matches!(status, 408 | 409 | 429 | 500..=599),
             _ => false,
         }
     }
@@ -109,8 +112,8 @@ fn seconds(after: Duration) -> String {
 
 /// An MCP tool's failure through a `ToolRegistry`: [`StrataError::ToolCallFailed`]
 /// whose message is the error's `Display`, marked `transient` when
-/// [`McpError::is_transient`] says so (the link failed, a `5xx` or `429`, a
-/// timeout), so an agent's default fault classifier retries it, as .NET's
+/// [`McpError::is_transient`] says so (the link failed, a timeout, or `408`,
+/// `409`, `429` or a `5xx`), so an agent's default fault classifier retries it, as .NET's
 /// does. The server sends no retry hint Strata reads, so `retry_after` is
 /// `None`.
 pub(crate) fn tool_failure(tool: &str, error: &McpError) -> StrataError {
@@ -132,6 +135,14 @@ mod tests {
             McpError::Http {
                 status: 503,
                 message: "busy".into(),
+            },
+            McpError::Http {
+                status: 408,
+                message: "request timeout".into(),
+            },
+            McpError::Http {
+                status: 409,
+                message: "conflict".into(),
             },
             McpError::Http {
                 status: 429,
