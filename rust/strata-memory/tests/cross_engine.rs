@@ -766,9 +766,10 @@ fn chat_message(message: &Value) -> ChatMessage {
 }
 
 /// Checks that every session of `sessions` reads back from `store` as the
-/// scenario says: role, content and the timestamp as an instant.
+/// scenario says: role, content and the timestamp as an instant. A failure
+/// names the session by its place in the scenario, not its id.
 async fn assert_sessions(store: &SqliteHistoryStore, sessions: &Value, label: &str) {
-    for session in sessions.as_array().unwrap() {
+    for (index, session) in sessions.as_array().unwrap().iter().enumerate() {
         let session_id = session["session_id"].as_str().unwrap();
         let expected: Vec<ChatMessage> = session["messages"]
             .as_array()
@@ -777,7 +778,7 @@ async fn assert_sessions(store: &SqliteHistoryStore, sessions: &Value, label: &s
             .map(chat_message)
             .collect();
         let read = store.get_history(session_id, 100).await.unwrap();
-        assert_eq!(read, expected, "{label}: session {session_id}");
+        assert_eq!(read, expected, "{label}: scenario session {index}");
     }
 }
 
