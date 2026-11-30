@@ -109,7 +109,12 @@ pub(crate) struct Failure {
     /// The failure's class, for the retry's warning: a SQLSTATE, an error
     /// kind. Never the message, which can hold a connection string.
     pub class: String,
+    /// The driver's error, kept as the store error's source.
+    pub source: Option<Source>,
 }
+
+/// A failure's cause, shared so a [`Failure`] stays `Clone`.
+pub(crate) type Source = Arc<dyn std::error::Error + Send + Sync>;
 
 impl Failure {
     /// A failure no retry helps.
@@ -119,7 +124,14 @@ impl Failure {
             transient: false,
             never_sent: false,
             class: "fatal".to_string(),
+            source: None,
         }
+    }
+
+    /// The failure with `source` as its cause.
+    pub fn caused_by(mut self, source: impl std::error::Error + Send + Sync + 'static) -> Self {
+        self.source = Some(Arc::new(source));
+        self
     }
 
     /// What a test's fault hook raises at `point`: what a lost connection
@@ -130,45 +142,46 @@ impl Failure {
             transient: true,
             never_sent: false,
             class: "injected".to_string(),
+            source: None,
         }
     }
 }
 
-impl From<CheckpointStoreError> for Failure {
-    fn from(err: CheckpointStoreError) -> Self {
-        Self::fatal(err.0)
-    }
+/// A store error raised inside a store call: fatal, and handed back as it
+/// was (with its own source) when the call gives up.
+macro_rules! store_error_failure {
+    ($error:ty) => {
+        impl From<$error> for Failure {
+            fn from(err: $error) -> Self {
+                Self::fatal(err.message()).caused_by(err)
+            }
+        }
+
+        impl From<Failure> for $error {
+            fn from(failure: Failure) -> Self {
+                match failure.source {
+                    // A store error that went through the retry: the same one.
+                    Some(source)
+                        if source
+                            .downcast_ref::<$error>()
+                            .is_some_and(|err| err.message() == failure.message) =>
+                    {
+                        source
+                            .downcast_ref::<$error>()
+                            .expect("checked above")
+                            .clone()
+                    }
+                    Some(source) => <$error>::new(failure.message).with_source(source),
+                    None => <$error>::new(failure.message),
+                }
+            }
+        }
+    };
 }
 
-impl From<HistoryStoreError> for Failure {
-    fn from(err: HistoryStoreError) -> Self {
-        Self::fatal(err.0)
-    }
-}
-
-impl From<Failure> for CheckpointStoreError {
-    fn from(failure: Failure) -> Self {
-        CheckpointStoreError(failure.message)
-    }
-}
-
-impl From<Failure> for HistoryStoreError {
-    fn from(failure: Failure) -> Self {
-        HistoryStoreError(failure.message)
-    }
-}
-
-impl From<MemoryStoreError> for Failure {
-    fn from(err: MemoryStoreError) -> Self {
-        Self::fatal(err.0)
-    }
-}
-
-impl From<Failure> for MemoryStoreError {
-    fn from(failure: Failure) -> Self {
-        MemoryStoreError(failure.message)
-    }
-}
+store_error_failure!(CheckpointStoreError);
+store_error_failure!(HistoryStoreError);
+store_error_failure!(MemoryStoreError);
 
 /// For tests: called at named points of a store call, where `true` makes the
 /// call fail there as a lost connection would.
@@ -360,6 +373,36 @@ mod tests {
         for _ in 0..100 {
             assert!((0.0..1.0).contains(&jitter_sample()));
         }
+    }
+
+    #[test]
+    fn a_failure_hands_its_source_to_the_store_error() {
+        use std::error::Error;
+
+        let failure = Failure::fatal("the disk is full").caused_by(std::io::Error::other("full"));
+        let error = CheckpointStoreError::from(failure);
+        assert_eq!(error.message(), "the disk is full");
+        assert!(
+            error
+                .source()
+                .and_then(|source| source.downcast_ref::<std::io::Error>())
+                .is_some()
+        );
+
+        // A store error that went through a retried call comes back as it was.
+        let refused = MemoryStoreError::new("bad record").with_source(std::io::Error::other("why"));
+        let back = MemoryStoreError::from(Failure::from(refused));
+        assert_eq!(back.message(), "bad record");
+        assert!(
+            back.source()
+                .and_then(|source| source.downcast_ref::<std::io::Error>())
+                .is_some()
+        );
+        assert!(
+            HistoryStoreError::from(Failure::fatal("plain"))
+                .source()
+                .is_none()
+        );
     }
 
     #[tokio::test]

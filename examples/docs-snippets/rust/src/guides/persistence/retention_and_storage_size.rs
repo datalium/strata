@@ -244,7 +244,7 @@ async fn schedule() -> Result<(), Box<dyn std::error::Error>> {
         format!("{:?}", refused.expect_err("the host refuses to start")),
         format!(
             "{:?}",
-            HostError(
+            HostError::new(
                 "the retention driver needs an older_than: how long a thread is kept after its latest checkpoint"
                     .to_string()
             )

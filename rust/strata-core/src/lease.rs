@@ -193,7 +193,7 @@ impl RunLease {
             return Ok(LeasedSave::LeaseLost);
         }
         let Some(lease) = self.held.current() else {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "a run with a lease saved before acquiring it".to_string(),
             ));
         };

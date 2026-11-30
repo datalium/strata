@@ -442,9 +442,11 @@ async fn a_423_on_a_save_without_a_lease_is_an_error_not_a_lost_lease() {
     let error = store.save(checkpoint).await.unwrap_err();
 
     assert!(
-        error.0.contains("(HTTP 423 STRATA_CLOUD_API_LEASE_LOST)"),
+        error
+            .message()
+            .contains("(HTTP 423 STRATA_CLOUD_API_LEASE_LOST)"),
         "{}",
-        error.0
+        error.message()
     );
     assert_eq!(1, server.requests().len());
 }

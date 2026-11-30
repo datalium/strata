@@ -85,16 +85,12 @@ pub trait HistoryStore: Send + Sync {
     ) -> BoxFuture<'a, Result<Vec<ChatMessage>, HistoryStoreError>>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HistoryStoreError(pub String);
-
-impl std::fmt::Display for HistoryStoreError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
+opaque_error! {
+    /// A history store's failure: a message, and the error beneath it when
+    /// there was one, which [`std::error::Error::source`] returns. Built with
+    /// [`Self::new`] and [`Self::with_source`].
+    HistoryStoreError
 }
-
-impl std::error::Error for HistoryStoreError {}
 
 /// A history store with a blocking API: the shape [`HistoryStore`] had before
 /// SG-11. Wrap one in [`BlockingHistoryStore`] to use it as a [`HistoryStore`].
@@ -128,7 +124,7 @@ impl<T: SyncHistoryStore> BlockingHistoryStore<T> {
 }
 
 fn runtime_shut_down() -> HistoryStoreError {
-    HistoryStoreError("the runtime shut down during a history store call".to_string())
+    HistoryStoreError::new("the runtime shut down during a history store call".to_string())
 }
 
 impl<T: SyncHistoryStore> HistoryStore for BlockingHistoryStore<T> {

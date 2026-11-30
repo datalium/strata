@@ -254,7 +254,7 @@ impl Process {
         call: impl FnOnce() -> BoxFuture<'a, Result<T, CheckpointStoreError>>,
     ) -> BoxFuture<'a, Result<T, CheckpointStoreError>> {
         if self.dead.load(Ordering::SeqCst) {
-            Box::pin(std::future::ready(Err(CheckpointStoreError(
+            Box::pin(std::future::ready(Err(CheckpointStoreError::new(
                 DIED.to_string(),
             ))))
         } else {

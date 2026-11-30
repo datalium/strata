@@ -87,12 +87,12 @@ impl GroupCommit {
 
     pub(crate) fn check(&self) -> Result<(), CheckpointStoreError> {
         if self.max_batch == 0 {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "group commit's max batch must be at least 1".to_string(),
             ));
         }
         if self.max_concurrent_flushes == 0 {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "group commit's max concurrent flushes must be at least 1".to_string(),
             ));
         }
@@ -213,7 +213,7 @@ impl Queue {
             Inner::start(self.inner.clone(), batch);
         }
         verdict.await.map_err(|_| {
-            CheckpointStoreError(format!(
+            CheckpointStoreError::new(format!(
                 "the {} store's flush ended without answering a save",
                 self.inner.store
             ))
@@ -222,7 +222,7 @@ impl Queue {
 }
 
 fn poisoned() -> CheckpointStoreError {
-    CheckpointStoreError("group commit's queue is poisoned".to_string())
+    CheckpointStoreError::new("group commit's queue is poisoned".to_string())
 }
 
 impl Inner {
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(results[0], Ok(Verdict::Saved));
         assert_eq!(
             results[1],
-            Err(CheckpointStoreError(
+            Err(CheckpointStoreError::new(
                 "a row the database refused".to_string()
             ))
         );
@@ -609,7 +609,7 @@ mod tests {
 
         assert_eq!(
             failed,
-            Err(CheckpointStoreError(
+            Err(CheckpointStoreError::new(
                 "injected fault at save:before-commit".to_string()
             ))
         );

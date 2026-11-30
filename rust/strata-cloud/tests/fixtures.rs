@@ -362,7 +362,7 @@ async fn run_port(
                     ttl(),
                 )
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             let expected = lease(&expect["lease"]);
             if expect["acquired"].as_bool().unwrap() {
                 assert_eq!(LeaseAttempt::Acquired(expected), attempt, "{name}");
@@ -374,21 +374,21 @@ async fn run_port(
             let renewed = store
                 .renew_lease(&lease(&fixture["lease"]), ttl())
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             assert_eq!(optional_lease(&expect["lease"]), renewed, "{name}");
         }
         "release" => {
             let released = store
                 .release_lease(&lease(&fixture["lease"]))
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             assert_eq!(expect["released"].as_bool().unwrap(), released, "{name}");
         }
         "get_lease" => {
             let held = store
                 .get_lease(fixture["thread_id"].as_str().unwrap())
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             assert_eq!(optional_lease(&expect["lease"]), held, "{name}");
         }
         "save_under_lease" => {
@@ -401,7 +401,7 @@ async fn run_port(
                     fixture["expected_sequence"].as_i64(),
                 )
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             let expected = match expect["leased_save"].as_str().unwrap() {
                 "saved" => LeasedSave::Saved,
                 "not_latest" => LeasedSave::NotLatest,
@@ -414,7 +414,7 @@ async fn run_port(
             let page = store
                 .list_threads(&thread_query(&fixture["query"]))
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             let expected = &expect["page"];
             assert_eq!(
                 expected["next_cursor"].as_str(),
@@ -432,7 +432,7 @@ async fn run_port(
                     fixture["limit"].as_u64().unwrap() as usize,
                 )
                 .await
-                .map_err(|err| err.0)?;
+                .map_err(|err| err.message().to_string())?;
             let sequences: Vec<i64> = page.entries.iter().map(|entry| entry.sequence).collect();
             let expected: Vec<i64> = expect["sequences"]
                 .as_array()

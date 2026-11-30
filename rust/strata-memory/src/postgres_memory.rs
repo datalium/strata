@@ -168,13 +168,13 @@ impl PostgresMemoryOptions {
     /// Refuses options no store can open with, before anything connects.
     fn check(&self) -> Result<(), MemoryStoreError> {
         if !(1..=MAX_DIMENSIONS).contains(&self.dimensions) {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "a memory store has 1 to {MAX_DIMENSIONS} dimensions, not {}",
                 self.dimensions
             )));
         }
         if matches!(self.index, MemoryIndex::Hnsw { .. }) && self.dimensions > MAX_HNSW_DIMENSIONS {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "an HNSW index takes at most {MAX_HNSW_DIMENSIONS} dimensions, not {}",
                 self.dimensions
             )));
@@ -189,7 +189,7 @@ impl PostgresMemoryOptions {
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         };
         if parts.len() > 2 || !parts.iter().all(identifier) {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "the memory table '{}' isn't a lowercase SQL name (name or schema.name)",
                 self.table
             )));
@@ -896,7 +896,8 @@ mod tests {
 
     #[test]
     fn options_no_store_can_open_with_are_refused() {
-        let refusal = |options: PostgresMemoryOptions| options.check().unwrap_err().0;
+        let refusal =
+            |options: PostgresMemoryOptions| options.check().unwrap_err().message().to_string();
         assert_eq!(
             refusal(PostgresMemoryOptions::new(0)),
             "a memory store has 1 to 16000 dimensions, not 0"

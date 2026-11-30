@@ -218,7 +218,7 @@ async fn a_prefix_made_with_other_dimensions_is_refused() {
         .err()
         .expect("other dimensions");
     assert_eq!(
-        err.0,
+        err.message(),
         "memory was created with 768 dimensions, and this store was opened with 1536"
     );
 }
@@ -243,7 +243,7 @@ async fn a_newer_prefix_is_refused_unchanged() {
         .err()
         .expect("a newer prefix");
     assert_eq!(
-        err.0,
+        err.message(),
         "database is at memory schema version 2, and this build knows 1: upgrade the runtime"
     );
     let version: String = redis::cmd("HGET")
@@ -309,7 +309,7 @@ async fn a_store_that_loses_the_dimensions_makes_no_index() {
         .err()
         .expect("other dimensions");
     assert_eq!(
-        err.0,
+        err.message(),
         "memory was created with 1536 dimensions, and this store was opened with 768"
     );
     // The loser was refused before FT.CREATE: the winner makes the index.

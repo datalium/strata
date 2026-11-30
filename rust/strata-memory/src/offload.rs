@@ -78,7 +78,7 @@ impl Offload {
 
     pub(crate) fn check(&self) -> Result<(), CheckpointStoreError> {
         if self.threshold == 0 {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "offload's threshold must be at least 1".to_string(),
             ));
         }
@@ -225,7 +225,7 @@ impl FileSystemBlobStore {
             {
                 Ok(self.thread_directory(thread_id).join(digest))
             }
-            _ => Err(CheckpointStoreError(format!(
+            _ => Err(CheckpointStoreError::new(format!(
                 "'{hash}' is not a sha256: hash"
             ))),
         }
@@ -237,8 +237,8 @@ async fn on_disk<R: Send + 'static>(
     work: impl FnOnce() -> std::io::Result<R> + Send + 'static,
 ) -> Result<R, CheckpointStoreError> {
     crate::support::blocking(
-        move || work().map_err(|err| CheckpointStoreError(err.to_string())),
-        CheckpointStoreError,
+        move || work().map_err(|err| CheckpointStoreError::new(err.to_string()).with_source(err)),
+        CheckpointStoreError::new,
     )
     .await
 }

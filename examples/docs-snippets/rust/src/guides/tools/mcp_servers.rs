@@ -285,34 +285,32 @@ async fn call_a_tool() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 // docs:begin guides/tools/mcp-servers/fault-classifier
-use datalium_strata_ai::AgentOptions;
-use datalium_strata_mcp::mcp_fault_classifier;
+use datalium_strata::StrataError;
 
 // docs:hide
 #[test]
-fn the_fault_classifier_makes_a_link_failure_transient() {
+fn a_link_failure_is_a_transient_tool_failure() {
+    let error = StrataError::tool_call_failed_transient(
+        "inventory.lookup_stock",
+        McpError::Transport("the server exited".into()).to_string(),
+        None,
+    );
     // docs:show
-    // A link failure, a 5xx or 429, or a timeout becomes transient, so the node's
-    // recovery policy can retry it. Anything else stays fatal.
-    let options =
-        AgentOptions::<String>::new("support-agent").with_fault_classifier(mcp_fault_classifier);
+    // A link failure, a 5xx or 429, or a timeout is a transient tool failure: an
+    // agent's node retries it under its recovery policy, with no classifier to
+    // set. Anything else is fatal.
+    if let StrataError::ToolCallFailed {
+        transient: true, ..
+    } = &error
+    {
+        println!("worth retrying: {error}");
+    }
     // docs:end guides/tools/mcp-servers/fault-classifier
 
-    drop(options);
-    let exited = StrataError::ToolCallFailed {
-        tool: "inventory.lookup_stock".into(),
-        message: McpError::Transport("the server exited".into()).to_string(),
-    };
-    assert!(matches!(
-        mcp_fault_classifier(&exited),
-        Some(NodeError::Transient(_))
-    ));
-    let refused = StrataError::ToolCallFailed {
-        tool: "inventory.lookup_stock".into(),
-        // What an McpError::Protocol says.
-        message: "mcp error -32602: Invalid params: sku is required".into(),
-    };
-    assert!(mcp_fault_classifier(&refused).is_none());
+    assert_eq!(
+        error.to_string(),
+        "tool 'inventory.lookup_stock' failed: mcp transport error: the server exited"
+    );
 }
 
 use std::collections::HashMap;
@@ -322,8 +320,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use datalium_strata::BoxFuture;
-use datalium_strata::StrataError;
-use datalium_strata::graph::NodeError;
 use datalium_strata::tools::{Next, ToolCall, ToolCallContext, ToolMiddleware};
 use datalium_strata_mcp::{McpClientOptions, McpError};
 use serde_json::Value;

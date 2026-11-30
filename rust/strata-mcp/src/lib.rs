@@ -16,8 +16,8 @@
 //!   middleware, the `strata.tool` span and the run events apply unchanged.
 //! - A tool's own error (`isError`) reaches the model as `{"error": "…"}`;
 //!   a protocol or transport failure is [`StrataError::ToolCallFailed`](datalium_strata::StrataError),
-//!   and [`mcp_fault_classifier`] makes the transient ones transient for an
-//!   agent.
+//!   marked `transient` for a lost link, a `5xx` / `429` or a timeout, which
+//!   an agent retries by default.
 //! - Each request gets an `mcp.request` client span (target
 //!   `datalium_strata_mcp`) and the [`OPERATION_DURATION`] histogram.
 //!
@@ -62,7 +62,7 @@ mod sse;
 mod stdio;
 
 pub use client::{McpClient, McpServer, StreamServer};
-pub use error::{McpError, mcp_fault_classifier};
+pub use error::McpError;
 #[cfg(feature = "http")]
 pub use http::{AccessTokenHook, HttpServer};
 pub use options::{

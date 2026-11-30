@@ -26,7 +26,7 @@ pub(crate) const REBUILD_INDEX: &str = "rebuild index";
 
 /// Why a read-only store refuses `operation`.
 pub(crate) fn refused(operation: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!(
+    CheckpointStoreError::new(format!(
         "the store was opened read-only: {operation} is refused"
     ))
 }
@@ -40,7 +40,7 @@ pub(crate) fn refuse<'a, T: Send + 'a>(
 
 /// `path` names no file.
 pub(crate) fn missing_sqlite_file(path: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!(
+    CheckpointStoreError::new(format!(
         "no SQLite store at '{path}': the file doesn't exist"
     ))
 }
@@ -48,27 +48,27 @@ pub(crate) fn missing_sqlite_file(path: &str) -> CheckpointStoreError {
 /// The database `store` names (a SQLite path, a Postgres database name) has
 /// no `checkpoints` table.
 pub(crate) fn no_strata_log(store: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!("'{store}' has no Strata checkpoint log"))
+    CheckpointStoreError::new(format!("'{store}' has no Strata checkpoint log"))
 }
 
 /// A SQLite file whose writer stopped mid-write: a read-only connection can't
 /// roll its journal back, and SQLite won't read it until someone does.
 pub(crate) fn hot_journal(path: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!(
+    CheckpointStoreError::new(format!(
         "'{path}' has an unfinished write: open it once with the application that writes it"
     ))
 }
 
 /// A Redis prefix no current runtime has indexed.
 pub(crate) fn redis_prefix_not_indexed(prefix: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!(
+    CheckpointStoreError::new(format!(
         "no Strata thread index under prefix '{prefix}': nothing was written there, or no current runtime has connected to it"
     ))
 }
 
 /// A filesystem blob store whose root isn't there.
 pub(crate) fn missing_blob_directory(dir: &str) -> CheckpointStoreError {
-    CheckpointStoreError(format!("blob directory '{dir}' doesn't exist"))
+    CheckpointStoreError::new(format!("blob directory '{dir}' doesn't exist"))
 }
 
 /// Refuses a checkpoints component at `found` that a read-only store of a
@@ -78,14 +78,14 @@ pub(crate) fn missing_blob_directory(dir: &str) -> CheckpointStoreError {
 /// (review decision 3).
 pub(crate) fn check_version(found: i64, known: i64) -> Result<(), CheckpointStoreError> {
     if found > known {
-        return Err(CheckpointStoreError(schema_versions::newer(
+        return Err(CheckpointStoreError::new(schema_versions::newer(
             schema_versions::CHECKPOINTS,
             found,
             known,
         )));
     }
     if found < schema_versions::BASELINE_VERSION {
-        return Err(CheckpointStoreError(format!(
+        return Err(CheckpointStoreError::new(format!(
             "database is at {} schema version {found}, and a read-only store reads {} to {known}: open it once with a runtime to migrate it",
             schema_versions::CHECKPOINTS,
             schema_versions::BASELINE_VERSION,

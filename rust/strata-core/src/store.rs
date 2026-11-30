@@ -247,14 +247,16 @@ pub const NO_LEASES: &str = "this checkpoint store has no leases";
 pub const MINIMUM_LEASE_TTL: Duration = Duration::from_millis(1);
 
 fn no_leases() -> CheckpointStoreError {
-    CheckpointStoreError(NO_LEASES.to_string())
+    CheckpointStoreError::new(NO_LEASES.to_string())
 }
 
 /// Refuses a blank owner and a ttl below [`MINIMUM_LEASE_TTL`]: what every
 /// store's `try_acquire_lease` checks first.
 pub fn check_lease(owner: &str, ttl: Duration) -> Result<(), CheckpointStoreError> {
     if owner.trim().is_empty() {
-        return Err(CheckpointStoreError("a lease needs an owner".to_string()));
+        return Err(CheckpointStoreError::new(
+            "a lease needs an owner".to_string(),
+        ));
     }
     check_lease_ttl(ttl)
 }
@@ -262,7 +264,7 @@ pub fn check_lease(owner: &str, ttl: Duration) -> Result<(), CheckpointStoreErro
 /// Refuses a ttl below [`MINIMUM_LEASE_TTL`].
 pub fn check_lease_ttl(ttl: Duration) -> Result<(), CheckpointStoreError> {
     if ttl < MINIMUM_LEASE_TTL {
-        return Err(CheckpointStoreError(
+        return Err(CheckpointStoreError::new(
             "a lease's ttl must be at least 1 millisecond".to_string(),
         ));
     }
@@ -276,7 +278,7 @@ pub fn check_lease_thread(
     lease: &ThreadLease,
 ) -> Result<(), CheckpointStoreError> {
     if lease.thread_id != checkpoint.thread_id {
-        return Err(CheckpointStoreError(format!(
+        return Err(CheckpointStoreError::new(format!(
             "the lease is for thread '{}', not the checkpoint's thread '{}'",
             lease.thread_id, checkpoint.thread_id
         )));
@@ -312,16 +314,13 @@ impl LatestCheckpoint {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckpointStoreError(pub String);
-
-impl std::fmt::Display for CheckpointStoreError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
+opaque_error! {
+    /// A checkpoint store's failure, or its refusal of bad input: a message,
+    /// and the error beneath it when there was one (the database driver's,
+    /// the Cloud's), which [`std::error::Error::source`] returns. Built with
+    /// [`Self::new`] and [`Self::with_source`].
+    CheckpointStoreError
 }
-
-impl std::error::Error for CheckpointStoreError {}
 
 /// A checkpoint store with a blocking API: the shape [`CheckpointStore`] had
 /// before SG-11. Wrap one in [`BlockingCheckpointStore`] to hand it to the
@@ -437,7 +436,7 @@ where
 }
 
 fn runtime_shut_down() -> CheckpointStoreError {
-    CheckpointStoreError("the runtime shut down during a checkpoint store call".to_string())
+    CheckpointStoreError::new("the runtime shut down during a checkpoint store call".to_string())
 }
 
 impl<T: SyncCheckpointStore> CheckpointStore for BlockingCheckpointStore<T> {
@@ -834,7 +833,7 @@ impl ThreadQuery {
     pub fn validate(&self) -> Result<Option<ThreadCursor>, CheckpointStoreError> {
         check_limit(self.limit)?;
         if self.graph_version.is_some() && self.graph_id.is_none() {
-            return Err(CheckpointStoreError(
+            return Err(CheckpointStoreError::new(
                 "a thread query's graph_version needs a graph_id".to_string(),
             ));
         }
@@ -925,7 +924,7 @@ pub fn check_limit(limit: usize) -> Result<(), CheckpointStoreError> {
     if (1..=MAX_PAGE_SIZE).contains(&limit) {
         Ok(())
     } else {
-        Err(CheckpointStoreError(format!(
+        Err(CheckpointStoreError::new(format!(
             "a page size must be between 1 and {MAX_PAGE_SIZE}, not {limit}"
         )))
     }
@@ -950,7 +949,10 @@ pub fn timestamp_text(time: DateTime<Utc>) -> String {
 pub fn parse_timestamp(text: &str) -> Result<DateTime<Utc>, CheckpointStoreError> {
     DateTime::parse_from_rfc3339(text)
         .map(|time| time.with_timezone(&Utc))
-        .map_err(|e| CheckpointStoreError(format!("bad timestamp '{text}' in the log: {e}")))
+        .map_err(|e| {
+            CheckpointStoreError::new(format!("bad timestamp '{text}' in the log: {e}"))
+                .with_source(e)
+        })
 }
 
 /// A listed thread: enough to act on without loading its checkpoint.
@@ -1115,7 +1117,8 @@ impl ThreadCursor {
     }
 
     pub fn decode(cursor: &str) -> Result<Self, CheckpointStoreError> {
-        let bad = || CheckpointStoreError(format!("'{cursor}' is not a thread listing cursor"));
+        let bad =
+            || CheckpointStoreError::new(format!("'{cursor}' is not a thread listing cursor"));
         let bytes = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| bad())?;
         let (updated_at, thread_id): (String, String) =
             serde_json::from_slice(&bytes).map_err(|_| bad())?;

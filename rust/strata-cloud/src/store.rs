@@ -42,8 +42,10 @@ pub enum SaveOutcome {
 /// thread Cloud doesn't know loads as `None`.
 ///
 /// Failures are retried as contract §8 says, then reach the engine as a
-/// [`CheckpointStoreError`] whose message is the [`CloudError`]'s
-/// (match it with [`is_entitlement_exceeded`](crate::is_entitlement_exceeded));
+/// [`CheckpointStoreError`] whose message is the [`CloudError`]'s and whose
+/// source is the [`CloudError`] itself (a run's failure is read with
+/// [`is_entitlement_exceeded`](crate::is_entitlement_exceeded) and the other
+/// helpers);
 /// [`save_checkpoint`](Self::save_checkpoint) and
 /// [`load_checkpoint`](Self::load_checkpoint) return the typed error. The
 /// engine never cancels a store call: each attempt is bounded by the request
@@ -376,7 +378,7 @@ fn read_retryable(status: u16) -> bool {
 }
 
 fn store_error(err: CloudError) -> CheckpointStoreError {
-    CheckpointStoreError(err.to_string())
+    CheckpointStoreError::new(err.to_string()).with_source(err)
 }
 
 /// A `200`'s body as `T`; any other status is the call's failure.
@@ -601,7 +603,7 @@ impl CheckpointQuery for StrataCloudCheckpointStore {
             // its own, opaque, and passed back as it came.
             check_limit(query.limit)?;
             if query.graph_version.is_some() && query.graph_id.is_none() {
-                return Err(CheckpointStoreError(
+                return Err(CheckpointStoreError::new(
                     "a thread query's graph_version needs a graph_id".to_string(),
                 ));
             }

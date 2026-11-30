@@ -36,7 +36,7 @@ impl InMemoryHistoryStore {
 }
 
 fn lock_poisoned(store_name: &str) -> HistoryStoreError {
-    HistoryStoreError(format!("{store_name} lock poisoned"))
+    HistoryStoreError::new(format!("{store_name} lock poisoned"))
 }
 
 impl InMemoryHistoryStore {
@@ -137,13 +137,13 @@ impl SqliteHistoryStore {
                         .map_err(|_| lock_poisoned("sqlite history store"))?,
                 )
             },
-            HistoryStoreError,
+            HistoryStoreError::new,
         ))
     }
 }
 
 fn sqlite_err(err: rusqlite::Error) -> HistoryStoreError {
-    HistoryStoreError(err.to_string())
+    HistoryStoreError::new(err.to_string()).with_source(err)
 }
 
 fn role_to_str(role: MessageRole) -> &'static str {
@@ -162,7 +162,7 @@ fn role_from_str(role: &str) -> Result<MessageRole, HistoryStoreError> {
         "user" => Ok(MessageRole::User),
         "assistant" => Ok(MessageRole::Assistant),
         "tool" => Ok(MessageRole::Tool),
-        other => Err(HistoryStoreError(format!(
+        other => Err(HistoryStoreError::new(format!(
             "unknown role '{other}' in history store"
         ))),
     }
@@ -218,7 +218,7 @@ fn history_rows(
         let content: String = row.get(1).map_err(sqlite_err)?;
         let timestamp_str: String = row.get(2).map_err(sqlite_err)?;
         let timestamp: DateTime<Utc> = DateTime::parse_from_rfc3339(&timestamp_str)
-            .map_err(|e| HistoryStoreError(e.to_string()))?
+            .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
             .with_timezone(&Utc);
         messages.push(
             ChatMessage::new(role_from_str(&role_str)?, content.as_str()).with_timestamp(timestamp),

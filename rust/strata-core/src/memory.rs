@@ -520,20 +520,16 @@ pub trait MemoryRetention: Send + Sync {
     ) -> BoxFuture<'a, Result<usize, MemoryStoreError>>;
 }
 
-/// A memory store's failure, or its refusal of bad input.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MemoryStoreError(pub String);
-
-impl std::fmt::Display for MemoryStoreError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
+opaque_error! {
+    /// A memory store's failure, or its refusal of bad input: a message, and
+    /// the error beneath it when there was one, which
+    /// [`std::error::Error::source`] returns. Built with [`Self::new`] and
+    /// [`Self::with_source`].
+    MemoryStoreError
 }
 
-impl std::error::Error for MemoryStoreError {}
-
 fn refused(message: impl Into<String>) -> MemoryStoreError {
-    MemoryStoreError(message.into())
+    MemoryStoreError::new(message)
 }
 
 fn check_length(what: &str, value: &str) -> Result<(), MemoryStoreError> {
@@ -671,7 +667,7 @@ impl InMemoryMemoryStore {
     fn records(&self) -> Result<std::sync::MutexGuard<'_, Records>, MemoryStoreError> {
         self.records
             .lock()
-            .map_err(|_| MemoryStoreError("memory store lock poisoned".to_string()))
+            .map_err(|_| MemoryStoreError::new("memory store lock poisoned".to_string()))
     }
 
     fn upsert_all(&self, records: Vec<MemoryRecord>) -> Result<(), MemoryStoreError> {
@@ -849,7 +845,7 @@ mod tests {
         let cursor = encode_cursor("restart-pod");
         assert_eq!(decode_cursor(&cursor).unwrap(), "restart-pod");
         assert_eq!(
-            decode_cursor("nope!").unwrap_err().0,
+            decode_cursor("nope!").unwrap_err().message(),
             "'nope!' is not a memory listing cursor"
         );
         // A thread listing's cursor isn't a memory listing's.
@@ -866,7 +862,7 @@ mod tests {
                 .min_similarity(1.5)
                 .validate(2)
                 .unwrap_err()
-                .0,
+                .message(),
             "the minimum similarity is 1.5; it must be from -1 to 1"
         );
         assert_eq!(
@@ -875,7 +871,7 @@ mod tests {
                 .min_similarity(-2.0)
                 .validate(2)
                 .unwrap_err()
-                .0,
+                .message(),
             "the minimum similarity is -2; it must be from -1 to 1"
         );
         assert!(search.min_similarity(-1.0).validate(2).is_ok());
@@ -885,7 +881,7 @@ mod tests {
     fn keys_and_metadata_keys_are_limited_in_bytes() {
         let long = "é".repeat(129); // 258 bytes
         let embedding = Embedding::new("m", vec![1.0]);
-        let refusal = |record: MemoryRecord| record.validate(1).unwrap_err().0;
+        let refusal = |record: MemoryRecord| record.validate(1).unwrap_err().message().to_string();
         assert_eq!(
             refusal(MemoryRecord::new(&long, "", "a", embedding.clone())),
             "the namespace is longer than 256 bytes"
@@ -915,12 +911,12 @@ mod tests {
     fn a_vector_with_a_value_that_isnt_finite_is_refused() {
         let record = MemoryRecord::new("n", "", "a", Embedding::new("m", vec![1.0, f32::NAN]));
         assert_eq!(
-            record.validate(2).unwrap_err().0,
+            record.validate(2).unwrap_err().message(),
             "the vector has a value that isn't finite"
         );
         let record = MemoryRecord::new("n", "", "a", Embedding::new("m", vec![f32::INFINITY, 0.0]));
         assert_eq!(
-            record.validate(2).unwrap_err().0,
+            record.validate(2).unwrap_err().message(),
             "the vector has a value that isn't finite"
         );
     }
@@ -928,11 +924,19 @@ mod tests {
     #[test]
     fn a_listing_and_a_purge_refuse_a_limit_out_of_range() {
         assert_eq!(
-            MemoryQuery::new("n").limit(0).validate().unwrap_err().0,
+            MemoryQuery::new("n")
+                .limit(0)
+                .validate()
+                .unwrap_err()
+                .message(),
             "the limit is 0; it must be from 1 to 1000"
         );
         assert_eq!(
-            MemoryQuery::new("n").limit(1001).validate().unwrap_err().0,
+            MemoryQuery::new("n")
+                .limit(1001)
+                .validate()
+                .unwrap_err()
+                .message(),
             "the limit is 1001; it must be from 1 to 1000"
         );
         assert_eq!(
@@ -940,7 +944,7 @@ mod tests {
                 .limit(0)
                 .validate()
                 .unwrap_err()
-                .0,
+                .message(),
             "the limit is 0; it must be at least 1"
         );
         assert!(MemoryPurge::new(Utc::now()).limit(5000).validate().is_ok());

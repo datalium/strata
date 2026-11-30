@@ -66,7 +66,7 @@ pub async fn open_with(storage: &str, blobs: Option<&str>) -> Result<Storage, St
         }
         let store = PostgresCheckpointStore::connect_read_only(storage, options)
             .await
-            .map_err(|e| e.0)?;
+            .map_err(|e| e.to_string())?;
         Ok(both(store))
     } else if lower.starts_with("redis://") {
         let (url, prefix) = redis_prefix(storage);
@@ -76,14 +76,15 @@ pub async fn open_with(storage: &str, blobs: Option<&str>) -> Result<Storage, St
         }
         let store = RedisCheckpointStore::connect_read_only(&url, options)
             .await
-            .map_err(|e| e.0)?;
+            .map_err(|e| e.to_string())?;
         Ok(both(store))
     } else {
         let mut options = SqliteStoreOptions::new();
         if let Some(offload) = offload {
             options = options.with_offload(offload);
         }
-        let store = SqliteCheckpointStore::open_read_only(storage, options).map_err(|e| e.0)?;
+        let store =
+            SqliteCheckpointStore::open_read_only(storage, options).map_err(|e| e.to_string())?;
         Ok(both(store))
     }
 }
@@ -118,7 +119,11 @@ impl Storage {
     pub async fn threads(&self, mut query: ThreadQuery) -> Result<Vec<ThreadSummary>, String> {
         let mut threads = Vec::new();
         loop {
-            let page = self.query.list_threads(&query).await.map_err(|e| e.0)?;
+            let page = self
+                .query
+                .list_threads(&query)
+                .await
+                .map_err(|e| e.to_string())?;
             threads.extend(page.threads);
             match page.next_cursor {
                 Some(cursor) => query = query.with_cursor(cursor),
@@ -136,7 +141,7 @@ impl Storage {
                 .query
                 .get_log(thread_id, after, MAX_PAGE_SIZE)
                 .await
-                .map_err(|e| e.0)?;
+                .map_err(|e| e.to_string())?;
             entries.extend(page.entries);
             match page.next_after_sequence {
                 Some(next) => after = Some(next),
@@ -155,7 +160,7 @@ impl Storage {
             .query
             .get_log(thread_id, Some(sequence - 1), 1)
             .await
-            .map_err(|e| e.0)?;
+            .map_err(|e| e.to_string())?;
         Ok(page
             .entries
             .into_iter()
@@ -166,7 +171,10 @@ impl Storage {
     /// The lease `thread_id` is held under now (`design/32-Thread-Leases.md`),
     /// or `None` when nobody holds it.
     pub async fn lease(&self, thread_id: &str) -> Result<Option<ThreadLease>, String> {
-        self.store.get_lease(thread_id).await.map_err(|e| e.0)
+        self.store
+            .get_lease(thread_id)
+            .await
+            .map_err(|e| e.to_string())
     }
 }
 

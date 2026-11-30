@@ -126,7 +126,7 @@ In the engine:
 ### Rust (`datalium_strata::scheduler`)
 
 - `RunScheduler` (`Clone`, one shared scheduler behind an `Arc`): `new(SchedulerOptions) -> Result<Self, StrataError>`, `admit(AdmissionRequest) -> impl Future<Output = Result<RunSlot, NotAdmitted>>`, `set_tenant_limit(tenant, Option<u32>)`, `snapshot() -> SchedulerSnapshot`, `close()`, `is_closed()`, `options()`. `admit` takes the run's place in the queue when it is called, not when the future is first polled; dropping the future while it waits withdraws the run (`Cancelled`), and dropping it once admitted gives the slot back.
-- `SchedulerOptions::new(max_concurrent)` with `with_name`, `with_max_queued`, `with_max_queue_time`, `with_reservation(min_priority, slots)`, `with_tenant_key`, `with_tenant_limit`, `with_tenant_override(tenant, limit)`, `with_tenant_max_queued`. Invalid options are `StrataError::ExecutionAborted` from `new`.
+- `SchedulerOptions::new(max_concurrent)` with `with_name`, `with_max_queued`, `with_max_queue_time`, `with_reservation(min_priority, slots)`, `with_tenant_key`, `with_tenant_limit`, `with_tenant_override(tenant, limit)`, `with_tenant_max_queued`. Invalid options are `StrataError::InvalidOptions` from `new` (`ExecutionAborted` before `design/52`'s R4, for `1.0.0-rc.1`), where .NET throws an `ArgumentException`.
 - `AdmissionRequest::new()` with `with_priority(i32)`, `with_tenant`, `with_deadline(Instant)`, `with_cancellation(CancellationToken)`.
 - `RunSlot` gives its slot back when dropped; `waited()`.
 - `NotAdmitted { reason: NotAdmittedReason, waited: Duration }`, `NotAdmittedReason` as in .NET.

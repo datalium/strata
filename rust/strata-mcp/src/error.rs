@@ -5,13 +5,13 @@ use std::fmt;
 use std::time::Duration;
 
 use datalium_strata::StrataError;
-use datalium_strata::graph::NodeError;
 
 /// Why connecting to an MCP server, or a request to it, failed.
 ///
 /// Through a `ToolRegistry`, an MCP tool's failure is a
 /// [`StrataError::ToolCallFailed`] whose message is this error's `Display`,
-/// and a cancellation is [`StrataError::ToolCancelled`].
+/// marked `transient` when [`McpError::is_transient`] is, and a cancellation
+/// is [`StrataError::ToolCancelled`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum McpError {
@@ -107,37 +107,26 @@ fn seconds(after: Duration) -> String {
     }
 }
 
-/// An MCP tool's failure as an agent's fault classifier reads it
-/// (`AgentOptions::with_fault_classifier` in `datalium-strata-ai`): a link
-/// failure, a `5xx` / `429` or a timeout is [`NodeError::Transient`], so the
-/// node's recovery policy retries it. Anything else is `None`: the agent's
-/// default (fatal).
-///
-/// A tool's error carries no kind in the Rust engine, so this reads the
-/// message `datalium-strata-mcp` wrote. .NET's default classifier already
-/// makes an HTTP fault transient.
-pub fn mcp_fault_classifier(error: &StrataError) -> Option<NodeError> {
-    let StrataError::ToolCallFailed { tool, message } = error else {
-        return None;
-    };
-    let transient = message.starts_with(TRANSPORT)
-        || (message.starts_with("mcp request ") && message.contains(TIMED_OUT));
-    transient.then(|| NodeError::Transient(format!("tool '{tool}' failed: {message}")))
+/// An MCP tool's failure through a `ToolRegistry`: [`StrataError::ToolCallFailed`]
+/// whose message is the error's `Display`, marked `transient` when
+/// [`McpError::is_transient`] says so (the link failed, a `5xx` or `429`, a
+/// timeout), so an agent's default fault classifier retries it, as .NET's
+/// does. The server sends no retry hint Strata reads, so `retry_after` is
+/// `None`.
+pub(crate) fn tool_failure(tool: &str, error: &McpError) -> StrataError {
+    if error.is_transient() {
+        StrataError::tool_call_failed_transient(tool, error.to_string(), None)
+    } else {
+        StrataError::tool_call_failed(tool, error.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn failed(error: McpError) -> StrataError {
-        StrataError::ToolCallFailed {
-            tool: "t".into(),
-            message: error.to_string(),
-        }
-    }
-
     #[test]
-    fn the_classifier_makes_link_failures_and_timeouts_transient() {
+    fn link_failures_and_timeouts_are_transient_tool_failures() {
         let transient = [
             McpError::Transport("the server exited".into()),
             McpError::Http {
@@ -156,7 +145,11 @@ mod tests {
         for error in transient {
             assert!(error.is_transient(), "{error}");
             assert!(
-                matches!(mcp_fault_classifier(&failed(error.clone())), Some(NodeError::Transient(m)) if m.starts_with("tool 't' failed: mcp ")),
+                matches!(
+                    tool_failure("t", &error),
+                    StrataError::ToolCallFailed { tool, message, transient: true, retry_after: None, .. }
+                        if tool == "t" && message == error.to_string()
+                ),
                 "{error}"
             );
         }
@@ -176,11 +169,16 @@ mod tests {
         for error in fatal {
             assert!(!error.is_transient(), "{error}");
             assert!(
-                mcp_fault_classifier(&failed(error.clone())).is_none(),
+                matches!(
+                    tool_failure("t", &error),
+                    StrataError::ToolCallFailed {
+                        transient: false,
+                        ..
+                    }
+                ),
                 "{error}"
             );
         }
-        assert!(mcp_fault_classifier(&StrataError::ToolNotFound("x".into())).is_none());
     }
 
     #[test]

@@ -930,7 +930,7 @@ async fn acquire_lease<S>(
             level.run.set_held(held);
             refusal
         }
-        Err(err) => err.0,
+        Err(err) => return Some(GraphExecutionResult::failed(StrataError::Store(err))),
     };
     Some(GraphExecutionResult::failed(StrataError::ExecutionAborted(
         refusal,
@@ -952,7 +952,7 @@ async fn held_by_another<S>(
     }
     let refusal = match store.get_lease(thread_id).await {
         Ok(None) => return None,
-        Err(err) if err.0 == NO_LEASES => return None,
+        Err(err) if err.message() == NO_LEASES => return None,
         Ok(Some(live)) => {
             let held = format!(
                 "held by '{}' until {}",
@@ -963,7 +963,7 @@ async fn held_by_another<S>(
             level.run.set_held(held);
             refusal
         }
-        Err(err) => err.0,
+        Err(err) => return Some(GraphExecutionResult::failed(StrataError::Store(err))),
     };
     Some(GraphExecutionResult::failed(StrataError::ExecutionAborted(
         refusal,
@@ -1314,7 +1314,7 @@ where
                     return lease_lost_at(run.thread_id, entry, initial_state, stopped_at);
                 }
                 Err(err) => {
-                    return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0));
+                    return GraphExecutionResult::failed(StrataError::Store(err));
                 }
             }
         }
@@ -1491,7 +1491,7 @@ where
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         };
 
         self.resume_checkpoint_at(
@@ -1751,7 +1751,7 @@ where
                         return lease_lost_at(thread_id, &start, state, waiting_at);
                     }
                     Err(err) => {
-                        return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0));
+                        return GraphExecutionResult::failed(StrataError::Store(err));
                     }
                 }
                 if recovering {
@@ -1763,7 +1763,7 @@ where
                         .resumed(from, waiting_at, &signals, check.route.as_deref());
                 }
             } else if let Err(err) = save_checkpoint(store, claim, level).await {
-                return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0));
+                return GraphExecutionResult::failed(StrataError::Store(err));
             }
 
             let level = level.with_decision(decision);
@@ -2402,9 +2402,7 @@ where
                             return lease_lost_at(run.thread_id, &current, state, stopped_at);
                         }
                         Err(err) => {
-                            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
-                                err.0,
-                            ));
+                            return GraphExecutionResult::failed(StrataError::Store(err));
                         }
                     }
 
@@ -2468,9 +2466,7 @@ where
                                     );
                                 }
                                 Err(err) => {
-                                    return GraphExecutionResult::failed(
-                                        StrataError::ExecutionAborted(err.0),
-                                    );
+                                    return GraphExecutionResult::failed(StrataError::Store(err));
                                 }
                             }
                         }
@@ -2512,9 +2508,7 @@ where
                             return lease_lost_at(run.thread_id, &next, state, stopped_at);
                         }
                         Err(err) => {
-                            return GraphExecutionResult::failed(StrataError::ExecutionAborted(
-                                err.0,
-                            ));
+                            return GraphExecutionResult::failed(StrataError::Store(err));
                         }
                     }
                 }
@@ -2882,7 +2876,7 @@ where
             }
             Err(err) => {
                 return Some(NodeOutcome::Terminal(GraphExecutionResult::failed(
-                    StrataError::ExecutionAborted(err.0),
+                    StrataError::Store(err),
                 )));
             }
         }
@@ -2940,7 +2934,7 @@ where
         match save_checkpoint(run.store, checkpoint, run.level).await {
             Ok(true) => {}
             Ok(false) => return lease_lost_at(run.thread_id, node, state, waiting_at),
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         }
 
         GraphExecutionResult::Interrupted {
@@ -3010,7 +3004,7 @@ where
         match save_checkpoint(run.store, checkpoint, run.level).await {
             Ok(true) => {}
             Ok(false) => return lease_lost_at(run.thread_id, node, state, stopped_at),
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         }
 
         GraphExecutionResult::failed(error)
@@ -3062,7 +3056,7 @@ where
             // A run that lost its lease writes nothing, this checkpoint
             // included (design/32-Thread-Leases.md).
             Ok(false) => return lease_lost_at(run.thread_id, node, state, stopped_at),
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         }
 
         GraphExecutionResult::Cancelled {
@@ -3209,7 +3203,7 @@ async fn end_from_store<S: DeserializeOwned>(
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         };
         let checkpoint = latest.checkpoint;
         if let Some(refusal) = end_refusal(thread_id, &checkpoint) {
@@ -3269,7 +3263,7 @@ async fn end_from_store<S: DeserializeOwned>(
             Ok(LeasedSave::Saved) => return ended_result(state, CancelReason::Ended),
             Ok(LeasedSave::LeaseLost) => return ended_result(state, CancelReason::LeaseLost),
             Ok(LeasedSave::NotLatest) => {}
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         }
 
         // Something was appended since the load: a resume, another end, a new
@@ -3434,7 +3428,7 @@ where
                     "no checkpoint found for thread '{thread_id}'"
                 )));
             }
-            Err(err) => return GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => return GraphExecutionResult::failed(StrataError::Store(err)),
         };
 
         self.resume_checkpoint_at(
@@ -3469,10 +3463,12 @@ where
     ///
     /// A library call: the application calls it on its own cadence (no hosted
     /// service). A panic from a recovered run propagates, as from
-    /// [`Self::recover`]. Invalid options, a graph compiled without
-    /// [`CheckpointPolicy::EveryNode`](crate::graph::CheckpointPolicy::EveryNode),
-    /// neither a lease nor a `stale_after`, and a store error listing threads
-    /// are returned as `ExecutionAborted`.
+    /// [`Self::recover`]. Invalid options, and neither a lease nor a
+    /// `stale_after`, are returned as [`StrataError::InvalidOptions`] (an
+    /// `ArgumentException` in .NET); a graph compiled without
+    /// [`CheckpointPolicy::EveryNode`](crate::graph::CheckpointPolicy::EveryNode)
+    /// as `ExecutionAborted`; a store error listing threads as
+    /// [`StrataError::Store`].
     pub async fn recover_stale<T>(
         &self,
         store: Arc<T>,
@@ -3482,8 +3478,8 @@ where
     where
         T: CheckpointStore + CheckpointQuery + 'static,
     {
-        let refuse = |message: String| StrataError::ExecutionAborted(message);
-        check_limit(options.limit).map_err(|err| refuse(err.0))?;
+        let refuse = StrataError::InvalidOptions;
+        check_limit(options.limit).map_err(|err| refuse(err.message().to_string()))?;
         options.config.validate().map_err(refuse)?;
         if options.max_recoveries == Some(0) {
             return Err(refuse("max_recoveries must be at least 1".to_string()));
@@ -3492,7 +3488,7 @@ where
             return Err(refuse("max_concurrency must be at least 1".to_string()));
         }
         if !self.durable() {
-            return Err(refuse(NOT_DURABLE.to_string()));
+            return Err(StrataError::ExecutionAborted(NOT_DURABLE.to_string()));
         }
         // Without leases the age of a running checkpoint is the only sign
         // that its run died, and only the caller knows how long its nodes take.
@@ -3562,7 +3558,7 @@ where
                 Err(err) => {
                     // The recoveries in flight finish first.
                     while running.next().await.is_some() {}
-                    return Err(refuse(err.0));
+                    return Err(StrataError::Store(err));
                 }
             };
             for thread in page.threads {
@@ -3632,7 +3628,7 @@ where
         // claims.
         match store.get_lease(thread_id).await {
             Ok(None) => {}
-            Err(err) if err.0 == NO_LEASES => {}
+            Err(err) if err.message() == NO_LEASES => {}
             Ok(Some(live)) => {
                 return skip(format!(
                     "it is held by '{}' until {}",
@@ -3640,7 +3636,7 @@ where
                     wake_text(live.expires_at)
                 ));
             }
-            Err(err) => return skip(format!("its lease can't be read: {}", err.0)),
+            Err(err) => return skip(format!("its lease can't be read: {}", err.message())),
         }
         // With a scheduler, a slot first (design/40-Run-Scheduler.md).
         let mut config = options.config.clone();
@@ -3655,7 +3651,7 @@ where
         let mut latest = match load_checkpoint(store, thread_id).await {
             Ok(Some(latest)) => latest,
             Ok(None) => return skip("it has no checkpoint".to_string()),
-            Err(err) => return skip(format!("its checkpoint can't be loaded: {}", err.0)),
+            Err(err) => return skip(format!("its checkpoint can't be loaded: {}", err.message())),
         };
         let checkpoint = &latest.checkpoint;
         if !schema::is_supported_checkpoint_version(&checkpoint.schema_version) {
@@ -3809,7 +3805,7 @@ where
     /// A library call: the application calls it on its own cadence (no hosted
     /// service). A panic from a woken run propagates, as from
     /// [`Self::resume`]. A store error listing threads is returned as
-    /// `ExecutionAborted`.
+    /// [`StrataError::Store`].
     pub async fn wake_due<T>(
         &self,
         store: Arc<T>,
@@ -3825,7 +3821,8 @@ where
     /// every pair of [`WakeOptions::with_metadata`] (a store holds many graphs'
     /// threads), at most [`WakeOptions::with_limit`] of them, each run with
     /// [`WakeOptions::with_config`]'s config (whose token is also checked
-    /// between threads). An invalid limit or config refuses the call.
+    /// between threads). An invalid limit or config refuses the call with
+    /// [`StrataError::InvalidOptions`] (an `ArgumentException` in .NET).
     pub async fn wake_due_with<T>(
         &self,
         store: Arc<T>,
@@ -3835,8 +3832,8 @@ where
     where
         T: CheckpointStore + CheckpointQuery + 'static,
     {
-        let refuse = |message: String| StrataError::ExecutionAborted(message);
-        check_limit(options.limit).map_err(|err| refuse(err.0))?;
+        let refuse = StrataError::InvalidOptions;
+        check_limit(options.limit).map_err(|err| refuse(err.message().to_string()))?;
         options.config.validate().map_err(refuse)?;
         let due = timestamp_text(now);
         let as_store: Arc<dyn CheckpointStore> = store.clone();
@@ -3874,7 +3871,7 @@ where
             let page = store
                 .list_threads(&query)
                 .await
-                .map_err(|err| refuse(err.0))?;
+                .map_err(StrataError::Store)?;
             for thread in page.threads {
                 if report.woken.len() + report.skipped.len() >= options.limit || cancelled() {
                     return Ok(report);
@@ -3934,9 +3931,10 @@ where
                     .push(skip("it has no checkpoint".to_string()));
             }
             Err(err) => {
-                return report
-                    .skipped
-                    .push(skip(format!("its checkpoint can't be loaded: {}", err.0)));
+                return report.skipped.push(skip(format!(
+                    "its checkpoint can't be loaded: {}",
+                    err.message()
+                )));
             }
         };
         let checkpoint = &latest.checkpoint;
@@ -4085,7 +4083,7 @@ async fn end_on_timeout<S: DeserializeOwned>(
                 "thread '{thread_id}' changed before its timeout could end it: another driver got there first"
             )))
         }
-        Err(err) => GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+        Err(err) => GraphExecutionResult::failed(StrataError::Store(err)),
     }
 }
 

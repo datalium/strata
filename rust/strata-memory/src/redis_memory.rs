@@ -223,13 +223,15 @@ impl RedisMemoryOptions {
     /// Refuses options no store can open with, before anything connects.
     fn check(&self) -> Result<(), MemoryStoreError> {
         if !(1..=MAX_DIMENSIONS).contains(&self.dimensions) {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "a memory store has 1 to {MAX_DIMENSIONS} dimensions, not {}",
                 self.dimensions
             )));
         }
         if self.prefix.is_empty() {
-            return Err(MemoryStoreError("the memory prefix is empty".to_string()));
+            return Err(MemoryStoreError::new(
+                "the memory prefix is empty".to_string(),
+            ));
         }
         Ok(())
     }
@@ -1616,7 +1618,7 @@ mod tests {
     #[test]
     fn options_no_store_can_open_with_are_refused() {
         assert_eq!(
-            RedisMemoryOptions::new(0).check().unwrap_err().0,
+            RedisMemoryOptions::new(0).check().unwrap_err().message(),
             "a memory store has 1 to 16000 dimensions, not 0"
         );
         assert_eq!(
@@ -1624,7 +1626,7 @@ mod tests {
                 .with_prefix("")
                 .check()
                 .unwrap_err()
-                .0,
+                .message(),
             "the memory prefix is empty"
         );
         let options = RedisMemoryOptions::new(768);

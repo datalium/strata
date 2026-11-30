@@ -18,7 +18,7 @@ use datalium_strata::memory::{
     Embedding, InMemoryMemoryStore, MemoryKey, MemoryQuery, MemoryRecord, MemoryStore,
 };
 use datalium_strata_host::{
-    Host, HostError, MemoryIndexSettings, MemoryRetentionDriver, MemorySettings, PostgresSettings,
+    Host, MemoryIndexSettings, MemoryRetentionDriver, MemorySettings, PostgresSettings,
     RedisSettings, SqliteSettings, StrataSettings,
 };
 use datalium_strata_memory::{Clock, MemoryIndex};
@@ -248,10 +248,13 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
     let no_dimensions = "Strata's memory store has no dimensions: set memory.dimensions";
 
     assert_eq!(
-        settings.memory.open_in_memory().err().unwrap().0,
+        settings.memory.open_in_memory().err().unwrap().message(),
         no_dimensions
     );
-    assert_eq!(memory(0).open_in_memory().err().unwrap().0, no_dimensions);
+    assert_eq!(
+        memory(0).open_in_memory().err().unwrap().message(),
+        no_dimensions
+    );
     assert_eq!(
         settings
             .postgres
@@ -259,7 +262,7 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
             .await
             .err()
             .unwrap()
-            .0,
+            .message(),
         no_dimensions
     );
     assert_eq!(
@@ -269,7 +272,7 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
             .await
             .err()
             .unwrap()
-            .0,
+            .message(),
         no_dimensions
     );
     assert_eq!(
@@ -278,7 +281,7 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
             .open_memory(&settings.memory)
             .err()
             .unwrap()
-            .0,
+            .message(),
         no_dimensions
     );
 
@@ -290,7 +293,7 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
             .await
             .err()
             .unwrap()
-            .0,
+            .message(),
         "Strata's Postgres store has no url: set postgres.url"
     );
     assert_eq!(
@@ -300,22 +303,27 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
             .await
             .err()
             .unwrap()
-            .0,
+            .message(),
         "Strata's Redis store has no url: set redis.url"
     );
     assert_eq!(
-        settings.sqlite.open_memory(&memory(3)).err().unwrap().0,
+        settings
+            .sqlite
+            .open_memory(&memory(3))
+            .err()
+            .unwrap()
+            .message(),
         "Strata's SQLite store has no file: set sqlite.path"
     );
 
     let mut flat = memory(3);
     flat.index.kind = "flat".to_string();
     assert_eq!(
-        flat.open_in_memory().err().unwrap().0,
+        flat.open_in_memory().err().unwrap().message(),
         "Strata's memory index kind 'flat' is unknown: use none or hnsw"
     );
     assert_eq!(
-        memory(16_001).open_in_memory().err().unwrap().0,
+        memory(16_001).open_in_memory().err().unwrap().message(),
         "a memory store has 1 to 16000 dimensions, not 16001"
     );
 }
@@ -368,7 +376,12 @@ async fn the_sqlite_memory_store_shares_the_checkpoint_store_s_file_and_keeps_it
 
         // The table was made with 3 dimensions.
         settings.dimensions = Some(4);
-        let refused = sqlite.open_memory(&settings).err().unwrap().0;
+        let refused = sqlite
+            .open_memory(&settings)
+            .err()
+            .unwrap()
+            .message()
+            .to_string();
         assert!(refused.contains("3 dimensions"), "{refused}");
     }
     let _ = std::fs::remove_file(&path);
@@ -573,8 +586,11 @@ async fn the_memory_retention_driver_purges_one_tenant_when_told() {
 async fn a_memory_retention_driver_without_what_it_needs_stops_the_host_from_starting() {
     let store = Arc::new(InMemoryMemoryStore::new(3));
     let refusal = async |host: Host| -> String {
-        let HostError(refusal) = host.run(CancellationToken::new()).await.unwrap_err();
-        refusal
+        host.run(CancellationToken::new())
+            .await
+            .unwrap_err()
+            .message()
+            .to_string()
     };
     let year = Duration::from_secs(365 * 86_400);
 

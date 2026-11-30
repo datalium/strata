@@ -775,7 +775,7 @@ async fn missing_or_tampered(backend: Backend) {
     backend.put_own_blob("t", &hash, br#"{"log":"tampered"}"#);
     let mismatch = store.load("t").await.unwrap_err();
     assert_eq!(
-        mismatch.0,
+        mismatch.message(),
         format!(
             "checkpoint 't' #0 refers to blob {hash} at 'evidence', whose content doesn't match"
         )
@@ -800,7 +800,7 @@ async fn missing_or_tampered(backend: Backend) {
     }
     let missing = store.load("t").await.unwrap_err();
     assert_eq!(
-        missing.0,
+        missing.message(),
         format!(
             "checkpoint 't' #0 refers to blob {hash} at 'evidence', which the blob store doesn't have"
         )
@@ -844,7 +844,9 @@ async fn a_blob_missing_from_a_filesystem_blob_store_fails_the_load() {
     std::fs::remove_dir_all(files.thread_directory("t")).unwrap();
     let missing = store.load("t").await.unwrap_err();
     assert!(
-        missing.0.ends_with("which the blob store doesn't have"),
+        missing
+            .message()
+            .ends_with("which the blob store doesn't have"),
         "{missing:?}"
     );
 }

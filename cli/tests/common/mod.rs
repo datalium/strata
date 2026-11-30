@@ -46,12 +46,15 @@ pub async fn seed(storage: &str) -> Seed {
 impl Seed {
     /// Appends `checkpoint` to its thread's log and returns its sequence.
     pub async fn insert(&self, checkpoint: &Checkpoint) -> Result<i64, String> {
-        self.store.save(checkpoint.clone()).await.map_err(|e| e.0)?;
+        self.store
+            .save(checkpoint.clone())
+            .await
+            .map_err(|e| e.to_string())?;
         let latest = self
             .store
             .load_latest(&checkpoint.thread_id)
             .await
-            .map_err(|e| e.0)?;
+            .map_err(|e| e.to_string())?;
         Ok(latest.and_then(|latest| latest.sequence).unwrap_or(0))
     }
 
@@ -66,7 +69,7 @@ impl Seed {
             .store
             .try_acquire_lease(thread_id, owner, ttl)
             .await
-            .map_err(|e| e.0)?;
+            .map_err(|e| e.to_string())?;
         Ok(attempt.acquired())
     }
 }

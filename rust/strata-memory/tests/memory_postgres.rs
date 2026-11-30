@@ -220,7 +220,7 @@ async fn a_table_made_with_other_dimensions_is_refused() {
         .err()
         .expect("other dimensions");
     assert_eq!(
-        err.0,
+        err.message(),
         "memory was created with 768 dimensions, and this store was opened with 1536"
     );
 }
@@ -296,7 +296,7 @@ async fn a_newer_database_is_refused() {
         .err()
         .expect("a newer database");
     assert_eq!(
-        err.0,
+        err.message(),
         "database is at memory schema version 2, and this build knows 1: upgrade the runtime"
     );
     // Refused unchanged.
@@ -313,7 +313,7 @@ async fn a_store_that_does_not_migrate_refuses_a_database_that_is_behind() {
 
     let err = open(&sandbox, checking()).await.err().expect("behind");
     assert_eq!(
-        err.0,
+        err.message(),
         "database is at memory schema version 0, and this build needs 1: run its migration"
     );
     // It changed nothing.
@@ -340,7 +340,7 @@ async fn a_store_that_does_not_migrate_refuses_a_database_that_is_behind() {
         .err()
         .expect("no table");
     assert_eq!(
-        err.0,
+        err.message(),
         "the memory table 'memory_other' doesn't exist: run its migration"
     );
     assert!(!table_exists(&sandbox, "memory_other"));

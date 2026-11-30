@@ -129,7 +129,7 @@ impl SqliteMemoryOptions {
     /// Refuses options no store can open with, before the file is touched.
     fn check(&self) -> Result<(), MemoryStoreError> {
         if !(1..=MAX_DIMENSIONS).contains(&self.dimensions) {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "a memory store has 1 to {MAX_DIMENSIONS} dimensions, not {}",
                 self.dimensions
             )));
@@ -142,7 +142,7 @@ impl SqliteMemoryOptions {
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         if !identifier {
-            return Err(MemoryStoreError(format!(
+            return Err(MemoryStoreError::new(format!(
                 "the memory table '{table}' isn't a lowercase SQL name"
             )));
         }
@@ -322,10 +322,10 @@ impl SqliteMemoryStore {
             move || {
                 let mut conn = conn
                     .lock()
-                    .map_err(|_| MemoryStoreError("memory store lock poisoned".to_string()))?;
+                    .map_err(|_| MemoryStoreError::new("memory store lock poisoned".to_string()))?;
                 work(&mut conn, &sql)
             },
-            MemoryStoreError,
+            MemoryStoreError::new,
         )
     }
 
@@ -507,7 +507,7 @@ type VecInit =
 /// answer.
 fn register_sqlite_vec(conn: &Connection) -> Result<(), MemoryStoreError> {
     let missing = |reason: String| {
-        MemoryStoreError(format!(
+        MemoryStoreError::new(format!(
             "memory on SQLite needs the sqlite-vec extension: {reason}"
         ))
     };
@@ -564,7 +564,7 @@ fn migrate(conn: &mut Connection, sql: &Sql, dimensions: usize) -> Result<(), Me
         .map_err(sqlite_err)?
         .unwrap_or(0);
     if found > known {
-        return Err(MemoryStoreError(schema_versions::newer(
+        return Err(MemoryStoreError::new(schema_versions::newer(
             schema_versions::MEMORY,
             found,
             known,
@@ -600,7 +600,7 @@ fn migrate(conn: &mut Connection, sql: &Sql, dimensions: usize) -> Result<(), Me
         )
         .map_err(sqlite_err)?;
     if recorded != dimensions as i64 {
-        return Err(MemoryStoreError(format!(
+        return Err(MemoryStoreError::new(format!(
             "memory was created with {recorded} dimensions, and this store was opened with {dimensions}"
         )));
     }
@@ -608,7 +608,7 @@ fn migrate(conn: &mut Connection, sql: &Sql, dimensions: usize) -> Result<(), Me
 }
 
 fn sqlite_err(err: rusqlite::Error) -> MemoryStoreError {
-    MemoryStoreError(err.to_string())
+    MemoryStoreError::new(err.to_string()).with_source(err)
 }
 
 /// Each metadata pair's key and value, as parameters.
@@ -751,7 +751,8 @@ mod tests {
 
     #[test]
     fn options_no_store_can_open_with_are_refused() {
-        let refusal = |options: SqliteMemoryOptions| options.check().unwrap_err().0;
+        let refusal =
+            |options: SqliteMemoryOptions| options.check().unwrap_err().message().to_string();
         assert_eq!(
             refusal(SqliteMemoryOptions::new(0)),
             "a memory store has 1 to 16000 dimensions, not 0"

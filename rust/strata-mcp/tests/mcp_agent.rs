@@ -1,7 +1,7 @@
 //! An MCP tool used by an agent (`design/50-MCP-Client.md`, "Results" and
 //! "Errors"): a tool's own error reaches the model as `{"error": …}` and
-//! the agent goes on; a transport failure fails the node, transient through
-//! `mcp_fault_classifier`. Mirrors .NET's `McpAgentTests`.
+//! the agent goes on; a transport failure fails the node, transient by
+//! default. Mirrors .NET's `McpAgentTests`.
 
 mod support;
 
@@ -10,15 +10,14 @@ use std::sync::{Arc, Mutex};
 
 use datalium_strata::BoxFuture;
 use datalium_strata::context::NodeContext;
+use datalium_strata::graph::NodeError;
 use datalium_strata::observability::ToolCallResult;
 use datalium_strata::tools::ToolRegistry;
 use datalium_strata_ai::{
     Agent, AgentOptions, ChatClient, ChatError, ChatRequest, ChatResponse, ChatStream, ChatUpdate,
     ChatUpdates, Message, Role,
 };
-use datalium_strata_mcp::{
-    McpClient, McpRegistryExt, McpServer, McpToolOptions, mcp_fault_classifier,
-};
+use datalium_strata_mcp::{McpClient, McpRegistryExt, McpServer, McpToolOptions};
 use support::server::{Era, Script, serve};
 
 /// A model that asks for one tool call per scripted turn, then answers.
@@ -127,7 +126,7 @@ async fn a_tool_s_own_error_reaches_the_model_and_the_agent_goes_on() {
 }
 
 #[tokio::test]
-async fn a_transport_failure_fails_the_node_transient_with_the_classifier() {
+async fn a_transport_failure_fails_the_node_transient_by_default() {
     let script = Script::new(Era::Modern);
     let registry = Arc::new(tools(&script).await);
 
@@ -141,20 +140,22 @@ async fn a_transport_failure_fails_the_node_transient_with_the_classifier() {
         .await
         .err()
         .unwrap();
-    assert!(!error.is_transient(), "{error:?}");
+    assert!(error.is_transient(), "{error:?}");
+    assert!(error.message().contains("isn't JSON"), "{error:?}");
 
+    // A fault classifier is asked first, and can say otherwise.
     let script = Script::new(Era::Modern);
     let registry = Arc::new(tools(&script).await);
     let classified = Agent::<String>::new(
         model(vec![Some(("fx.garbage", "{}"))]),
         registry,
-        AgentOptions::new("a").with_fault_classifier(mcp_fault_classifier),
+        AgentOptions::new("a")
+            .with_fault_classifier(|_| Some(NodeError::Fatal("never retried".into()))),
     );
     let error = classified
         .run(vec![Message::user("?")], &NodeContext::new("t", "N"))
         .await
         .err()
         .unwrap();
-    assert!(error.is_transient(), "{error:?}");
-    assert!(error.message().contains("isn't JSON"), "{error:?}");
+    assert!(!error.is_transient(), "{error:?}");
 }

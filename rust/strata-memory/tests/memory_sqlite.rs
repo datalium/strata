@@ -242,7 +242,7 @@ async fn a_table_made_with_other_dimensions_is_refused() {
         .err()
         .expect("other dimensions");
     assert_eq!(
-        err.0,
+        err.message(),
         "memory was created with 768 dimensions, and this store was opened with 1536"
     );
 }
@@ -304,7 +304,7 @@ async fn a_newer_file_is_refused_unchanged() {
         .err()
         .expect("a newer file");
     assert_eq!(
-        err.0,
+        err.message(),
         "database is at memory schema version 2, and this build knows 1: upgrade the runtime"
     );
     assert_eq!(version(&raw(&file), "memory"), Some(2));
@@ -405,7 +405,7 @@ async fn bad_options_are_refused_before_the_file_is_made() {
         .err()
         .expect("a bad table");
     assert_eq!(
-        err.0,
+        err.message(),
         "the memory table 'Memory' isn't a lowercase SQL name"
     );
     assert!(!file.path().exists());

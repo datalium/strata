@@ -211,7 +211,10 @@ async fn read_only() -> TestResult {
         .save(latest)
         .await
         .expect_err("a read-only store refuses a save");
-    assert_eq!(refused.0, "the store was opened read-only: save is refused");
+    assert_eq!(
+        refused.message(),
+        "the store was opened read-only: save is refused"
+    );
     drop(store);
 
     // Opening, listing, loading and the refused save left the file as it was.
@@ -223,7 +226,7 @@ async fn read_only() -> TestResult {
         .err()
         .expect("a missing file is refused");
     assert_eq!(
-        not_there.0,
+        not_there.message(),
         format!(
             "no SQLite store at '{}': the file doesn't exist",
             missing.display()

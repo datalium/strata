@@ -76,7 +76,7 @@ async fn open() -> TestResult {
         panic!("a file a newer version wrote is refused");
     };
     assert_eq!(
-        refused.0,
+        refused.message(),
         "database is at checkpoints schema version 3, and this build knows 2: upgrade the runtime"
     );
     Ok(())
@@ -156,7 +156,7 @@ async fn host_settings() -> TestResult {
         panic!("a store with no file is refused");
     };
     assert_eq!(
-        refused.0,
+        refused.message(),
         "Strata's SQLite store has no file: set sqlite.path"
     );
     Ok(())
@@ -215,7 +215,7 @@ async fn read_only() -> TestResult {
     .err()
     .expect("a missing blob directory is refused");
     assert_eq!(
-        refused.0,
+        refused.message(),
         format!("blob directory '{}' doesn't exist", no_blobs.display())
     );
 
@@ -225,7 +225,7 @@ async fn read_only() -> TestResult {
         SqliteCheckpointStore::open_read_only(path, SqliteStoreOptions::new())
             .err()
             .expect("the file is refused")
-            .0
+            .to_string()
     };
     let execute = |path: &Path, sql: &str| {
         rusqlite::Connection::open(path)

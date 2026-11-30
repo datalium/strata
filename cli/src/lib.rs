@@ -253,5 +253,5 @@ fn parse_meta(pair: &str) -> Result<(String, String), String> {
 
 /// An RFC 3339 time for `--due-by`, e.g. `2026-10-06T12:00:00Z`.
 fn parse_time(text: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
-    datalium_strata::store::parse_timestamp(text).map_err(|err| err.0)
+    datalium_strata::store::parse_timestamp(text).map_err(|err| err.to_string())
 }

@@ -38,12 +38,8 @@ async fn open() -> TestResult {
     // docs:hide
     let url = sandbox.instead_of(url);
     // docs:show
-    let checkpoints = Arc::new(
-        PostgresCheckpointStore::connect(url)
-            .await
-            .map_err(|e| e.0)?,
-    );
-    let history = PostgresHistoryStore::connect(url).await.map_err(|e| e.0)?;
+    let checkpoints = Arc::new(PostgresCheckpointStore::connect(url).await?);
+    let history = PostgresHistoryStore::connect(url).await?;
 
     let initial = Refund {
         customer: "acme".into(),
@@ -56,8 +52,7 @@ async fn open() -> TestResult {
             "refund-1042",
             ChatMessage::new(MessageRole::User, "Refund order 1042"),
         )
-        .await
-        .map_err(|e| e.0)?;
+        .await?;
 
     match result {
         GraphExecutionResult::Interrupted { suspended_node, .. } => {
@@ -95,9 +90,7 @@ async fn tls() -> TestResult {
     let connector = postgres_native_tls::MakeTlsConnector::new(native_tls::TlsConnector::new()?);
     let (client, connection) = tokio_postgres::connect(config, connector).await?;
     tokio::spawn(connection);
-    let checkpoints = PostgresCheckpointStore::from_client(client)
-        .await
-        .map_err(|e| e.0)?;
+    let checkpoints = PostgresCheckpointStore::from_client(client).await?;
     // docs:end guides/persistence/postgres/tls
 
     let checkpoints = Arc::new(checkpoints);
@@ -133,22 +126,18 @@ async fn auto_migrate() -> TestResult {
         panic!("a database that is behind is refused");
     };
     assert_eq!(
-        refused.0,
+        refused.message(),
         "database is at checkpoints schema version 0, and this build needs 2: run its migration"
     );
 
     // docs:begin guides/persistence/postgres/auto-migrate
     // The deploy step:
-    PostgresCheckpointStore::connect(url)
-        .await
-        .map_err(|e| e.0)?;
-    PostgresHistoryStore::connect(url).await.map_err(|e| e.0)?;
+    PostgresCheckpointStore::connect(url).await?;
+    PostgresHistoryStore::connect(url).await?;
 
     // The application:
     let options = PostgresStoreOptions::new().with_auto_migrate(false);
-    let checkpoints = PostgresCheckpointStore::connect_with(url, options)
-        .await
-        .map_err(|e| e.0)?;
+    let checkpoints = PostgresCheckpointStore::connect_with(url, options).await?;
     // docs:end guides/persistence/postgres/auto-migrate
 
     assert!(checkpoints.load("refund-1042").await?.is_none());
@@ -178,9 +167,7 @@ async fn retries() -> TestResult {
         )
         .with_pool_size(32)
         .with_group_commit(GroupCommit::new());
-    let checkpoints = PostgresCheckpointStore::connect_with(url, options)
-        .await
-        .map_err(|e| e.0)?;
+    let checkpoints = PostgresCheckpointStore::connect_with(url, options).await?;
     // docs:end guides/persistence/postgres/retries
 
     assert!(checkpoints.group_commits());
@@ -276,11 +263,7 @@ async fn resume() -> TestResult {
         }
         _ => println!("unexpected result"),
     }
-    for message in history
-        .get_history("refund-1042", 10)
-        .await
-        .map_err(|e| e.0)?
-    {
+    for message in history.get_history("refund-1042", 10).await? {
         println!("{:?}: {}", message.role, message.content);
     }
 
@@ -316,11 +299,8 @@ async fn read_only() -> TestResult {
         return Ok(());
     };
     {
-        let writable = Arc::new(
-            PostgresCheckpointStore::connect(sandbox.instead_of("postgres://"))
-                .await
-                .map_err(|e| e.0)?,
-        );
+        let writable =
+            Arc::new(PostgresCheckpointStore::connect(sandbox.instead_of("postgres://")).await?);
         let initial = Refund {
             customer: "acme".into(),
             amount: 120.0,
@@ -337,23 +317,29 @@ async fn read_only() -> TestResult {
     // docs:hide
     let url = sandbox.instead_of(url);
     // docs:show
-    let store = PostgresCheckpointStore::connect_read_only(url, PostgresStoreOptions::new())
-        .await
-        .map_err(|e| e.0)?;
+    let store =
+        PostgresCheckpointStore::connect_read_only(url, PostgresStoreOptions::new()).await?;
     // docs:end guides/persistence/postgres/read-only
 
     assert!(store.is_read_only());
     let latest = store
         .load("refund-1042")
-        .await
-        .map_err(|e| e.0)?
+        .await?
         .expect("the thread is there");
     assert_eq!(
-        store.save(latest).await.expect_err("a save is refused").0,
+        store
+            .save(latest)
+            .await
+            .expect_err("a save is refused")
+            .message(),
         "the store was opened read-only: save is refused"
     );
     assert_eq!(
-        store.migrate().await.expect_err("a migration is refused").0,
+        store
+            .migrate()
+            .await
+            .expect_err("a migration is refused")
+            .message(),
         "the store was opened read-only: migrate is refused"
     );
     drop(store);
@@ -377,7 +363,7 @@ async fn read_only() -> TestResult {
     .err()
     .expect("a schema with no Strata log is refused");
     assert_eq!(
-        refused.0,
+        refused.message(),
         format!("'{database}' has no Strata checkpoint log")
     );
     empty.remove().await;

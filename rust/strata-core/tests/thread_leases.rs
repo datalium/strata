@@ -101,7 +101,7 @@ impl CheckpointStore for Wrapping {
     ) -> BoxFuture<'a, Result<Option<ThreadLease>, CheckpointStoreError>> {
         self.renewals.fetch_add(1, Ordering::SeqCst);
         if self.renewals_fail.load(Ordering::SeqCst) {
-            return Box::pin(std::future::ready(Err(CheckpointStoreError(
+            return Box::pin(std::future::ready(Err(CheckpointStoreError::new(
                 "the store is unreachable".to_string(),
             ))));
         }
@@ -1024,7 +1024,14 @@ async fn a_store_without_leases_refuses_a_run_with_one() {
         .run_with("t", wire_transfer(), store.clone(), leased("worker-1"))
         .await;
 
-    assert_eq!(refused(result), "this checkpoint store has no leases");
+    // The store's own refusal, as it gave it.
+    assert!(matches!(
+        result,
+        GraphExecutionResult::Failed {
+            error: StrataError::Store(ref error),
+            ..
+        } if error.message() == "this checkpoint store has no leases"
+    ));
     assert_eq!(ran.counts(), (0, 0));
     assert_eq!(store.load("t").await.unwrap(), None);
 

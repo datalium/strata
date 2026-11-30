@@ -16,7 +16,7 @@ use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
 use datalium_strata::context::{NodeContext, RunConfig};
 use datalium_strata::graph::{NodeError, StateGraph};
-use datalium_strata::memory::{InMemoryMemoryStore, MemoryKey, MemoryStore, MemoryStoreError};
+use datalium_strata::memory::{InMemoryMemoryStore, MemoryKey, MemoryStore};
 use datalium_strata::observability::{ModelCallResult, RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata_ai::{
     CallOptions, ChatError, ChatErrorKind, Embedder, EmbeddingRequest, EmbeddingResponse, Memory,
@@ -536,7 +536,7 @@ async fn a_blank_label_is_the_store_s_refusal_and_a_blank_default_model_names_no
             .await
             .unwrap_err();
         assert!(
-            matches!(&error, MemoryError::Store(MemoryStoreError(m)) if m == "the model is empty"),
+            matches!(&error, MemoryError::Store(e) if e.message() == "the model is empty"),
             "{error:?}"
         );
         let error = memory
@@ -616,8 +616,8 @@ async fn a_vector_the_store_can_t_hold_is_the_store_s_refusal() {
 
     assert!(matches!(
         &error,
-        MemoryError::Store(MemoryStoreError(message))
-            if message == "the vector has 3 dimensions, and this store has 2"
+        MemoryError::Store(e)
+            if e.message() == "the vector has 3 dimensions, and this store has 2"
     ));
     assert_eq!(
         error.to_string(),

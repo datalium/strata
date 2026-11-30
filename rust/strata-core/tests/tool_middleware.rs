@@ -182,10 +182,10 @@ struct Fail;
 impl ToolMiddleware for Fail {
     fn invoke<'a>(&'a self, call: ToolCall, _next: Next<'a>) -> BoxFuture<'a, Outcome> {
         Box::pin(async move {
-            Err(StrataError::ToolCallFailed {
-                tool: call.name().to_string(),
-                message: "the policy backend is down".to_string(),
-            })
+            Err(StrataError::tool_call_failed(
+                call.name(),
+                "the policy backend is down",
+            ))
         })
     }
 }
@@ -217,10 +217,10 @@ impl ToolMiddleware for Timeout {
             let tool = call.name().to_string();
             match tokio::time::timeout(self.0, next.run(call)).await {
                 Ok(result) => result,
-                Err(_) => Err(StrataError::ToolCallFailed {
+                Err(_) => Err(StrataError::tool_call_failed(
                     tool,
-                    message: format!("timed out after {:?}", self.0),
-                }),
+                    format!("timed out after {:?}", self.0),
+                )),
             }
         })
     }
@@ -281,10 +281,7 @@ impl ToolMiddleware for CancelThen {
                 reason: "no".to_string(),
             }
         } else {
-            StrataError::ToolCallFailed {
-                tool,
-                message: "stopped".to_string(),
-            }
+            StrataError::tool_call_failed(tool, "stopped")
         };
         Box::pin(std::future::ready(Err(error)))
     }
@@ -303,12 +300,7 @@ impl ToolMiddleware for BrokenAudit {
         call: &'a ToolCall,
         _refusal: &'a StrataError,
     ) -> BoxFuture<'a, Result<(), StrataError>> {
-        Box::pin(async move {
-            Err(StrataError::ToolCallFailed {
-                tool: call.name().to_string(),
-                message: "audit is down".to_string(),
-            })
-        })
+        Box::pin(async move { Err(StrataError::tool_call_failed(call.name(), "audit is down")) })
     }
 }
 

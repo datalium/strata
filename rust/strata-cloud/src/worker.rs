@@ -379,7 +379,7 @@ where
                     )
                     .await
             }
-            Err(err) => GraphExecutionResult::failed(StrataError::ExecutionAborted(err.0)),
+            Err(err) => GraphExecutionResult::failed(StrataError::Store(err)),
         };
         let outcome = match &result {
             GraphExecutionResult::Failed { error: err, .. } => {
@@ -391,10 +391,7 @@ where
                         code: None,
                         retry_after: None,
                         attempts: 1,
-                        cause: match err {
-                            StrataError::ExecutionAborted(message) => Some(message.clone()),
-                            other => Some(format!("{other:?}")),
-                        },
+                        cause: Some(err.to_string()),
                     });
                 }
                 if error::is_unauthorized(err) {

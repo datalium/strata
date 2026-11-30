@@ -1033,7 +1033,10 @@ async fn a_query_with_a_version_and_no_id_is_refused() {
 
     let refused = store.list_threads(&query).await.unwrap_err();
 
-    assert_eq!(refused.0, "a thread query's graph_version needs a graph_id");
+    assert_eq!(
+        refused.message(),
+        "a thread query's graph_version needs a graph_id"
+    );
 }
 
 #[tokio::test]

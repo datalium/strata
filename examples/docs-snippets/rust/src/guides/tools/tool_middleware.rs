@@ -179,10 +179,12 @@ impl ToolMiddleware for Timeout {
             // On expiry, the chain's future is dropped, and the tool's with it.
             match tokio::time::timeout(self.0, next.run(call)).await {
                 Ok(result) => result,
-                Err(_) => Err(StrataError::ToolCallFailed {
-                    message: format!("{tool} took longer than {:?}", self.0),
-                    tool,
-                }),
+                // Transient: an agent's node retries it, as .NET's TimeoutException.
+                Err(_) => Err(StrataError::tool_call_failed_transient(
+                    &tool,
+                    format!("{tool} took longer than {:?}", self.0),
+                    None,
+                )),
             }
         })
     }
@@ -208,14 +210,12 @@ impl ToolMiddleware for ConcurrencyLimit {
     ) -> BoxFuture<'a, Result<String, StrataError>> {
         Box::pin(async move {
             // The slot is held until the chain returns or is dropped.
-            let _slot = self
-                .0
-                .acquire()
-                .await
-                .map_err(|_| StrataError::ToolCallFailed {
-                    tool: call.name().to_string(),
-                    message: "the concurrency limit was closed".to_string(),
-                })?;
+            let _slot = self.0.acquire().await.map_err(|_| {
+                StrataError::tool_call_failed(
+                    call.name().to_string(),
+                    "the concurrency limit was closed".to_string(),
+                )
+            })?;
             next.run(call).await
         })
     }
