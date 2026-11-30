@@ -4,7 +4,6 @@ using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 
 namespace Datalium.Strata.Tests;
 

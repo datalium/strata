@@ -1,14 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 
 namespace Datalium.Strata.Tests;
 
 /// <summary>
-/// <see cref="EfCoreCheckpointStore"/> writes the shared SQLite checkpoint log (see
+/// <see cref="SqliteCheckpointStore"/> writes the shared SQLite checkpoint log (see
 /// <c>schema/README.md</c>, "SQLite checkpoint log"), the same table <c>strata-memory</c>'s
 /// <c>SqliteCheckpointStore</c> and the <c>strata</c> CLI create. Each language's tests compare
 /// its table and its raw row against the same two fixtures
@@ -58,10 +57,9 @@ public sealed class CheckpointLogLayoutTests : IDisposable
         };
     }
 
-    private EfCoreCheckpointStore OpenStore()
+    private SqliteCheckpointStore OpenStore()
     {
-        var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={_path}").Options;
-        return new EfCoreCheckpointStore(new CheckpointDbContext(options));
+        return new SqliteCheckpointStore(SqliteFiles.Open(_path));
     }
 
     private SqliteConnection OpenRaw()

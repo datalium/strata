@@ -151,7 +151,7 @@ The blueprint above is the design intent. What is actually built differs in shap
 | Backend | Rust (`strata-memory`) | C# (`Datalium.Strata.Storage`) |
 |---|---|---|
 | In-memory | `InMemoryHistoryStore`, `InMemoryCheckpointStore` | same names |
-| SQLite | `SqliteHistoryStore`, `SqliteCheckpointStore` (`rusqlite`) | `EfCoreHistoryStore`, `EfCoreCheckpointStore` (EF Core) |
+| SQLite | `SqliteHistoryStore`, `SqliteCheckpointStore` (`rusqlite`) | `Sqlite.{SqliteHistoryStore, SqliteCheckpointStore}` (Microsoft.Data.Sqlite; EF Core under the checkpoint store, not in its API) |
 | Postgres | `postgres_store::{PostgresHistoryStore, PostgresCheckpointStore}` (`tokio-postgres`) | `Postgres.{PostgresHistoryStore, PostgresCheckpointStore}` (plain Npgsql) |
 | Redis | `redis_store::{RedisHistoryStore, RedisCheckpointStore}` (async `redis` crate) | `Redis.{RedisHistoryStore, RedisCheckpointStore}` (StackExchange.Redis) |
 
@@ -163,7 +163,7 @@ The traits needed **no changes** to admit a backend that is not SQL-shaped — t
 
 - Every store is **async** in both runtimes since SG-11 (`design/19-Async-Queryable-Store.md`): Rust's `CheckpointStore` and `HistoryStore` return boxed futures (a blocking store is wrapped in `BlockingCheckpointStore` / `BlockingHistoryStore`), and .NET's `ICheckpointStore` gained `SaveAsync` / `LoadAsync` beside its synchronous members. Every checkpoint store also implements the query port (`ICheckpointQuery` / `CheckpointQuery`): list threads with filters, and read a thread's log.
 - There is no `IMementoSink`, no Vault tier, and no ring buffer in front of a database.
-- The SQLite history stores are **not** cross-runtime (the EF Core one stores the role as `"User"`, Rust as `"user"`). The Postgres and Redis history stores are.
+- ~~The SQLite history stores are **not** cross-runtime (the EF Core one stores the role as `"User"`, Rust as `"user"`).~~ They are since `design/52`, fix PR 4 (2026-11-30): both write `history_records` with lowercase roles, and the .NET store migrates its old `"HistoryRecords"` table when it opens a file (`schema/README.md`, "SQLite history log"). Every history store is cross-runtime.
 
 **Not built:**
 

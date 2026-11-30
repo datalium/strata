@@ -6,7 +6,7 @@
 //! "SQLite checkpoint log") — the `checkpoints` table and its
 //! `checkpoint_threads` head table — and rows it writes must match the shared
 //! row fixtures, exactly as `Datalium.Strata.Storage`'s
-//! `EfCoreCheckpointStore` is held to them.
+//! `SqliteCheckpointStore` is held to them.
 
 mod common;
 

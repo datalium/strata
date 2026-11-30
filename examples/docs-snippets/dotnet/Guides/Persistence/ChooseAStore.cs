@@ -8,7 +8,6 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
 {
     // docs:begin guides/persistence/choose-a-store/in-memory
     using Datalium.Strata.Storage;
-    using Datalium.Strata.Storage.Memory;
 
     // docs:hide
     public partial class ChooseAStoreSamples
@@ -29,8 +28,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
 namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
 {
     // docs:begin guides/persistence/choose-a-store/sqlite
-    using Datalium.Strata.Storage.Memory;
-    using Microsoft.EntityFrameworkCore;
+    using Datalium.Strata.Storage.Sqlite;
 
     // docs:hide
     public partial class ChooseAStoreSamples
@@ -44,12 +42,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             // docs:hide
             path = file.Path;
             // docs:show
-            using var checkpoints = new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                    .UseSqlite($"Data Source={path}").Options));
-            using var history = new EfCoreHistoryStore(
-                new HistoryDbContext(new DbContextOptionsBuilder<HistoryDbContext>()
-                    .UseSqlite($"Data Source={path}").Options));
+            using var checkpoints = await SqliteCheckpointStore.OpenAsync(path);
+            using var history = await SqliteHistoryStore.OpenAsync(path);
             // docs:end guides/persistence/choose-a-store/sqlite
 
             // A missing file is created, and the two stores share it.
@@ -57,7 +51,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             await StoreChecks.PauseAndResumeAsync(checkpoints, history, "guides-persistence-choose-a-store-sqlite");
 
             // For tests, a SQLite database that lives in memory.
-            using var inMemory = EfCoreCheckpointStore.CreateInMemory();
+            using var inMemory = SqliteCheckpointStore.CreateInMemory();
             Assert.Null(await inMemory.LoadAsync("guides-persistence-choose-a-store-sqlite"));
         }
     }
@@ -82,8 +76,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             // docs:hide
             url = sandbox.ConnectionString;
             // docs:show
-            await using var checkpoints = await PostgresCheckpointStore.OpenAsync(url);
-            await using var history = await PostgresHistoryStore.OpenAsync(url);
+            await using var checkpoints = await PostgresCheckpointStore.ConnectAsync(url);
+            await using var history = await PostgresHistoryStore.ConnectAsync(url);
             // docs:end guides/persistence/choose-a-store/postgres
 
             await StoreChecks.PauseAndResumeAsync(checkpoints, history, "guides-persistence-choose-a-store-postgres");
@@ -136,7 +130,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             using var sandbox = new PostgresSandbox("choose_a_store_options");
             var url = sandbox.ConnectionString;
             // docs:show
-            await using var checkpoints = await PostgresCheckpointStore.OpenAsync(url, new PostgresStoreOptions
+            await using var checkpoints = await PostgresCheckpointStore.ConnectAsync(url, new PostgresStoreOptions
             {
                 GroupCommit = new GroupCommitOptions(),
                 Deltas = new DeltaOptions(),
@@ -144,7 +138,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             });
             // docs:end guides/persistence/choose-a-store/store-options
 
-            await using var history = await PostgresHistoryStore.OpenAsync(url);
+            await using var history = await PostgresHistoryStore.ConnectAsync(url);
             await StoreChecks.PauseAndResumeAsync(checkpoints, history, "guides-persistence-choose-a-store-options");
         }
     }
@@ -154,7 +148,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
 {
     // docs:begin guides/persistence/choose-a-store/read-only
     using Datalium.Strata.Interruption;
-    using Datalium.Strata.Storage.Memory;
+    using Datalium.Strata.Storage.Sqlite;
 
     // docs:hide
     using System.Security.Cryptography;
@@ -173,7 +167,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             // docs:hide
             path = file.Path;
             // docs:show
-            using var store = await EfCoreCheckpointStore.OpenReadOnlyAsync(path);
+            using var store = await SqliteCheckpointStore.OpenReadOnlyAsync(path);
 
             var waiting = await store.ListThreadsAsync(new ThreadQuery
             {
@@ -208,7 +202,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
             // A missing file is refused, and not created.
             var missing = path + ".missing";
             var notThere = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => EfCoreCheckpointStore.OpenReadOnlyAsync(missing));
+                () => SqliteCheckpointStore.OpenReadOnlyAsync(missing));
             Assert.Equal($"no SQLite store at '{missing}': the file doesn't exist", notThere.Message);
             Assert.False(File.Exists(missing));
         }
@@ -227,9 +221,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
     using Datalium.Strata.Graph;
     using Datalium.Strata.Interruption;
     using Datalium.Strata.Memory;
-    using Datalium.Strata.Storage.Memory;
-    using Microsoft.Data.Sqlite;
-    using Microsoft.EntityFrameworkCore;
+    using Datalium.Strata.Storage.Sqlite;
 
     internal sealed record Refund(string Customer, decimal Amount, string Status);
 
@@ -241,9 +233,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
         /// </summary>
         public static async Task PauseAsync(string path, string threadId)
         {
-            using var writable = new EfCoreCheckpointStore(
-                new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                    .UseSqlite($"Data Source={path}").Options));
+            using var writable = await SqliteCheckpointStore.OpenAsync(path);
             var paused = await RefundGraph().RunAsync(threadId, new Refund("acme", 120m, "new"), writable);
             Assert.IsType<GraphExecutionResult<Refund>.Interrupted>(paused);
         }
@@ -282,12 +272,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.ChooseAStore
         public string Path { get; } =
             System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"docs-choose-a-store-{Guid.NewGuid():N}.sqlite");
 
-        public void Dispose()
-        {
-            // Microsoft.Data.Sqlite pools connections, which keeps the file open after a store is disposed.
-            SqliteConnection.ClearAllPools();
-            File.Delete(Path);
-        }
+        public void Dispose() => File.Delete(Path);
     }
 
     /// <summary>

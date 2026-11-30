@@ -1,14 +1,15 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
+using Datalium.Strata.Memory;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Datalium.Strata.Tests.Backends;
@@ -18,7 +19,8 @@ namespace Datalium.Strata.Tests.Backends;
 /// <c>schema/fixtures/cross-engine/scenario.json</c>): one engine writes a SQLite file and a Postgres schema at the
 /// checkpoints component's schema version 1, holding a checkpoint at every engine-visible version, and another at
 /// the current version written with deltas and offload; the other engine opens them with its current stores,
-/// migrates the older one, reads every checkpoint and resumes threads to the end. Mirrors <c>strata-memory</c>'s
+/// migrates the older one, reads every checkpoint and resumes threads to the end. It also writes a SQLite history file,
+/// and one as a .NET build before <c>1.0.0-rc.1</c> left it, for the other engine to read and migrate. Mirrors <c>strata-memory</c>'s
 /// <c>tests/cross_engine.rs</c>; keep the two in step.
 /// <para>
 /// <c>STRATA_INTEROP_DIR</c> names the directory the engines share and <c>STRATA_INTEROP_STEP</c> what this run
@@ -91,11 +93,7 @@ public sealed class CrossEngineTests
             return Task.CompletedTask;
         }
 
-        public override Task<IStore> OpenAsync() => Task.FromResult<IStore>(new Store(new EfCoreCheckpointStore(
-            new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options),
-            ownedConnection: null,
-            timeProvider: null,
-            new SqliteStoreOptions { Deltas = new DeltaOptions(), Offload = new OffloadOptions { Threshold = Threshold } })));
+        public override async Task<IStore> OpenAsync() => new Store(await SqliteCheckpointStore.OpenAsync(path, new SqliteStoreOptions { Deltas = new DeltaOptions(), Offload = new OffloadOptions { Threshold = Threshold } }));
 
         public override async Task ExecuteAsync(string sql)
         {
@@ -584,6 +582,171 @@ public sealed class CrossEngineTests
         Assert.Equal(CheckpointStatus.Completed, (await store.LoadAsync(threadId))!.Status);
     }
 
+    // --- The history files ---
+
+    /// <summary>The file <paramref name="name"/> (<c>history.database</c> or <c>history.legacy.database</c>) names for <paramref name="engine"/>, in <paramref name="dir"/>.</summary>
+    private static string HistoryFile(string dir, JsonNode name, string engine) =>
+        Path.Combine(dir, name.GetValue<string>().Replace("{engine}", engine));
+
+    /// <summary>A scenario message as the engine's own.</summary>
+    private static ChatMessage ChatMessageOf(JsonNode message) => new(
+        HistoryRoles.Parse(message["role"]!.GetValue<string>()),
+        message["content"]!.GetValue<string>().AsMemory(),
+        DateTimeOffset.Parse(message["timestamp"]!.GetValue<string>(), CultureInfo.InvariantCulture));
+
+    private static async Task<List<(MessageRole Role, string Content, DateTimeOffset Timestamp)>> HistoryAsync(
+        IHistoryStore store, string sessionId, int limit = 100)
+    {
+        var read = new List<(MessageRole, string, DateTimeOffset)>();
+        await foreach (var message in store.GetHistoryAsync(sessionId, limit))
+        {
+            read.Add((message.Role, message.Content.ToString(), message.Timestamp));
+        }
+
+        return read;
+    }
+
+    private static (MessageRole, string, DateTimeOffset) Expected(JsonNode message)
+    {
+        var expected = ChatMessageOf(message);
+        return (expected.Role, expected.Content.ToString(), expected.Timestamp);
+    }
+
+    /// <summary>
+    /// Checks that every session of <paramref name="sessions"/> reads back from <paramref name="store"/> as the scenario
+    /// says: role, content and the timestamp as an instant (<see cref="DateTimeOffset"/> equality compares instants).
+    /// </summary>
+    private static async Task AssertSessionsAsync(IHistoryStore store, JsonNode sessions)
+    {
+        foreach (var session in sessions.AsArray())
+        {
+            var sessionId = session!["session_id"]!.GetValue<string>();
+            var expected = session["messages"]!.AsArray().Select(m => Expected(m!)).ToList();
+            Assert.Equal(expected, await HistoryAsync(store, sessionId));
+        }
+    }
+
+    /// <summary>
+    /// The <c>history</c> component's recorded version, the <c>history_records</c> columns in the shape of
+    /// <c>history-log/sqlite-columns.json</c>, the distinct roles it holds and whether the legacy table is there.
+    /// </summary>
+    private static async Task<(long? Version, JsonArray Columns, SortedSet<string> Roles, bool Legacy)> HistoryLayoutAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        await using var version = connection.CreateCommand();
+        version.CommandText = "SELECT version FROM strata_schema_version WHERE component = 'history'";
+        var found = await version.ExecuteScalarAsync() as long?;
+
+        var columns = new JsonArray();
+        await using (var info = connection.CreateCommand())
+        {
+            info.CommandText = "PRAGMA table_info(history_records)";
+            await using var reader = await info.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                columns.Add(new JsonObject
+                {
+                    ["name"] = reader.GetString(1),
+                    ["type"] = reader.GetString(2),
+                    ["notnull"] = reader.GetInt64(3) != 0,
+                    ["pk"] = reader.GetInt64(5),
+                });
+            }
+        }
+
+        var roles = new SortedSet<string>(StringComparer.Ordinal);
+        await using (var distinct = connection.CreateCommand())
+        {
+            distinct.CommandText = "SELECT DISTINCT role FROM history_records";
+            await using var reader = await distinct.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                roles.Add(reader.GetString(0));
+            }
+        }
+
+        await using var legacy = connection.CreateCommand();
+        legacy.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'HistoryRecords'";
+        return (found, columns, roles, (long)(await legacy.ExecuteScalarAsync())! == 1);
+    }
+
+    /// <summary>Writes this engine's history file with its store, and the legacy file as a .NET build before <c>1.0.0-rc.1</c> left it, with no store.</summary>
+    private static async Task WriteHistoryAsync(string dir)
+    {
+        var history = Scenario["history"]!;
+        var path = HistoryFile(dir, history["database"]!, Engine);
+        File.Delete(path);
+        using (var store = await SqliteHistoryStore.OpenAsync(path))
+        {
+            foreach (var session in history["sessions"]!.AsArray())
+            {
+                foreach (var message in session!["messages"]!.AsArray())
+                {
+                    await store.AppendAsync(session["session_id"]!.GetValue<string>(), ChatMessageOf(message!));
+                }
+            }
+        }
+
+        var legacy = history["legacy"]!;
+        path = HistoryFile(dir, legacy["database"]!, Engine);
+        File.Delete(path);
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        await using (var create = connection.CreateCommand())
+        {
+            create.CommandText = legacy["ddl"]!.GetValue<string>();
+            await create.ExecuteNonQueryAsync();
+        }
+
+        foreach (var row in legacy["rows"]!.AsArray())
+        {
+            await using var insert = connection.CreateCommand();
+            insert.CommandText =
+                """INSERT INTO "HistoryRecords" ("SessionId", "Sequence", "Role", "Content", "Timestamp") VALUES ($s, $n, $r, $c, $t)""";
+            insert.Parameters.AddWithValue("$s", row!["session_id"]!.GetValue<string>());
+            insert.Parameters.AddWithValue("$n", row["sequence"]!.GetValue<long>());
+            insert.Parameters.AddWithValue("$r", row["role"]!.GetValue<string>());
+            insert.Parameters.AddWithValue("$c", row["content"]!.GetValue<string>());
+            insert.Parameters.AddWithValue("$t", row["timestamp"]!.GetValue<string>());
+            await insert.ExecuteNonQueryAsync();
+        }
+    }
+
+    /// <summary>Reads <paramref name="engine"/>'s history file, and migrates and reads its legacy file.</summary>
+    private static async Task ReadHistoryAsync(string dir, string engine)
+    {
+        var history = Scenario["history"]!;
+        var columns = CheckpointQueryContractTests.Fixture(Path.Combine("history-log", "sqlite-columns.json"));
+        string[] wireRoles = ["system", "user", "assistant", "tool"];
+
+        var path = HistoryFile(dir, history["database"]!, engine);
+        var layout = await HistoryLayoutAsync(path);
+        Assert.Equal(StoreSchemaVersions.HistoryVersion, layout.Version);
+        Assert.True(JsonNode.DeepEquals(columns, layout.Columns), $"{path}: {layout.Columns.ToJsonString()}");
+        Assert.Subset(new SortedSet<string>(wireRoles, StringComparer.Ordinal), layout.Roles);
+        using (var store = await SqliteHistoryStore.OpenAsync(path))
+        {
+            await AssertSessionsAsync(store, history["sessions"]!);
+            var appended = history["appended"]!;
+            var sessionId = appended["session_id"]!.GetValue<string>();
+            await store.AppendAsync(sessionId, ChatMessageOf(appended));
+            Assert.Equal([Expected(appended)], await HistoryAsync(store, sessionId, limit: 1));
+        }
+
+        var legacy = history["legacy"]!;
+        path = HistoryFile(dir, legacy["database"]!, engine);
+        using (var store = await SqliteHistoryStore.OpenAsync(path))
+        {
+            layout = await HistoryLayoutAsync(path);
+            Assert.False(layout.Legacy, $"{path}: the legacy table is still there");
+            Assert.Equal(StoreSchemaVersions.HistoryVersion, layout.Version);
+            Assert.True(JsonNode.DeepEquals(columns, layout.Columns), $"{path}: {layout.Columns.ToJsonString()}");
+            Assert.Subset(new SortedSet<string>(wireRoles, StringComparer.Ordinal), layout.Roles);
+            await AssertSessionsAsync(store, legacy["expected"]!);
+        }
+    }
+
     // --- The steps ---
 
     /// <summary>The databases <paramref name="engine"/> writes: SQLite in <paramref name="dir"/>, and Postgres when there is one.</summary>
@@ -609,6 +772,8 @@ public sealed class CrossEngineTests
         {
             await (kind == Older ? WriteOlderAsync(database) : WriteCurrentAsync(database));
         }
+
+        await WriteHistoryAsync(dir);
     }
 
     private static async Task ReadAsync(string dir, (string, string)? postgres, string engine)
@@ -617,6 +782,8 @@ public sealed class CrossEngineTests
         {
             await (kind == Older ? ReadOlderAsync(database) : ReadCurrentAsync(database));
         }
+
+        await ReadHistoryAsync(dir, engine);
     }
 
     [Fact]

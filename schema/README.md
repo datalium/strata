@@ -287,6 +287,10 @@ their edges however they like.
   `information_schema` columns of the Postgres `checkpoints` and
   `history_records` tables, asserted by both runtimes' Postgres tests (which
   also hold the Postgres row to `checkpoint-log/frozen.row.json`).
+- `schema/fixtures/history-log/sqlite-columns.json` — the expected
+  `PRAGMA table_info` columns of the SQLite `history_records` table (see
+  "SQLite history log"), asserted by both runtimes' SQLite history tests and
+  the cross-engine test.
 - `schema/fixtures/checkpoint-log/leases-columns.json`,
   `postgres-leases-columns.json`, `leases.rows.json` and `redis-leases.json`
   (`design/32-Thread-Leases.md`) — where thread leases are kept (see "Thread
@@ -323,7 +327,8 @@ their edges however they like.
   writes a SQLite file and a Postgres schema at the `checkpoints` component's
   version 1, holding every `checkpoint-lifecycle` fixture, and another at the
   current version from a store with deltas and offload, holding a run that
-  died mid-way; the other engine's current stores migrate, read and resume
+  died mid-way, and a SQLite history file and a legacy .NET one (see "SQLite
+  history log"); the other engine's current stores migrate, read and resume
   them, and the CLI reads what .NET wrote. `rust/strata-memory/tests/cross_engine.rs`,
   `Backends/CrossEngineTests.cs` and `cli/tests/cross_engine.rs`, run across
   the engines by `.github/workflows/cross-engine-ci.yml`.
@@ -433,7 +438,7 @@ with `resumed_at` set) rather than overwriting the first, which is what
 `checkpoint` field, so the JSON Schema above still defines the values.
 
 The DDL is a literal string in two places — `strata-memory`
-(`CHECKPOINT_LOG_DDL`) and `Datalium.Strata.Storage` (`EfCoreCheckpointStore.CheckpointLogDdl`)
+(`CHECKPOINT_LOG_DDL`) and `Datalium.Strata.Storage` (`SqliteCheckpointStore.CheckpointLogDdl`)
 — and each language's tests compare the created table against
 `fixtures/checkpoint-log/columns.json`. The CLI reads and creates files through
 `strata-memory`'s store (`design/19-Async-Queryable-Store.md`), so it has no copy.
@@ -527,6 +532,53 @@ The DDL is a literal string in two places — `strata-memory`
   and `Checkpoints(ThreadId, CheckpointJson)`) are not readable by the current
   stores, and there is no migration. Nothing outside demo scratch files used
   them.
+
+## SQLite history log
+
+Both runtimes' SQLite history stores read and write one table, so a history
+file (or the history in a file shared with the checkpoint log) written by
+either can be read by the other. It is the Postgres table (below) in SQLite's
+types:
+
+```sql
+CREATE TABLE IF NOT EXISTS history_records (
+    session_id TEXT NOT NULL,
+    sequence   INTEGER NOT NULL,
+    role       TEXT NOT NULL,       -- 'system' | 'user' | 'assistant' | 'tool'
+    content    TEXT NOT NULL,
+    timestamp  TEXT NOT NULL,       -- RFC 3339
+    PRIMARY KEY (session_id, sequence)
+)
+```
+
+`append` inserts a row at the next `sequence` for its `session_id` (counting
+from 0), in the statement that computes it, and `get_history` reads the
+`limit` highest sequences and returns them oldest first. `role` is the
+message role's wire name, as `history-record.schema.json` has it: Rust's
+`MessageRole::as_str`, .NET's `Memory.MessageRole` in lowercase. .NET reads a
+role in any case.
+
+The DDL is a literal string in two places — `strata-memory`
+(`SQLITE_HISTORY_DDL`) and `Datalium.Strata.Storage`
+(`SqliteHistoryStore.HistoryLogDdl`) — and each language's tests compare the
+created table against `fixtures/history-log/sqlite-columns.json`.
+
+- **The `history` component** (see "Schema versions"): a store records it at
+  version 1 when it opens a file, refuses a file at a newer version, and
+  creates the table when the file is at 0. A Rust file written before
+  `1.0.0-rc.1` has the table and no row; it reaches 1 unchanged.
+- **The .NET layout before `1.0.0-rc.1`** was a table of its own, written
+  through EF Core: `"HistoryRecords" ("SessionId", "Sequence", "Role",
+  "Content", "Timestamp")`, roles by their .NET name (`"User"`), timestamps
+  in .NET's `O` format. A store in either engine that opens a file with that
+  table copies its rows into `history_records`, each session's after the rows
+  it already has there and in their order, with `lower("Role")`, and drops it,
+  in the transaction that checks the version. It does so whatever the
+  version: a `0.9.0` .NET build that opens a migrated file makes its table
+  again, empty, and writes new messages there (it sees no history), and the
+  next current store folds them in. The SQL is identical in both engines
+  (`LEGACY_HISTORY_COPY`, `SqliteHistoryStore.LegacyHistoryCopy`); the
+  cross-engine test writes such a file for the other engine to migrate.
 
 ## Postgres checkpoint log
 
@@ -731,8 +783,10 @@ CREATE TABLE IF NOT EXISTS strata_schema_version ( CREATE TABLE IF NOT EXISTS st
   records the version it reached under the lock it takes for DDL (Postgres's
   advisory lock `0x535452415441`, SQLite's immediate transaction), so two
   stores opening one database at once don't interleave.
-- The SQLite history stores, whose files the runtimes don't share, record
-  nothing. A runtime from before this table ignores it.
+- The SQLite history stores record the `history` component too, since
+  `1.0.0-rc.1`, when the two runtimes' SQLite history files came to share one
+  layout (see "SQLite history log"). A runtime from before this table ignores
+  it.
 - Identical DDL in both runtimes (`SCHEMA_VERSION_DDL` /
   `POSTGRES_SCHEMA_VERSION_DDL` in `strata-memory`'s `schema_versions`,
   `StoreSchemaVersions.SqliteDdl` / `PostgresDdl`), pinned by
@@ -839,7 +893,7 @@ status:
 
   the `checkpoints` component's schema version 2 (see "Schema versions"),
   identical in both runtimes (`CHECKPOINT_BLOBS_DDL` / `POSTGRES_CHECKPOINT_BLOBS_DDL`,
-  `EfCoreCheckpointStore.CheckpointBlobsDdl` / `PostgresCheckpointStore.CheckpointBlobsDdl`),
+  `SqliteCheckpointStore.CheckpointBlobsDdl` / `PostgresCheckpointStore.CheckpointBlobsDdl`),
   pinned by `blobs-columns.json` and `postgres-blobs-columns.json`; in Redis,
   `{prefix}:blobs:{thread}` (see "Redis layout"). A blob goes in with its row,
   in the same statement (Postgres), immediate transaction (SQLite) or script

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using Datalium.Strata.Memory;
 
-namespace Datalium.Strata.Storage.Memory;
+namespace Datalium.Strata.Storage;
 
 /// <summary>
 /// In-memory <see cref="IHistoryStore"/> adapter — the "in-memory ring buffer" tier from

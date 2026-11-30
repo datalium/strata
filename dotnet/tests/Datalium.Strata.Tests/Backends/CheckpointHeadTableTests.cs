@@ -1,11 +1,10 @@
 using System.Data.Common;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -41,10 +40,9 @@ public sealed class CheckpointHeadTableTests : IDisposable
     private static void AssertJson(JsonNode? expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"expected {expected?.ToJsonString()}, got {actual?.ToJsonString()}");
 
-    private EfCoreCheckpointStore OpenSqlite()
+    private SqliteCheckpointStore OpenSqlite()
     {
-        var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={_path}").Options;
-        return new EfCoreCheckpointStore(new CheckpointDbContext(options));
+        return new SqliteCheckpointStore(SqliteFiles.Open(_path));
     }
 
     private SqliteConnection OpenRaw()
@@ -184,7 +182,7 @@ public sealed class CheckpointHeadTableTests : IDisposable
         using (var connection = OpenRaw())
         {
             using var create = connection.CreateCommand();
-            create.CommandText = EfCoreCheckpointStore.CheckpointLogDdl;
+            create.CommandText = SqliteCheckpointStore.CheckpointLogDdl;
             create.ExecuteNonQuery();
             foreach (var row in rows["inserts"]!.AsArray())
             {
@@ -307,7 +305,7 @@ public sealed class CheckpointHeadTableTests : IDisposable
     public async Task SavingTheQuerySeedLeavesTheSharedIndex()
     {
         using var sandbox = new RedisSandbox("index");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await CheckpointQueryContractTests.SaveSeedAsync(store);
 
         AssertJson(Fixture("redis-index.json")["sets"], IndexSets(sandbox));
@@ -317,7 +315,7 @@ public sealed class CheckpointHeadTableTests : IDisposable
     public async Task RebuildingTheIndexFromTheListsAloneGivesTheSameSets()
     {
         using var sandbox = new RedisSandbox("rebuild");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await CheckpointQueryContractTests.SaveSeedAsync(store);
         foreach (var set in new[] { "threads", "threads:waking", "threads:interrupted", "threads:failed", "threads:cancelled", "threads:resumed", "threads:completed", "threads:ended", "threads:running" })
         {
@@ -339,7 +337,7 @@ public sealed class CheckpointHeadTableTests : IDisposable
         }
 
         // Constructing a store sends nothing (design/34-Storage-Hardening.md): its first call indexes the prefix.
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         Assert.Equal(15, (await store.ListThreadsAsync(new ThreadQuery())).Threads.Count);
         AssertJson(Fixture("redis-index.json")["sets"], IndexSets(sandbox));
     }
@@ -349,7 +347,7 @@ public sealed class CheckpointHeadTableTests : IDisposable
     {
         // What an older runtime writing to an indexed prefix does.
         using var sandbox = new RedisSandbox("old_writer");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         Assert.Null(await store.LoadAsync("old"));
         var checkpoint = StoreContracts.Checkpoint("old", "2026-09-16T00:00:00Z");
         await sandbox.Database.ListRightPushAsync($"{sandbox.Prefix}:checkpoints:old", checkpoint.ToWireJson().ToJsonString());

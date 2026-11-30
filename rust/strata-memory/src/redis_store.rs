@@ -62,7 +62,7 @@ use datalium_strata::checkpoint::{
     CheckpointStoreError, LatestCheckpoint, LeaseAttempt, PurgeStates, ThreadCursor, ThreadLease,
     ThreadPage, ThreadQuery, ThreadState, ThreadSummary,
 };
-use datalium_strata::history::{ChatMessage, HistoryStore, HistoryStoreError, MessageRole};
+use datalium_strata::history::{ChatMessage, HistoryStore, HistoryStoreError};
 use datalium_strata::schema::Checkpoint;
 use datalium_strata::store::{
     LeasedSave, check_lease, check_lease_thread, check_lease_ttl, check_limit, lease_millis,
@@ -666,6 +666,10 @@ impl RedisCheckpointStore {
     /// Like [`connect`](Self::connect), but keys are `{prefix}:checkpoints:…` —
     /// the way to share one Redis between applications or environments. Indexes
     /// the prefix's existing threads the first time any store connects to it.
+    #[deprecated(
+        since = "1.0.0-rc.1",
+        note = "use connect_with(url, RedisStoreOptions::new().with_prefix(prefix))"
+    )]
     pub async fn connect_with_prefix(
         url: &str,
         prefix: &str,
@@ -1916,7 +1920,11 @@ impl RedisHistoryStore {
         Self::connect_with(url, RedisStoreOptions::new()).await
     }
 
-    /// See [`RedisCheckpointStore::connect_with_prefix`].
+    /// Like [`connect`](Self::connect), but keys are `{prefix}:history:…`.
+    #[deprecated(
+        since = "1.0.0-rc.1",
+        note = "use connect_with(url, RedisStoreOptions::new().with_prefix(prefix))"
+    )]
     pub async fn connect_with_prefix(url: &str, prefix: &str) -> Result<Self, HistoryStoreError> {
         Self::connect_with(url, RedisStoreOptions::new().with_prefix(prefix)).await
     }
@@ -1944,7 +1952,7 @@ impl RedisHistoryStore {
         message: ChatMessage,
     ) -> Result<(), HistoryStoreError> {
         let json = json!({
-            "role": role_to_str(message.role),
+            "role": message.role.as_str(),
             "content": message.content.as_ref(),
             "timestamp": message.timestamp.to_rfc3339_opts(SecondsFormat::AutoSi, true),
         })
@@ -2001,38 +2009,17 @@ impl RedisHistoryStore {
                         ))
                     })
                 };
-                Ok(
-                    ChatMessage::new(role_from_str(field("role")?)?, field("content")?)
-                        .with_timestamp(
-                            DateTime::parse_from_rfc3339(field("timestamp")?)
-                                .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
-                                .with_timezone(&Utc),
-                        ),
+                Ok(ChatMessage::new(
+                    crate::support::parse_role(field("role")?)?,
+                    field("content")?,
                 )
+                .with_timestamp(
+                    DateTime::parse_from_rfc3339(field("timestamp")?)
+                        .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
+                        .with_timezone(&Utc),
+                ))
             })
             .collect()
-    }
-}
-
-fn role_to_str(role: MessageRole) -> &'static str {
-    match role {
-        MessageRole::System => "system",
-        MessageRole::User => "user",
-        MessageRole::Assistant => "assistant",
-        MessageRole::Tool => "tool",
-        _ => unreachable!("a message role this store has no name for"),
-    }
-}
-
-fn role_from_str(role: &str) -> Result<MessageRole, HistoryStoreError> {
-    match role {
-        "system" => Ok(MessageRole::System),
-        "user" => Ok(MessageRole::User),
-        "assistant" => Ok(MessageRole::Assistant),
-        "tool" => Ok(MessageRole::Tool),
-        other => Err(HistoryStoreError::new(format!(
-            "unknown role '{other}' in history store"
-        ))),
     }
 }
 

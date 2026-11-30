@@ -3,6 +3,62 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.CheckpointDbContext</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.CheckpointRecordEntity</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.EfCoreCheckpointStore</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.EfCoreHistoryStore</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.HistoryDbContext</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.HistoryRecordEntity</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.InMemoryHistoryStore</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Storage.Memory.SqliteStoreOptions</Target>
+    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:Datalium.Strata.Storage.Schema.Checkpoint</Target>
     <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
     <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
@@ -46,48 +102,6 @@
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:Datalium.Strata.Storage.StoreSchemaVersions</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Datalium.Strata.Storage.Memory.EfCoreCheckpointStore.CheckpointBlobsDdl</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Datalium.Strata.Storage.Memory.EfCoreCheckpointStore.CheckpointLeasesDdl</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Datalium.Strata.Storage.Memory.EfCoreCheckpointStore.CheckpointLogDdl</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Datalium.Strata.Storage.Memory.EfCoreCheckpointStore.CheckpointThreadsBackfill</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Datalium.Strata.Storage.Memory.EfCoreCheckpointStore.CheckpointThreadsDdl</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Datalium.Strata.Storage.Memory.EfCoreHistoryStore.HistoryTableDdl</Target>
     <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
     <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -228,20 +242,6 @@
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>F:Datalium.Strata.Storage.Redis.RedisMemoryStore.UpsertScript</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Datalium.Strata.Storage.Memory.EfCoreHistoryStore.AppendAsync(System.String,Datalium.Strata.Memory.ChatMessage,System.Threading.CancellationToken)</Target>
-    <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
-    <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Datalium.Strata.Storage.Memory.InMemoryHistoryStore.AppendAsync(System.String,Datalium.Strata.Memory.ChatMessage,System.Threading.CancellationToken)</Target>
     <Left>lib/net10.0/Datalium.Strata.Storage.dll</Left>
     <Right>lib/net10.0/Datalium.Strata.Storage.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

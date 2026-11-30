@@ -147,7 +147,16 @@ public sealed class PostgresStoreTests
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(1), "constructing a store waits for nothing");
 
         await Assert.ThrowsAnyAsync<NpgsqlException>(async () => await store.LoadAsync("t"));
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => PostgresCheckpointStore.ConnectAsync(nowhere, once));
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => PostgresHistoryStore.ConnectAsync(nowhere, once));
+
+        // The obsolete OpenAsync (design/52, R7) is ConnectAsync under its old name.
+#pragma warning disable CS0618
         await Assert.ThrowsAnyAsync<NpgsqlException>(() => PostgresCheckpointStore.OpenAsync(nowhere, once));
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => PostgresHistoryStore.OpenAsync(nowhere, once));
+        await Assert.ThrowsAnyAsync<Exception>(
+            () => PostgresMemoryStore.OpenAsync(nowhere, new PostgresMemoryOptions { Dimensions = 3, Retry = once.Retry }));
+#pragma warning restore CS0618
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(30));
     }
 

@@ -2,11 +2,9 @@ using Datalium.Strata.Cloud;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -44,20 +42,19 @@ public static class StrataStoreExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         StrataConfiguration.Bind(builder.Services, StrataSqliteOptions.Section, configure);
-        return Checkpoints(builder, sp =>
-        {
-            var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite(SqliteFile(sp)).Options;
-            return new EfCoreCheckpointStore(
-                new CheckpointDbContext(options),
-                ownedConnection: null,
-                sp.GetRequiredService<TimeProvider>(),
+        // The container's factories are synchronous. Opening a SQLite file is local and its migration synchronous, so
+        // waiting for it here blocks no more than the store's constructor did.
+        return Checkpoints(builder, sp => SqliteCheckpointStore.OpenAsync(
+                SqlitePath(sp),
                 new SqliteStoreOptions
                 {
                     GroupCommit = Settings<StrataSqliteOptions>(sp).GroupCommit.ToOptions(),
                     Deltas = Settings<StrataSqliteOptions>(sp).Deltas.ToOptions(),
                     Offload = Settings<StrataSqliteOptions>(sp).Offload.ToOptions(sp),
-                });
-        });
+                    TimeProvider = sp.GetRequiredService<TimeProvider>(),
+                })
+            .GetAwaiter()
+            .GetResult());
     }
 
     /// <summary>
@@ -135,11 +132,7 @@ public static class StrataStoreExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         StrataConfiguration.Bind(builder.Services, StrataSqliteOptions.Section, configure);
-        return History(builder, sp =>
-        {
-            var options = new DbContextOptionsBuilder<HistoryDbContext>().UseSqlite(SqliteFile(sp)).Options;
-            return new EfCoreHistoryStore(new HistoryDbContext(options));
-        });
+        return History(builder, sp => SqliteHistoryStore.OpenAsync(SqlitePath(sp)).GetAwaiter().GetResult());
     }
 
     /// <summary>A Postgres history store, on the connection <c>Strata:Postgres</c> names. Migrated or checked at start-up like the checkpoint store.</summary>
@@ -259,9 +252,6 @@ public static class StrataStoreExtensions
     internal static TOptions Settings<TOptions>(IServiceProvider services)
         where TOptions : class =>
         services.GetRequiredService<IOptions<TOptions>>().Value;
-
-    private static string SqliteFile(IServiceProvider services) =>
-        new SqliteConnectionStringBuilder { DataSource = SqlitePath(services) }.ToString();
 
     /// <summary>The file <c>Strata:Sqlite:Path</c> names, which every SQLite store of the container shares.</summary>
     internal static string SqlitePath(IServiceProvider services)

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Observability;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 
 namespace Datalium.Strata.Tests;
 
@@ -206,10 +206,10 @@ public class AsyncStoreTests
     }
 
     [Fact]
-    public async Task One_EfCore_Store_Serves_Concurrent_Runs()
+    public async Task One_Sqlite_Store_Serves_Concurrent_Runs()
     {
         // A DbContext isn't thread-safe; the store serializes its calls, so runs sharing it can't race.
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         var graph = FreezingGraph();
 
         await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(async () =>

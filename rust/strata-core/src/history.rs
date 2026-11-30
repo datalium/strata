@@ -21,16 +21,47 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 use crate::store::{BoxFuture, on_blocking_pool};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Who wrote a [`ChatMessage`]. Its wire name, the one every history store
+/// writes and `schema/history-record.schema.json` names, is the lowercase
+/// variant name ([`as_str`](Self::as_str)); serde writes and reads the same
+/// names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum MessageRole {
     System,
     User,
     Assistant,
     Tool,
+}
+
+impl MessageRole {
+    /// The role's wire name: `"system"`, `"user"`, `"assistant"` or `"tool"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::User => "user",
+            Self::Assistant => "assistant",
+            Self::Tool => "tool",
+        }
+    }
+
+    /// The role whose wire name is `name`, exactly as [`as_str`](Self::as_str)
+    /// writes it, or `None` for a name this build doesn't know. A history
+    /// store refuses such a row with `unknown role '…' in history store`.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "system" => Some(Self::System),
+            "user" => Some(Self::User),
+            "assistant" => Some(Self::Assistant),
+            "tool" => Some(Self::Tool),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -150,5 +181,30 @@ impl<T: SyncHistoryStore> HistoryStore for BlockingHistoryStore<T> {
             move || store.get_history(&session_id, limit),
             runtime_shut_down,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MessageRole;
+
+    #[test]
+    fn a_role_is_written_and_read_by_its_lowercase_wire_name() {
+        for (role, name) in [
+            (MessageRole::System, "system"),
+            (MessageRole::User, "user"),
+            (MessageRole::Assistant, "assistant"),
+            (MessageRole::Tool, "tool"),
+        ] {
+            assert_eq!(role.as_str(), name);
+            assert_eq!(MessageRole::parse(name), Some(role));
+            assert_eq!(serde_json::to_value(role).unwrap(), name);
+            assert_eq!(
+                serde_json::from_value::<MessageRole>(name.into()).unwrap(),
+                role
+            );
+        }
+        assert_eq!(MessageRole::parse("User"), None);
+        assert_eq!(MessageRole::parse("developer"), None);
     }
 }

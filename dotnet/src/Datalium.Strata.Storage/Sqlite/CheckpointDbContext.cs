@@ -1,14 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace Datalium.Strata.Storage.Memory;
+namespace Datalium.Strata.Storage.Sqlite;
 
-public sealed class CheckpointDbContext(DbContextOptions<CheckpointDbContext> options) : DbContext(options)
+internal sealed class CheckpointDbContext(DbContextOptions<CheckpointDbContext> options) : DbContext(options)
 {
     public DbSet<CheckpointRecordEntity> Checkpoints => Set<CheckpointRecordEntity>();
 
     /// <summary>
     /// Maps onto the shared checkpoint-log table by name. The table itself is created by
-    /// <see cref="EfCoreCheckpointStore"/> from one literal DDL string rather than by EF's
+    /// <see cref="SqliteCheckpointStore"/> from one literal DDL string rather than by EF's
     /// <c>EnsureCreated</c>, so the layout is exactly the one the Rust store and the CLI create.
     /// </summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)

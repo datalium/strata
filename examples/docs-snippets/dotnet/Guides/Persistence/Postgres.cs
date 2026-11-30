@@ -25,8 +25,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
             // docs:hide
             url = sandbox.ConnectionString;
             // docs:show
-            await using var checkpoints = await PostgresCheckpointStore.OpenAsync(url);
-            await using var history = await PostgresHistoryStore.OpenAsync(url);
+            await using var checkpoints = await PostgresCheckpointStore.ConnectAsync(url);
+            await using var history = await PostgresHistoryStore.ConnectAsync(url);
 
             var result = await Refunds.Build().RunAsync("refund-1042", new Refund("acme", 120m, "new"), checkpoints);
             await history.AppendAsync("refund-1042",
@@ -117,8 +117,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
 
             // docs:begin guides/persistence/postgres/auto-migrate
             // The deploy step:
-            await using (var migrate = await PostgresCheckpointStore.OpenAsync(url)) { }
-            await using (var migrate = await PostgresHistoryStore.OpenAsync(url)) { }
+            await using (var migrate = await PostgresCheckpointStore.ConnectAsync(url)) { }
+            await using (var migrate = await PostgresHistoryStore.ConnectAsync(url)) { }
 
             // The application:
             var options = new PostgresStoreOptions { AutoMigrate = false };
@@ -155,7 +155,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
                 Retry = new StoreRetryPolicy { MaxAttempts = 6, MaxDelay = TimeSpan.FromSeconds(5) },
                 GroupCommit = new GroupCommitOptions(),
             };
-            await using var checkpoints = await PostgresCheckpointStore.OpenAsync(url, options);
+            await using var checkpoints = await PostgresCheckpointStore.ConnectAsync(url, options);
             // docs:end guides/persistence/postgres/retries
 
             Assert.Equal(TimeSpan.FromMilliseconds(50), options.Retry.InitialDelay);
@@ -234,8 +234,8 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
         public async Task Resume()
         {
             using var sandbox = new PostgresSandbox("postgres_resume");
-            await using var checkpoints = await PostgresCheckpointStore.OpenAsync(sandbox.ConnectionString);
-            await using var history = await PostgresHistoryStore.OpenAsync(sandbox.ConnectionString);
+            await using var checkpoints = await PostgresCheckpointStore.ConnectAsync(sandbox.ConnectionString);
+            await using var history = await PostgresHistoryStore.ConnectAsync(sandbox.ConnectionString);
 
             // What the first sample on the page did, in this language or the other.
             Assert.IsType<GraphExecutionResult<Refund>.Interrupted>(
@@ -372,7 +372,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
         public async Task OpenReadOnly()
         {
             using var sandbox = new PostgresSandbox("postgres_read_only");
-            await using (var writable = await PostgresCheckpointStore.OpenAsync(sandbox.ConnectionString))
+            await using (var writable = await PostgresCheckpointStore.ConnectAsync(sandbox.ConnectionString))
             {
                 await Refunds.Build().RunAsync("refund-1042", new Refund("acme", 120m, "new"), writable);
             }
@@ -382,7 +382,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
             // docs:hide
             url = sandbox.ConnectionString;
             // docs:show
-            await using var store = await PostgresCheckpointStore.OpenReadOnlyAsync(url);
+            await using var store = await PostgresCheckpointStore.ConnectReadOnlyAsync(url);
             // docs:end guides/persistence/postgres/read-only
 
             Assert.True(store.IsReadOnly);
@@ -399,7 +399,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Persistence.Postgres
             using var empty = new PostgresSandbox("postgres_read_only_empty");
             var database = new NpgsqlConnectionStringBuilder(empty.ConnectionString).Database;
             var refused = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => PostgresCheckpointStore.OpenReadOnlyAsync(empty.ConnectionString));
+                () => PostgresCheckpointStore.ConnectReadOnlyAsync(empty.ConnectionString));
             Assert.Equal($"'{database}' has no Strata checkpoint log", refused.Message);
         }
     }

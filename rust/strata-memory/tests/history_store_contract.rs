@@ -13,6 +13,7 @@ use datalium_strata::history::{
     BlockingHistoryStore, ChatMessage, HistoryStore, HistoryStoreError, MessageRole,
     SyncHistoryStore,
 };
+use datalium_strata_memory::RedisStoreOptions;
 use datalium_strata_memory::history::{InMemoryHistoryStore, SqliteHistoryStore};
 use datalium_strata_memory::postgres_store::PostgresHistoryStore;
 use datalium_strata_memory::redis_store::RedisHistoryStore;
@@ -112,9 +113,12 @@ async fn postgres_store() -> Option<(PgSandbox, PostgresHistoryStore)> {
 async fn redis_store() -> Option<(RedisSandbox, RedisHistoryStore)> {
     let url = backend_url(common::REDIS_VAR)?;
     let sandbox = RedisSandbox::new(&url, "history");
-    let store = RedisHistoryStore::connect_with_prefix(&url, &sandbox.prefix)
-        .await
-        .unwrap();
+    let store = RedisHistoryStore::connect_with(
+        &url,
+        RedisStoreOptions::new().with_prefix(&sandbox.prefix),
+    )
+    .await
+    .unwrap();
     Some((sandbox, store))
 }
 

@@ -4,7 +4,9 @@
 //! schema version 1, holding a checkpoint at every engine-visible version, and
 //! another at the current version written with deltas and offload; the other
 //! engine opens them with its current stores, migrates the older one, reads
-//! every checkpoint and resumes threads to the end. The xUnit twin is
+//! every checkpoint and resumes threads to the end. It also writes a SQLite
+//! history file, and one as a .NET build before `1.0.0-rc.1` left it, for the
+//! other engine to read and migrate. The xUnit twin is
 //! `CrossEngineTests`; keep the two in step.
 //!
 //! `STRATA_INTEROP_DIR` names the directory the engines share and
@@ -22,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, Utc};
 use common::{POSTGRES_VAR, backend_url, fixture, off_runtime, unique_name};
 use datalium_strata::BoxFuture;
 use datalium_strata::checkpoint::{
@@ -30,8 +33,10 @@ use datalium_strata::checkpoint::{
 };
 use datalium_strata::context::NodeContext;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
+use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
+use datalium_strata_memory::history::SqliteHistoryStore;
 use datalium_strata_memory::postgres_store::PostgresCheckpointStore;
 use datalium_strata_memory::schema_versions;
 use datalium_strata_memory::{Deltas, Offload, PostgresStoreOptions, SqliteStoreOptions};
@@ -739,6 +744,176 @@ async fn read_current(database: &Database) {
     assert_eq!(latest.status, CheckpointStatus::Completed, "{label}");
 }
 
+// --- The history files ---
+
+/// The file `name` (`history.database` or `history.legacy.database`) names
+/// for `engine`, in `dir`.
+fn history_file(dir: &Path, name: &Value, engine: &str) -> PathBuf {
+    dir.join(name.as_str().unwrap().replace("{engine}", engine))
+}
+
+fn instant(text: &Value) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(text.as_str().unwrap())
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+/// A scenario message as the engine's own.
+fn chat_message(message: &Value) -> ChatMessage {
+    let role = MessageRole::parse(message["role"].as_str().unwrap()).unwrap();
+    ChatMessage::new(role, message["content"].as_str().unwrap())
+        .with_timestamp(instant(&message["timestamp"]))
+}
+
+/// Checks that every session of `sessions` reads back from `store` as the
+/// scenario says: role, content and the timestamp as an instant. A failure
+/// names the session by its place in the scenario, not its id.
+async fn assert_sessions(store: &SqliteHistoryStore, sessions: &Value, label: &str) {
+    for (index, session) in sessions.as_array().unwrap().iter().enumerate() {
+        let session_id = session["session_id"].as_str().unwrap();
+        let expected: Vec<ChatMessage> = session["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(chat_message)
+            .collect();
+        let read = store.get_history(session_id, 100).await.unwrap();
+        assert_eq!(read, expected, "{label}: scenario session {index}");
+    }
+}
+
+/// The `history` component's recorded version, the `history_records` columns
+/// in the shape of `history-log/sqlite-columns.json`, the distinct roles it
+/// holds and whether the legacy table is there.
+fn history_layout(path: &Path) -> (Option<i64>, Value, BTreeSet<String>, bool) {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let version = conn
+        .query_row(
+            "SELECT version FROM strata_schema_version WHERE component = 'history'",
+            [],
+            |row| row.get(0),
+        )
+        .ok();
+    let mut columns = conn.prepare("PRAGMA table_info(history_records)").unwrap();
+    let columns: Vec<Value> = columns
+        .query_map([], |row| {
+            Ok(json!({
+                "name": row.get::<_, String>(1)?,
+                "type": row.get::<_, String>(2)?,
+                "notnull": row.get::<_, i64>(3)? != 0,
+                "pk": row.get::<_, i64>(5)?,
+            }))
+        })
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let mut roles = conn
+        .prepare("SELECT DISTINCT role FROM history_records")
+        .unwrap();
+    let roles = roles
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let legacy: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'HistoryRecords'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    (version, Value::Array(columns), roles, legacy == 1)
+}
+
+/// Writes this engine's history file with its store, and the legacy file as a
+/// .NET build before `1.0.0-rc.1` left it, with no store.
+async fn write_history(dir: &Path) {
+    let history = &scenario()["history"];
+    let path = history_file(dir, &history["database"], ENGINE);
+    let _ = std::fs::remove_file(&path);
+    let store = SqliteHistoryStore::open(&path).unwrap();
+    for session in history["sessions"].as_array().unwrap() {
+        for message in session["messages"].as_array().unwrap() {
+            store
+                .append(
+                    session["session_id"].as_str().unwrap(),
+                    chat_message(message),
+                )
+                .await
+                .unwrap();
+        }
+    }
+    drop(store);
+
+    let legacy = &history["legacy"];
+    let path = history_file(dir, &legacy["database"], ENGINE);
+    let _ = std::fs::remove_file(&path);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(legacy["ddl"].as_str().unwrap()).unwrap();
+    for row in legacy["rows"].as_array().unwrap() {
+        conn.execute(
+            r#"INSERT INTO "HistoryRecords" ("SessionId", "Sequence", "Role", "Content", "Timestamp")
+               VALUES (?1, ?2, ?3, ?4, ?5)"#,
+            rusqlite::params![
+                row["session_id"].as_str().unwrap(),
+                row["sequence"].as_i64().unwrap(),
+                row["role"].as_str().unwrap(),
+                row["content"].as_str().unwrap(),
+                row["timestamp"].as_str().unwrap(),
+            ],
+        )
+        .unwrap();
+    }
+}
+
+/// Reads `engine`'s history file and migrates and reads its legacy file.
+async fn read_history(dir: &Path, engine: &str) {
+    let history = &scenario()["history"];
+    let wire_roles: BTreeSet<String> = ["system", "user", "assistant", "tool"]
+        .map(String::from)
+        .into();
+
+    let path = history_file(dir, &history["database"], engine);
+    let label = path.display().to_string();
+    let (version, columns, roles, _) = history_layout(&path);
+    assert_eq!(version, Some(schema_versions::HISTORY_VERSION), "{label}");
+    assert_eq!(
+        columns,
+        fixture("history-log/sqlite-columns.json"),
+        "{label}"
+    );
+    assert!(roles.is_subset(&wire_roles), "{label}: roles {roles:?}");
+    let store = SqliteHistoryStore::open(&path).unwrap();
+    assert_sessions(&store, &history["sessions"], &label).await;
+    let appended = &history["appended"];
+    let session_id = appended["session_id"].as_str().unwrap();
+    store
+        .append(session_id, chat_message(appended))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.get_history(session_id, 1).await.unwrap(),
+        [chat_message(appended)],
+        "{label}"
+    );
+    drop(store);
+
+    let legacy = &history["legacy"];
+    let path = history_file(dir, &legacy["database"], engine);
+    let label = path.display().to_string();
+    let store = SqliteHistoryStore::open(&path).unwrap();
+    let (version, columns, roles, has_legacy) = history_layout(&path);
+    assert!(!has_legacy, "{label}: the legacy table is still there");
+    assert_eq!(version, Some(schema_versions::HISTORY_VERSION), "{label}");
+    assert_eq!(
+        columns,
+        fixture("history-log/sqlite-columns.json"),
+        "{label}"
+    );
+    assert!(roles.is_subset(&wire_roles), "{label}: roles {roles:?}");
+    assert_sessions(&store, &legacy["expected"], &label).await;
+}
+
 // --- The steps ---
 
 /// The databases `engine` writes: SQLite in `dir`, and Postgres when there is
@@ -766,6 +941,7 @@ async fn write(dir: &Path, postgres: Option<&(String, String)>) {
             _ => write_current(&database).await,
         }
     }
+    write_history(dir).await;
 }
 
 async fn read(dir: &Path, postgres: Option<&(String, String)>, engine: &str) {
@@ -775,6 +951,7 @@ async fn read(dir: &Path, postgres: Option<&(String, String)>, engine: &str) {
             _ => read_current(&database).await,
         }
     }
+    read_history(dir, engine).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

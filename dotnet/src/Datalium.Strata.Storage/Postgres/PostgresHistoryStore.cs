@@ -11,15 +11,15 @@ namespace Datalium.Strata.Storage.Postgres;
 /// per-session <c>sequence</c>, safe for concurrent appenders (a per-session advisory lock serializes the
 /// choice of the next sequence). The table is the same one <c>strata-memory</c>'s
 /// <c>PostgresHistoryStore</c> creates, with lowercase roles and an RFC 3339 <c>TEXT</c> timestamp, so
-/// either runtime reads what the other wrote. (The SQLite history stores are not cross-runtime: the EF
-/// Core one stores the role as <c>"User"</c>, not <c>"user"</c>.)
+/// either runtime reads what the other wrote. The SQLite history stores share one
+/// layout too (<c>schema/README.md</c>, "SQLite history log").
 ///
 /// Postgres <c>TEXT</c> cannot hold a NUL character, so a message containing one is rejected by the
 /// server.
 ///
 /// No constructor touches the database (<c>design/34-Storage-Hardening.md</c>): the table is created the
 /// first time the store is used, or by <see cref="MigrateAsync"/> or
-/// <see cref="OpenAsync(string, PostgresStoreOptions?, CancellationToken)"/>. A read is repeated after a
+/// <see cref="ConnectAsync(string, PostgresStoreOptions?, CancellationToken)"/>. A read is repeated after a
 /// transient failure; an append is repeated only when the failure came before its commit, since the store
 /// can't tell a message that was written from one that wasn't.
 ///
@@ -76,7 +76,17 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
     }
 
     /// <summary>A store over <paramref name="connectionString"/> whose table has been created: the way to find out at startup that the database can't be reached. Owns its pool.</summary>
-    public static async Task<PostgresHistoryStore> OpenAsync(
+    [Obsolete("Use ConnectAsync: a server's store connects, a file's opens (design/52, R7). OpenAsync is removed at 2.0.")]
+    public static Task<PostgresHistoryStore> OpenAsync(
+        string connectionString, PostgresStoreOptions? options = null, CancellationToken cancellationToken = default) =>
+        ConnectAsync(connectionString, options, cancellationToken);
+
+    /// <summary>
+    /// A store over <paramref name="connectionString"/> (an Npgsql connection string or a <c>postgres://</c> URL)
+    /// whose table has been created: the way to find out at startup that the database can't be reached or is newer
+    /// than this build. Owns its pool.
+    /// </summary>
+    public static async Task<PostgresHistoryStore> ConnectAsync(
         string connectionString, PostgresStoreOptions? options = null, CancellationToken cancellationToken = default)
     {
         var store = new PostgresHistoryStore(connectionString, options);
@@ -137,7 +147,7 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
             connection,
             transaction);
         insert.Parameters.Add(PostgresSchema.Param("session_id", NpgsqlDbType.Text, sessionId));
-        insert.Parameters.Add(PostgresSchema.Param("role", NpgsqlDbType.Text, RoleToString(message.Role)));
+        insert.Parameters.Add(PostgresSchema.Param("role", NpgsqlDbType.Text, HistoryRoles.ToWire(message.Role)));
         insert.Parameters.Add(PostgresSchema.Param("content", NpgsqlDbType.Text, message.Content.ToString()));
         insert.Parameters.Add(PostgresSchema.Param(
             "timestamp", NpgsqlDbType.Text, message.Timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)));
@@ -193,7 +203,7 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
         foreach (var (role, content, timestamp) in rows)
         {
             yield return new ChatMessage(
-                RoleFromString(role),
+                HistoryRoles.Parse(role),
                 content.AsMemory(),
                 DateTimeOffset.Parse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
         }
@@ -216,22 +226,4 @@ public sealed class PostgresHistoryStore : IHistoryStore, IDisposable, IAsyncDis
             await _dataSource.DisposeAsync().ConfigureAwait(false);
         }
     }
-
-    private static string RoleToString(MessageRole role) => role switch
-    {
-        MessageRole.System => "system",
-        MessageRole.User => "user",
-        MessageRole.Assistant => "assistant",
-        MessageRole.Tool => "tool",
-        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "unknown message role"),
-    };
-
-    private static MessageRole RoleFromString(string role) => role switch
-    {
-        "system" => MessageRole.System,
-        "user" => MessageRole.User,
-        "assistant" => MessageRole.Assistant,
-        "tool" => MessageRole.Tool,
-        _ => throw new InvalidOperationException($"unknown role '{role}' in history store"),
-    };
 }

@@ -8,7 +8,7 @@
 //!
 //! The .NET runtime's half of the same claim can't be tested from here (it
 //! needs a live .NET process); `strata-demos-*`'s `09-cross-language-interop`
-//! proves it end to end, and `EfCoreCheckpointStoreTests` pins its raw row
+//! proves it end to end, and `SqliteCheckpointStoreTests` pins its raw row
 //! layout against the same fixtures this crate's `checkpoint_log_layout.rs`
 //! uses.
 

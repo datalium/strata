@@ -71,11 +71,51 @@ Each entry ends with the wire formats that version writes and reads. The rules b
 - **.NET `IStrataToolProvider`: the four-argument `DispatchToolAsync` (with a `ToolCallContext` and a token) is the one to implement.** The two-argument one is a default that calls it with `ToolCallContext.None`; it used to be the other way round. A provider written by hand that implemented only the two-argument one implements the four-argument one instead, and may ignore the context and the token. Generated providers are unchanged. Package validation can't see this break, so no suppression file lists it.
 - **.NET `IHistoryStore` follows the other ports:** `AppendAsync` returns `ValueTask`, not `Task`, and both members name their token `cancellationToken`, not `ct`. A store of your own changes `AppendAsync`'s return type. A caller that passes the token by name passes `cancellationToken:`, and one that needs a `Task` (an `Assert.ThrowsAsync` lambda) calls `.AsTask()`. Awaiting it is unchanged.
 - **.NET: implementation details are internal.** A store's layout is its contract (`schema/README.md`, its fixtures, STRATA-SPEC-005), not the text of its DDL, and a `public const` is compiled into its caller, which kept the old text after an upgrade.
-  - `Datalium.Strata.Storage`: the DDL, migration and backfill constants of `EfCoreCheckpointStore`, `EfCoreHistoryStore`, `PostgresCheckpointStore` and `PostgresHistoryStore`; every Lua script of `RedisCheckpointStore` and `RedisMemoryStore`; and `StoreSchemaVersions`. No replacement: `MigrateAsync` prepares a database. `RedisConnection.DefaultPrefix` and `MemoryIndex.MaxHnswDimensions` stay.
+  - `Datalium.Strata.Storage`: the DDL, migration and backfill constants of `EfCoreCheckpointStore`, `EfCoreHistoryStore` (now `SqliteCheckpointStore` and `SqliteHistoryStore`, below), `PostgresCheckpointStore` and `PostgresHistoryStore`; every Lua script of `RedisCheckpointStore` and `RedisMemoryStore`; and `StoreSchemaVersions`. No replacement: `MigrateAsync` prepares a database. `RedisConnection.DefaultPrefix` and `MemoryIndex.MaxHnswDimensions` stay.
   - `Datalium.Strata.Storage.Schema`'s `Checkpoint`, `CheckpointStatus`, `Decision`, `Wait`, `HistoryRecord` and `MessageRole`, test copies of the engine's types: use `Datalium.Strata.Interruption.Checkpoint` and `CheckpointStatus`, and `Datalium.Strata.Memory.ChatMessage` and `MessageRole`. The `Schema` records that stay public (`GraphDefinition`, `GraphNodeDefinition`, `GraphEdgeDefinition`, `GraphBranchDefinition`, `GraphJoinDefinition`, `GraphWaitDefinition`, `GraphInterruptDefinition` and `Identity`) are `sealed`: a record deriving from one no longer compiles.
   - `Datalium.Strata`: `CompiledGraph<TState>.Topology`: call `ToTopology()`, which also has the fallback, reject and timeout edges `Topology` left out. `Identity` and `Checkpointing` keep their getters, and their `init` is internal, which breaks no source: nothing outside could construct a compiled graph. `Observability.ModelRouteScope`, which only `Datalium.Strata.AI` used: an application's own model client uses `ModelCallScope`, which is unchanged. `MemoryRecords.Truncate`, `ByteOrder` and `NoMetadata`; the rest of `MemoryRecords` stays, for store authors.
   - `Datalium.Strata.Cloud`: `StrataCloudWire.SequenceHeader`, `IfSequenceHeader`, `LeaseTokenHeader` and `IdempotencyKeyHeader`. The four error codes stay public, as `public static readonly string` instead of `public const`, so a value Cloud changes isn't compiled into your code: a `case StrataCloudWire.LeaseLostCode:` becomes `case var code when code == StrataCloudWire.LeaseLostCode:` (or an `if`). Code that compares with them needs only a rebuild.
 - **.NET: `Memory.StrataExecutionContext` is removed.** A node's `NodeContext` is an `IExecutionContext`, which stays; code that needs one outside a run implements it (a record with two properties).
+
+**The .NET SQLite stores are opened by path, and EF Core is no longer part of their API** (`design/52`, S2). Every .NET application that uses a SQLite checkpoint or history store changes once:
+
+- **New names, in a new namespace:** `Datalium.Strata.Storage.Memory.EfCoreCheckpointStore` is `Datalium.Strata.Storage.Sqlite.SqliteCheckpointStore`, `EfCoreHistoryStore` is `SqliteHistoryStore`, and `SqliteStoreOptions` moves to `Datalium.Strata.Storage.Sqlite` beside them and `SqliteMemoryStore`. There are no forwards under the old names: their constructors took EF Core types, which is what is hidden.
+- **Open a file with `OpenAsync`, not a `DbContext`:**
+
+  ```csharp
+  // Before
+  using var checkpoints = new EfCoreCheckpointStore(new CheckpointDbContext(
+      new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite("Data Source=strata.db").Options));
+  using var history = new EfCoreHistoryStore(new HistoryDbContext(
+      new DbContextOptionsBuilder<HistoryDbContext>().UseSqlite("Data Source=strata.db").Options));
+
+  // Now
+  using var checkpoints = await SqliteCheckpointStore.OpenAsync("strata.db");
+  using var history = await SqliteHistoryStore.OpenAsync("strata.db");
+  ```
+
+  `OpenAsync(dataSource, SqliteStoreOptions? options = null, CancellationToken cancellationToken = default)` takes a path, `:memory:` or a Microsoft.Data.Sqlite connection string, as `SqliteMemoryStore.OpenAsync` does. A path is opened without connection pooling, and the store keeps its connection until it is disposed, so disposing it releases the file. `SqliteCheckpointStore.OpenReadOnlyAsync(path, options)` is the read-only open, as before.
+- **In memory:** `CreateInMemory(SqliteStoreOptions? options = null)` on both stores. The checkpoint store's clock is no longer a parameter: `CreateInMemory(clock, options)` is `CreateInMemory(options with { TimeProvider = clock })`.
+- **The clock is `SqliteStoreOptions.TimeProvider`,** as on `PostgresStoreOptions` and `RedisStoreOptions`: the constructor's `timeProvider` argument moves there.
+- **Internal now:** `CheckpointDbContext`, `CheckpointRecordEntity` and the constructors that took a `DbContext` or a `SqliteConnection`. `HistoryDbContext` and `HistoryRecordEntity` are removed: the history store no longer uses EF Core.
+- **`InMemoryHistoryStore` is in `Datalium.Strata.Storage`,** beside `InMemoryCheckpointStore`. `Datalium.Strata.Storage.Memory` is gone: `using Datalium.Strata.Storage.Memory;` becomes `using Datalium.Strata.Storage.Sqlite;` (and `using Datalium.Strata.Storage;` for the in-memory store).
+- **`AddSqliteCheckpoints` and `AddSqliteHistory` are unchanged** for a hosted application.
+
+**The SQLite history file has one layout in both engines** (`design/52`, S1). A .NET SQLite history store wrote a table of its own (`"HistoryRecords"`, roles `"User"`) that Rust couldn't read; it now writes Rust's `history_records`, with roles by their wire name (`"user"`), as the Postgres and Redis history stores already did.
+
+- **Your file migrates when a store opens it:** the .NET store copies the old table's rows into `history_records`, in their order, with the role lowercased, drops the old table and records the `history` component at version 1, in one transaction. Nothing to do.
+- **Going back:** a `0.9.0` build that opens a migrated file sees an empty history. Its store makes the old table again, empty, and writes new messages there; the next current build to open the file appends them to their sessions and drops the table again. Messages aren't lost, but the old build doesn't see the ones written before.
+- **A file newer than the build is refused,** as a checkpoint file is: `database is at history schema version 2, and this build knows 1: upgrade the runtime`. A Rust SQLite history file written before this release has no `history` row; it is brought to version 1 on open, unchanged.
+- **Rust `MessageRole`** (`datalium_strata::history`) gains serde (`"user"` and the rest), `as_str()` and `parse(name) -> Option<MessageRole>`, which is additive. The copies of its mapping in `datalium-strata-memory` are gone, and .NET's `Datalium.Strata.Storage.Schema.MessageRole`, internal since the previous change, is deleted: `Datalium.Strata.Memory.MessageRole` is the one role enum, written by its wire name by every store and read in any case.
+
+### Deprecated
+
+Construction names follow one rule in both engines: **a file's store opens, a server's store connects** (`design/52`, R6, R7, AR-ST-10, AR-ST-14). The old names stay, marked deprecated, and are removed at 2.0:
+
+- **.NET Postgres:** `PostgresCheckpointStore.OpenAsync`, `PostgresHistoryStore.OpenAsync` and `PostgresMemoryStore.OpenAsync` are `[Obsolete]`: call `ConnectAsync`, with the same parameters. `PostgresCheckpointStore.OpenReadOnlyAsync`, new in this release, is `ConnectReadOnlyAsync`.
+- **.NET Redis:** `RedisCheckpointStore.Connect(url, prefix)` and `RedisHistoryStore.Connect(url, prefix)`, which block a thread on the network, and the `(IDatabase, string prefix)` constructors are `[Obsolete]`. Call `ConnectAsync(url, new RedisStoreOptions { Prefix = prefix }, cancellationToken)`, which gains a cancellation token, and `new RedisCheckpointStore(database, new RedisStoreOptions { Prefix = prefix })`. `new RedisCheckpointStore(database)` with no prefix now binds to the options constructor, whose options default to `null`, and isn't obsolete.
+- **Rust Redis:** `RedisCheckpointStore::connect_with_prefix` and `RedisHistoryStore::connect_with_prefix` are `#[deprecated]`: `connect_with(url, RedisStoreOptions::new().with_prefix(prefix))`.
+- **Rust Postgres memory:** `PostgresMemoryStore::from_pool`, the only `deadpool` type in Strata's API, is `#[deprecated]`: use `connect`, or `from_client` for a connection of your own.
 
 ### Changes
 
@@ -90,8 +130,13 @@ Each entry ends with the wire formats that version writes and reads. The rules b
   - **The store author kit is documented as one group:** the helpers a store of your own uses to refuse and report exactly as Strata's do (Rust's free functions in `store` and `memory`; .NET's `ThreadLeases`, `CheckpointTimestamps` and `MemoryRecords`). Their messages are API: the shared fixtures pin them.
   - **The .NET interfaces Strata implements and you consume** (`IStreamContext`, `IStrataBuilder`, `IStrataDriverStatus`) say so: a member added to one in 1.x is a default interface member.
   - **Docs samples:** 24 Rust regions in `examples/docs-snippets/rust` import from the documented paths, on the state, graphs, human-in-the-loop, persistence, quickstart and tutorial pages.
+- **The SQLite stores: one history layout, and .NET opens them by path** (`design/52`, S1, S2 and R7). See "Upgrading" and "Deprecated" above.
+  - **A SQLite history file is read by either engine:** both write `history_records` (`schema/README.md`, "SQLite history log", pinned by `schema/fixtures/history-log/sqlite-columns.json`), and both record the `history` component's version in `strata_schema_version`, as the Postgres history stores do. Both fold in the table a .NET build before this release wrote, whenever a file has one.
+  - **The cross-engine test has a history step:** each engine writes a SQLite history file, and one as a `0.9.0` .NET build left it, and the other engine reads the first and migrates and reads the second (`schema/fixtures/cross-engine/scenario.json`).
+  - **.NET's SQLite history store no longer uses EF Core;** the checkpoint store still does, as an internal detail. Both keep one connection to their file.
+  - **Docs samples:** the .NET SQLite samples open a path (`/guides/persistence/choose-a-store/`, the SQLite, retention, human-in-the-loop and multiple-workers guides, and the support-ticket tutorial), and the Postgres ones connect.
 - **Checkpoint stores can be opened read-only** (FR-MP-12, `design/51-Read-Only-Store-Open.md`). This is for tools that only look, like the `strata` CLI and Strata Desktop.
-  - **.NET:** `EfCoreCheckpointStore.OpenReadOnlyAsync(path)`, `PostgresCheckpointStore.OpenReadOnlyAsync(connectionString)` and `RedisCheckpointStore.ConnectReadOnlyAsync(url)`.
+  - **.NET:** `SqliteCheckpointStore.OpenReadOnlyAsync(path)`, `PostgresCheckpointStore.ConnectReadOnlyAsync(connectionString)` and `RedisCheckpointStore.ConnectReadOnlyAsync(url)`.
   - **Rust:** `SqliteCheckpointStore::open_read_only`, `PostgresCheckpointStore::connect_read_only` and `RedisCheckpointStore::connect_read_only`.
   - **What a read-only store does:**
     - Opening creates nothing and never migrates, and reads never write.
@@ -141,7 +186,13 @@ Each entry ends with the wire formats that version writes and reads. The rules b
 
 ### Wire formats
 
-Unchanged from `0.9.0`.
+One change from `0.9.0`: **the SQLite history file.** The .NET SQLite history store writes `history_records` with lowercase roles, the layout Rust's always wrote, and both engines record the `history` component in a SQLite file as they do in Postgres. A .NET file from before this release, at `history` version 0 with the old `"HistoryRecords"` table, is migrated on open. Everything else is unchanged.
+
+|                                           | Writes up to | Reads                                                                                   |
+| ----------------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| Database, `history` component, SQLite     | 1            | 0 (migrated on open: a Rust file as it is, a .NET file's `"HistoryRecords"` folded in) and 1 |
+
+The other formats are as in `0.9.0-preview.1`'s table below.
 
 ## 0.9.0 (2026-11-25)
 

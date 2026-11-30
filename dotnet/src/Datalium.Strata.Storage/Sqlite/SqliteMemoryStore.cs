@@ -641,21 +641,8 @@ public sealed partial class SqliteMemoryStore : IMemoryStore, IMemoryRetention, 
         UpdatedAt = MemoryRecords.ParseTimestamp(reader.GetString(9)),
     };
 
-    /// <summary>
-    /// <paramref name="dataSource"/> as a connection string: as it is when it is one, else a file (or
-    /// <c>:memory:</c>) opened without pooling, so disposing the store closes the file.
-    /// </summary>
-    internal static string ConnectionString(string dataSource)
-    {
-        if (dataSource.Contains("data source=", StringComparison.OrdinalIgnoreCase)
-            || dataSource.Contains("datasource=", StringComparison.OrdinalIgnoreCase)
-            || dataSource.Contains("filename=", StringComparison.OrdinalIgnoreCase))
-        {
-            return dataSource;
-        }
-
-        return new SqliteConnectionStringBuilder { DataSource = dataSource, Pooling = false }.ToString();
-    }
+    /// <summary><paramref name="dataSource"/> as a connection string, as every SQLite store reads it (<see cref="SqliteFiles"/>).</summary>
+    internal static string ConnectionString(string dataSource) => SqliteFiles.ConnectionString(dataSource);
 
     [GeneratedRegex(@"\A[a-z_][a-z0-9_]{0,62}\z")]
     private static partial Regex TableName();

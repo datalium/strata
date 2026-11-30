@@ -1,7 +1,7 @@
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Datalium.Strata.Tests.Backends;
@@ -68,7 +68,7 @@ public sealed class StoreContractTests
     [Fact]
     public async Task SqliteCheckpointStoreRunsDurably()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.DurableRunContractAsync(store);
     }
 
@@ -84,7 +84,7 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreRunsDurably()
     {
         using var sandbox = new RedisSandbox("durable_run");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.DurableRunContractAsync(store);
     }
 
@@ -92,14 +92,14 @@ public sealed class StoreContractTests
     public async Task SqliteCheckpointStoreKeepsLeases()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        using var store = EfCoreCheckpointStore.CreateInMemory(clock);
+        using var store = SqliteCheckpointStore.CreateInMemory(new SqliteStoreOptions { TimeProvider = clock });
         await StoreContracts.LeaseContractAsync(store, Brief, Advancing(clock));
     }
 
     [Fact]
     public async Task SqliteCheckpointStoreRunsUnderALease()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.LeasedRunContractAsync(store);
     }
 
@@ -123,7 +123,7 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreKeepsLeases()
     {
         using var sandbox = new RedisSandbox("leases");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.LeaseContractAsync(store, BriefOnAServer, Waiting);
     }
 
@@ -131,42 +131,42 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreRunsUnderALease()
     {
         using var sandbox = new RedisSandbox("leased_run");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.LeasedRunContractAsync(store);
     }
 
     [Fact]
     public void SqliteCheckpointStoreSatisfiesTheContract()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         StoreContracts.CheckpointStoreContract(store);
     }
 
     [Fact]
     public async Task SqliteCheckpointStoreRunsAFreezeAndResume()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.FreezeResumeContractAsync(store);
     }
 
     [Fact]
     public async Task SqliteCheckpointStoreSavesConditionally()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.ConditionalSaveContractAsync(store);
     }
 
     [Fact]
     public async Task SqliteCheckpointStoreRunsAFreezeAndEnd()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.FreezeEndContractAsync(store);
     }
 
     [Fact]
     public async Task SqliteCheckpointStoreRunsAFreezeAndWake()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         await StoreContracts.FreezeWakeContractAsync(store);
     }
 
@@ -214,7 +214,7 @@ public sealed class StoreContractTests
     public void RedisCheckpointStoreSatisfiesTheContract()
     {
         using var sandbox = new RedisSandbox("checkpoint");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         StoreContracts.CheckpointStoreContract(store);
     }
 
@@ -222,7 +222,7 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreRunsAFreezeAndResume()
     {
         using var sandbox = new RedisSandbox("freeze");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.FreezeResumeContractAsync(store);
     }
 
@@ -230,7 +230,7 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreSavesConditionally()
     {
         using var sandbox = new RedisSandbox("conditional");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.ConditionalSaveContractAsync(store);
     }
 
@@ -238,7 +238,7 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreRunsAFreezeAndEnd()
     {
         using var sandbox = new RedisSandbox("end");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.FreezeEndContractAsync(store);
     }
 
@@ -246,7 +246,7 @@ public sealed class StoreContractTests
     public async Task RedisCheckpointStoreRunsAFreezeAndWake()
     {
         using var sandbox = new RedisSandbox("wake");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.FreezeWakeContractAsync(store);
     }
 
@@ -279,7 +279,7 @@ public sealed class StoreContractTests
     public async Task RedisHistoryStoreSatisfiesTheContract()
     {
         using var sandbox = new RedisSandbox("history");
-        var store = new RedisHistoryStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisHistoryStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.HistoryStoreContractAsync(store);
     }
 
@@ -287,7 +287,7 @@ public sealed class StoreContractTests
     public async Task RedisHistoryStoreRoundTripsEveryRoleAndAwkwardContent()
     {
         using var sandbox = new RedisSandbox("history_round_trip");
-        var store = new RedisHistoryStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisHistoryStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         await StoreContracts.HistoryRoundTripContractAsync(store);
     }
 }

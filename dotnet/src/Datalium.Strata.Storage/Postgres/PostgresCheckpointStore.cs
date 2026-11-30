@@ -22,13 +22,13 @@ namespace Datalium.Strata.Storage.Postgres;
 /// reads. It is the same layout <c>strata-memory</c>'s <c>PostgresCheckpointStore</c> creates, so a thread
 /// frozen by one runtime can be resumed by the other.
 ///
-/// Unlike <see cref="Memory.EfCoreCheckpointStore"/>, more than one writer is supported: a save takes a
+/// Unlike <see cref="Sqlite.SqliteCheckpointStore"/>, more than one writer is supported: a save takes a
 /// per-thread transaction-scoped advisory lock before choosing the next sequence, so concurrent writers
 /// serialize instead of colliding on the primary key.
 ///
 /// No constructor touches the database (<c>design/34-Storage-Hardening.md</c>): the tables are created or
 /// brought up to date the first time the store is used, or by <see cref="MigrateAsync"/> or
-/// <see cref="OpenAsync(string, PostgresStoreOptions?, CancellationToken)"/>, and recorded in
+/// <see cref="ConnectAsync(string, PostgresStoreOptions?, CancellationToken)"/>, and recorded in
 /// <c>strata_schema_version</c>. Every call is repeated after a transient failure as
 /// <see cref="PostgresStoreOptions.Retry"/> says; a save that may have been committed is looked up before it
 /// is made again, so it is never written twice.
@@ -205,7 +205,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// <summary>Where offloaded values go when not in this database.</summary>
     private readonly ICheckpointBlobStore? _blobs;
 
-    /// <summary>Whether the store was opened read-only (<see cref="OpenReadOnlyAsync"/>).</summary>
+    /// <summary>Whether the store was opened read-only (<see cref="ConnectReadOnlyAsync"/>).</summary>
     private readonly bool _readOnly;
 
     /// <summary>The <c>checkpoints</c> component's version a read-only store found when it was opened.</summary>
@@ -263,7 +263,17 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// A store over <paramref name="connectionString"/> whose tables have been brought up to date: the way to
     /// find out at startup that the database can't be reached or is newer than this build. Owns its pool.
     /// </summary>
-    public static async Task<PostgresCheckpointStore> OpenAsync(
+    [Obsolete("Use ConnectAsync: a server's store connects, a file's opens (design/52, R7). OpenAsync is removed at 2.0.")]
+    public static Task<PostgresCheckpointStore> OpenAsync(
+        string connectionString, PostgresStoreOptions? options = null, CancellationToken cancellationToken = default) =>
+        ConnectAsync(connectionString, options, cancellationToken);
+
+    /// <summary>
+    /// A store over <paramref name="connectionString"/> (an Npgsql connection string or a <c>postgres://</c> URL)
+    /// whose tables have been brought up to date: the way to find out at startup that the database can't be reached
+    /// or is newer than this build. Owns its pool.
+    /// </summary>
+    public static async Task<PostgresCheckpointStore> ConnectAsync(
         string connectionString, PostgresStoreOptions? options = null, CancellationToken cancellationToken = default)
     {
         var store = new PostgresCheckpointStore(connectionString, options);
@@ -302,7 +312,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     private const string ReadOnlySession = "-c default_transaction_read_only=on";
 
     /// <summary>
-    /// Opens the Postgres database at <paramref name="connectionString"/> (an Npgsql connection string or a
+    /// Connects to the Postgres database at <paramref name="connectionString"/> (an Npgsql connection string or a
     /// <c>postgres://</c> URL) read-only (<c>design/51-Read-Only-Store-Open.md</c>): it creates nothing, never migrates,
     /// its reads never write, and every write on it is refused. Its sessions run with
     /// <c>default_transaction_read_only = on</c>, so the server refuses a write too, which makes a standby and a role that
@@ -316,7 +326,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     /// The database has no Strata checkpoint log, or is at version 0 or newer than this build.
     /// </exception>
     /// <exception cref="DirectoryNotFoundException">The options name a blob directory that doesn't exist.</exception>
-    public static async Task<PostgresCheckpointStore> OpenReadOnlyAsync(
+    public static async Task<PostgresCheckpointStore> ConnectReadOnlyAsync(
         string connectionString, PostgresStoreOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(connectionString);
@@ -338,7 +348,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
     }
 
     /// <summary>
-    /// The check of <see cref="OpenReadOnlyAsync"/>: which of the store's tables the <c>search_path</c> resolves, then the
+    /// The check of <see cref="ConnectReadOnlyAsync"/>: which of the store's tables the <c>search_path</c> resolves, then the
     /// version row. No <c>checkpoints</c> table is no Strata log; <c>checkpoints</c> without the version table, or without
     /// its row, is version 0.
     /// </summary>
@@ -381,7 +391,7 @@ public sealed class PostgresCheckpointStore : ICheckpointStore, ICheckpointQuery
         ReadOnlyStores.CheckVersion(_readOnlyVersion);
     }
 
-    /// <summary>Whether the store was opened read-only (<see cref="OpenReadOnlyAsync"/>): it then refuses every write.</summary>
+    /// <summary>Whether the store was opened read-only (<see cref="ConnectReadOnlyAsync"/>): it then refuses every write.</summary>
     public bool IsReadOnly => _readOnly;
 
     /// <summary>Refuses <paramref name="operation"/> on a read-only store, before anything reaches the database.</summary>

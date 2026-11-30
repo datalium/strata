@@ -402,7 +402,7 @@ impl CheckpointRetention for InMemoryCheckpointStore {
 test_hook! {
 /// The canonical `checkpoints` table (see `schema/README.md`, "SQLite
 /// checkpoint log"). This exact layout is what `Datalium.Strata.Storage`'s
-/// `EfCoreCheckpointStore` creates too, so a database file written by either
+/// `SqliteCheckpointStore` (.NET) creates too, so a database file written by either
 /// runtime can be read by the other and by the `strata` CLI (which reads
 /// through this store). Keep the two in lockstep — each language's tests
 /// compare the created table against `schema/fixtures/checkpoint-log/columns.json`.
@@ -432,7 +432,7 @@ test_hook! {
 /// (`design/19-Async-Queryable-Store.md`, "SQL: a trigger-maintained head
 /// table"): one row per thread, pointing at its latest checkpoint, kept current
 /// by a trigger on `checkpoints` — so every writer keeps it right, whichever
-/// runtime, version or tool it is. Identical to `EfCoreCheckpointStore.CheckpointThreadsDdl`;
+/// runtime, version or tool it is. Identical to `SqliteCheckpointStore.CheckpointThreadsDdl`;
 /// pinned by `schema/fixtures/checkpoint-log/threads-columns.json` and
 /// `threads.rows.json`.
 pub const CHECKPOINT_THREADS_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_threads (
@@ -472,7 +472,7 @@ END;";
 }
 
 /// Fills a just-created `checkpoint_threads` from the log it was added to.
-/// Identical to `EfCoreCheckpointStore.CheckpointThreadsBackfill`.
+/// Identical to `SqliteCheckpointStore.CheckpointThreadsBackfill`.
 pub(crate) const CHECKPOINT_THREADS_BACKFILL: &str =
     "INSERT INTO checkpoint_threads (thread_id, sequence, state, updated_at, metadata, wake_at, graph_id, graph_version)
 SELECT c.thread_id, c.sequence,
@@ -487,7 +487,7 @@ JOIN (SELECT thread_id, MAX(sequence) AS latest FROM checkpoints GROUP BY thread
 /// thread is held while
 /// `expires_at` (Unix milliseconds on the store's clock) is set and in the
 /// future; a release clears it and `owner`. Identical to
-/// `EfCoreCheckpointStore.CheckpointLeasesDdl`; pinned by
+/// `SqliteCheckpointStore.CheckpointLeasesDdl`; pinned by
 /// `schema/fixtures/checkpoint-log/leases-columns.json`.
 pub(crate) const CHECKPOINT_LEASES_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_leases (
     thread_id  TEXT NOT NULL PRIMARY KEY,
@@ -509,7 +509,7 @@ pub(crate) const CHECKPOINT_LEASES_DDL: &str = "CREATE TABLE IF NOT EXISTS check
 /// current. [`CheckpointStore::load`] returns the highest-sequence row; the
 /// earlier ones stay on disk, which is what [`CheckpointQuery::get_log`] and
 /// `strata checkpoint log`/`diff`/`replay` read, and what lets the .NET
-/// runtime's `EfCoreCheckpointStore` read a file this store wrote (and vice
+/// runtime's `SqliteCheckpointStore` read a file this store wrote (and vice
 /// versa).
 ///
 /// Assumes a single writer at a time: `save` computes the next sequence in
@@ -1159,7 +1159,7 @@ fn add_missing_column(
 /// The blobs of value offload (`design/41-Checkpoint-Efficiency.md`,
 /// "Offload"): each value a store offloaded to its own database, by thread and
 /// `sha256:` hash, as its JSON text. The checkpoint component's schema version
-/// 2. Identical to `EfCoreCheckpointStore.CheckpointBlobsDdl`; pinned by
+/// 2. Identical to `SqliteCheckpointStore.CheckpointBlobsDdl`; pinned by
 /// `schema/fixtures/checkpoint-log/blobs-columns.json`.
 pub(crate) const CHECKPOINT_BLOBS_DDL: &str = "CREATE TABLE IF NOT EXISTS checkpoint_blobs (
     thread_id TEXT NOT NULL,
@@ -2528,7 +2528,7 @@ mod tests {
     }
 
     // --- The shared SQLite checkpoint log (schema/README.md, "SQLite
-    // checkpoint log"). `Datalium.Strata.Storage`'s `EfCoreCheckpointStore`
+    // checkpoint log"). `Datalium.Strata.Storage`'s `SqliteCheckpointStore` (.NET)
     // and the `strata` CLI's `store::open` create the same table, so these
     // tests compare against fixtures all three read: `columns.json` (the
     // expected `PRAGMA table_info`) and `frozen.row.json` (the expected raw

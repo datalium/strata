@@ -1,4 +1,4 @@
-namespace Datalium.Strata.Storage.Memory;
+namespace Datalium.Strata.Storage.Sqlite;
 
 /// <summary>
 /// One row of the shared SQLite checkpoint log (see <c>schema/README.md</c>, "SQLite checkpoint
@@ -8,7 +8,7 @@ namespace Datalium.Strata.Storage.Memory;
 /// lets each read a database file the others produced. <see cref="CheckpointDbContext"/> maps
 /// the properties to the snake_case column names.
 /// </summary>
-public sealed class CheckpointRecordEntity
+internal sealed class CheckpointRecordEntity
 {
     public required string ThreadId { get; init; }
 

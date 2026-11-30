@@ -289,7 +289,7 @@ internal static class StoreSchemaVersions
     /// <summary>The checkpoint component's steps after the baseline in SQLite.</summary>
     internal static readonly IReadOnlyList<SchemaStep> SqliteCheckpointSteps =
     [
-        new(2, "checkpoint_blobs", [Storage.Memory.EfCoreCheckpointStore.CheckpointBlobsDdl]),
+        new(2, "checkpoint_blobs", [Sqlite.SqliteCheckpointStore.CheckpointBlobsDdl]),
     ];
 
     /// <summary>The checkpoint component's steps after the baseline in Postgres.</summary>

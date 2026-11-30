@@ -340,6 +340,14 @@ impl PostgresMemoryStore {
 
     /// Over a pool the application keeps, which it may share with its other
     /// stores; [`PostgresMemoryOptions::with_pool_size`] doesn't apply.
+    ///
+    /// Deprecated: the only `deadpool` type in Strata's API (`design/52`, R6),
+    /// to be removed at 2.0. Use [`connect`](Self::connect), or
+    /// [`from_client`](Self::from_client) for a connection of your own.
+    #[deprecated(
+        since = "1.0.0-rc.1",
+        note = "use connect(url, options), or from_client for a connection of your own"
+    )]
     pub async fn from_pool(
         pool: Pool,
         options: PostgresMemoryOptions,

@@ -433,6 +433,8 @@ PRs 2 and 3 follow in the order above. Where PR 1's build diverges from or compl
 - **.NET `MemoryRecords.Truncate`, `ByteOrder` and `NoMetadata` are internal.** `Datalium.Strata.Storage` keeps its own copy of the byte order (`MemoryByteOrder`), and `Datalium.Strata.AI` its own empty map, so neither reaches into the engine's internals.
 - **Rust `datalium-strata-memory` is flat:** the memory stores and their options at the crate root, the metric names in `metrics`. The Redis scripts and `QUERY_ENGINE_MISSING`, `MAX_CANDIDATES` and `MEMORY_SETTINGS_DDL` are crate-private. `DEFAULT_TABLE` stays in `postgres_memory` and `sqlite_memory`, now hidden modules: the two have the same name, so neither is at the root.
 
+**The 1.0 API review, fix PR 4 (2026-11-30):** "files open, servers connect" (`design/52`, R6 and R7). .NET `PostgresMemoryStore.OpenAsync` is `[Obsolete]` in favour of `ConnectAsync`, with the same parameters; Rust `PostgresMemoryStore::from_pool`, the only `deadpool` type in the API, is `#[deprecated]` in favour of `connect` and `from_client`. Both are removed at 2.0. The memory stores are otherwise unchanged: `SqliteMemoryStore.OpenAsync` and `RedisMemoryStore.ConnectAsync` already followed the rule.
+
 ---
 
 ## Not built (deliberately out of scope)

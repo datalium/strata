@@ -2,11 +2,9 @@ using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Sqlite;
 using Datalium.Strata.Tests.Memory;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Datalium.Strata.Tests.Backends;
@@ -267,8 +265,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         await using var memory = Store(path);
         await memory.UpsertAsync(new MemoryRecord("n", "", "a", new float[] { 1, 0, 0 }, "m"));
 
-        var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path};Pooling=False").Options;
-        using (var checkpoints = new EfCoreCheckpointStore(new CheckpointDbContext(options)))
+        using (var checkpoints = await SqliteCheckpointStore.OpenAsync(path))
         {
             await checkpoints.SaveAsync(new Checkpoint
             {

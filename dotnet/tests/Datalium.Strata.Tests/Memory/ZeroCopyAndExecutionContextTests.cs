@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using Datalium.Strata.Memory;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage;
 
 namespace Datalium.Strata.Tests.Memory;
 

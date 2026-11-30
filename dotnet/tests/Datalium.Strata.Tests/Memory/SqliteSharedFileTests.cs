@@ -1,27 +1,20 @@
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
-using Datalium.Strata.Storage.Memory;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 
 namespace Datalium.Strata.Tests.Memory;
 
 /// <summary>
-/// <see cref="EfCoreCheckpointStore"/> and <see cref="EfCoreHistoryStore"/> on one SQLite file, which is what
-/// <c>strata-memory</c>'s two SQLite stores already supported and what demo 12 does. It used to fail when the
-/// checkpoint store initialised the file first: the history store's <c>EnsureCreated()</c> skips table
-/// creation whenever the database already has any table, so its first query hit "no such table".
+/// <see cref="SqliteCheckpointStore"/> and <see cref="SqliteHistoryStore"/> on one SQLite file, which is what
+/// <c>strata-memory</c>'s two SQLite stores already supported and what demo 12 does, in either order of opening.
 /// </summary>
-public sealed class EfCoreSharedSqliteFileTests : IDisposable
+public sealed class SqliteSharedFileTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"strata-shared-file-{Guid.NewGuid():N}.db");
 
     public void Dispose()
     {
-        // Microsoft.Data.Sqlite pools connections, which keeps the file open after a store is disposed.
-        SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_path);
@@ -32,13 +25,9 @@ public sealed class EfCoreSharedSqliteFileTests : IDisposable
         }
     }
 
-    private static DbContextOptions<TContext> Options<TContext>(string path)
-        where TContext : DbContext =>
-        new DbContextOptionsBuilder<TContext>().UseSqlite($"Data Source={path}").Options;
+    private SqliteCheckpointStore OpenCheckpoints() => SqliteCheckpointStore.OpenAsync(_path).GetAwaiter().GetResult();
 
-    private EfCoreCheckpointStore OpenCheckpoints() => new(new CheckpointDbContext(Options<CheckpointDbContext>(_path)));
-
-    private EfCoreHistoryStore OpenHistory() => new(new HistoryDbContext(Options<HistoryDbContext>(_path)));
+    private SqliteHistoryStore OpenHistory() => SqliteHistoryStore.OpenAsync(_path).GetAwaiter().GetResult();
 
     private static Checkpoint Sample() => new()
     {
@@ -87,23 +76,10 @@ public sealed class EfCoreSharedSqliteFileTests : IDisposable
         Assert.NotNull(checkpointsAgain.Load("thread-1"));
         Assert.Equal("hello", await OnlyMessageAsync(historyAgain));
 
-        (EfCoreCheckpointStore, EfCoreHistoryStore) SwapOrder()
+        (SqliteCheckpointStore, SqliteHistoryStore) SwapOrder()
         {
             var h = OpenHistory();
             return (OpenCheckpoints(), h);
         }
-    }
-
-    [Fact]
-    public void TheHistoryTableDdlIsWhatEfCoreItselfWouldCreateForTheModel()
-    {
-        // The literal DDL replaced EnsureCreated(), so databases created by earlier versions must stay
-        // readable: guard against the literal drifting from the EF model.
-        using var db = new HistoryDbContext(Options<HistoryDbContext>(_path));
-        static string Normalize(string sql) => Regex.Replace(sql, @"\s+", " ").Replace(" (", "(").Replace("( ", "(").Replace(" )", ")").Trim(' ', ';');
-
-        Assert.Equal(
-            Normalize(db.Database.GenerateCreateScript()),
-            Normalize(EfCoreHistoryStore.HistoryTableDdl.Replace("IF NOT EXISTS ", string.Empty)));
     }
 }

@@ -64,7 +64,7 @@ use datalium_strata::checkpoint::{
     CheckpointStoreError, LatestCheckpoint, LeaseAttempt, PurgeStates, ThreadCursor, ThreadLease,
     ThreadPage, ThreadQuery, ThreadSummary,
 };
-use datalium_strata::history::{ChatMessage, HistoryStore, HistoryStoreError, MessageRole};
+use datalium_strata::history::{ChatMessage, HistoryStore, HistoryStoreError};
 use datalium_strata::schema::{Checkpoint, GraphIdentity};
 use datalium_strata::store::{
     LeasedSave, check_lease, check_lease_thread, check_lease_ttl, check_limit, lease_millis,
@@ -2933,7 +2933,7 @@ impl PostgresHistoryStore {
                 $2, $3, $4)",
             &[
                 &session_id,
-                &role_to_str(message.role),
+                &message.role.as_str(),
                 &message.content.as_ref(),
                 &timestamp,
             ],
@@ -2977,39 +2977,18 @@ impl PostgresHistoryStore {
             let content: String = row.get("content");
             let timestamp: String = row.get("timestamp");
             messages.push(
-                ChatMessage::new(role_from_str(&role)?, content.as_str()).with_timestamp(
-                    DateTime::parse_from_rfc3339(&timestamp)
-                        .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
-                        .with_timezone(&Utc),
-                ),
+                ChatMessage::new(crate::support::parse_role(&role)?, content.as_str())
+                    .with_timestamp(
+                        DateTime::parse_from_rfc3339(&timestamp)
+                            .map_err(|e| HistoryStoreError::new(e.to_string()).with_source(e))?
+                            .with_timezone(&Utc),
+                    ),
             );
         }
         // Queried DESC (to LIMIT to the most recent rows); callers want
         // chronological order back.
         messages.reverse();
         Ok(messages)
-    }
-}
-
-fn role_to_str(role: MessageRole) -> &'static str {
-    match role {
-        MessageRole::System => "system",
-        MessageRole::User => "user",
-        MessageRole::Assistant => "assistant",
-        MessageRole::Tool => "tool",
-        _ => unreachable!("a message role this store has no name for"),
-    }
-}
-
-fn role_from_str(role: &str) -> Result<MessageRole, HistoryStoreError> {
-    match role {
-        "system" => Ok(MessageRole::System),
-        "user" => Ok(MessageRole::User),
-        "assistant" => Ok(MessageRole::Assistant),
-        "tool" => Ok(MessageRole::Tool),
-        other => Err(HistoryStoreError::new(format!(
-            "unknown role '{other}' in history store"
-        ))),
     }
 }
 

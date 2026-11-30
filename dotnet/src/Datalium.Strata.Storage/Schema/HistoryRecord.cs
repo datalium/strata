@@ -1,27 +1,14 @@
 using System.Text.Json.Serialization;
+using Datalium.Strata.Memory;
 
 namespace Datalium.Strata.Storage.Schema;
 
 /// <summary>
 /// Types for <c>schema/history-record.schema.json</c>. Must stay in lockstep with the
 /// JSON Schema file and with the Rust equivalent in <c>rust/strata-memory/src/schema.rs</c>.
-/// See <c>schema/README.md</c>.
+/// See <c>schema/README.md</c>. The role is the engine's own <see cref="MessageRole"/>, written by its
+/// wire name.
 /// </summary>
-internal enum MessageRole
-{
-    [JsonStringEnumMemberName("system")]
-    System,
-
-    [JsonStringEnumMemberName("user")]
-    User,
-
-    [JsonStringEnumMemberName("assistant")]
-    Assistant,
-
-    [JsonStringEnumMemberName("tool")]
-    Tool,
-}
-
 internal sealed record HistoryRecord
 {
     [JsonPropertyName("schema_version")]
@@ -34,7 +21,7 @@ internal sealed record HistoryRecord
     public required ulong Sequence { get; init; }
 
     [JsonPropertyName("role")]
-    [JsonConverter(typeof(JsonStringEnumConverter<MessageRole>))]
+    [JsonConverter(typeof(WireMessageRoleConverter))]
     public required MessageRole Role { get; init; }
 
     [JsonPropertyName("content")]

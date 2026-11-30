@@ -7,8 +7,7 @@ using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 
 // docs:hide
-using Datalium.Strata.Storage.Memory;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 
 namespace Datalium.Strata.DocsSnippets.Guides.HumanInTheLoop.TypedHumanSignals;
 
@@ -93,10 +92,8 @@ public partial class TypedHumanSignalsSamples
 public partial class TypedHumanSignalsSamples
 {
     /// <summary>The page runs its threads against a SQLite store: a file of this test's own.</summary>
-    private static EfCoreCheckpointStore OpenStore() =>
-        new(new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-            .UseSqlite($"Data Source={Path.Combine(Path.GetTempPath(), $"typed-human-signals-{Guid.NewGuid():N}.db")};Pooling=false")
-            .Options));
+    private static Task<SqliteCheckpointStore> OpenStore() =>
+        SqliteCheckpointStore.OpenAsync(Path.Combine(Path.GetTempPath(), $"typed-human-signals-{Guid.NewGuid():N}.db"));
 
     private static ScaleChange NewChange(string service) =>
         new(service, 4, DryRun: true, new RolloutPlan(1, ["scale"]), ["eu-west"], Note: "first draft", Status: "new");
@@ -105,7 +102,7 @@ public partial class TypedHumanSignalsSamples
     public async Task TypedOverrides()
     {
         var graph = BuildGraph();
-        using var store = OpenStore();
+        using var store = await OpenStore();
         Assert.IsType<GraphExecutionResult<ScaleChange>.Interrupted>(
             await graph.RunAsync("scale-checkout", NewChange("checkout"), store));
 
@@ -133,7 +130,7 @@ public partial class TypedHumanSignalsSamples
     public async Task RefuseThenFailThenCorrect()
     {
         var graph = BuildGraph();
-        using var store = OpenStore();
+        using var store = await OpenStore();
         Assert.IsType<GraphExecutionResult<ScaleChange>.Interrupted>(
             await graph.RunAsync("scale-search", NewChange("search"), store));
 
@@ -216,7 +213,7 @@ public partial class TypedHumanSignalsSamples
     [Fact]
     public async Task ReadOverrideInNode()
     {
-        using var store = OpenStore();
+        using var store = await OpenStore();
         int? seenBatchSize = null;
         var graph = new StateGraph<ScaleChange>()
             .AddNode("Propose", state => state with { Status = "awaiting approval" })

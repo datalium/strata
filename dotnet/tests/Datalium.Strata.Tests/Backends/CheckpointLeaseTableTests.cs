@@ -2,11 +2,10 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 
 namespace Datalium.Strata.Tests.Backends;
 
@@ -41,10 +40,9 @@ public sealed class CheckpointLeaseTableTests : IDisposable
     private static void AssertJson(JsonNode? expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"expected {expected?.ToJsonString()}, got {actual?.ToJsonString()}");
 
-    private EfCoreCheckpointStore OpenSqlite()
+    private SqliteCheckpointStore OpenSqlite()
     {
-        var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={_path}").Options;
-        return new EfCoreCheckpointStore(new CheckpointDbContext(options));
+        return new SqliteCheckpointStore(SqliteFiles.Open(_path));
     }
 
     private SqliteConnection OpenRaw()
@@ -200,7 +198,7 @@ public sealed class CheckpointLeaseTableTests : IDisposable
         using (var connection = OpenRaw())
         {
             using var create = connection.CreateCommand();
-            create.CommandText = EfCoreCheckpointStore.CheckpointLogDdl + ";" + EfCoreCheckpointStore.CheckpointThreadsDdl;
+            create.CommandText = SqliteCheckpointStore.CheckpointLogDdl + ";" + SqliteCheckpointStore.CheckpointThreadsDdl;
             create.ExecuteNonQuery();
         }
 
@@ -279,7 +277,7 @@ public sealed class CheckpointLeaseTableTests : IDisposable
     public async Task ALeaseLeavesTheSharedRedisKeys()
     {
         using var sandbox = new RedisSandbox("lease_keys");
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         var steps = Fixture("redis-leases.json")["steps"]!.AsArray();
 
         var first = (await store.TryAcquireLeaseAsync("t1", "worker-1", Ttl)).Lease!;
@@ -309,7 +307,7 @@ public sealed class CheckpointLeaseTableTests : IDisposable
         await sandbox.Database.KeyExpireAsync($"{sandbox.Prefix}:leases:t1", Ttl);
         await sandbox.Database.StringSetAsync($"{sandbox.Prefix}:lease-tokens:t1", keys["lease-tokens:t1"]!.GetValue<string>());
 
-        var store = new RedisCheckpointStore(sandbox.Database, sandbox.Prefix);
+        var store = new RedisCheckpointStore(sandbox.Database, new RedisStoreOptions { Prefix = sandbox.Prefix });
         var held = await store.GetLeaseAsync("t1");
         Assert.Equal(("worker-2", 2L), (held?.Owner, held?.Token));
         Assert.Equal("worker-2", (await store.TryAcquireLeaseAsync("t1", "worker-9", Ttl)).HeldBy?.Owner);

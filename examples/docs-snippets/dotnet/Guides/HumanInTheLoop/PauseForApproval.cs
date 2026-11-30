@@ -77,17 +77,13 @@ namespace Datalium.Strata.DocsSnippets.Guides.HumanInTheLoop.PauseForApproval
 namespace Datalium.Strata.DocsSnippets.Guides.HumanInTheLoop.PauseForApproval
 {
     // docs:begin guides/human-in-the-loop/pause-for-approval/open-store
-    using Datalium.Strata.Storage.Memory;
-    using Microsoft.EntityFrameworkCore;
+    using Datalium.Strata.Storage.Sqlite;
 
     // docs:hide
     public partial class PauseForApprovalSamples
     {
         // docs:show
-        static EfCoreCheckpointStore OpenStore(string path) =>
-            new(new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-                .UseSqlite($"Data Source={path}")
-                .Options));
+        static Task<SqliteCheckpointStore> OpenStore(string path) => SqliteCheckpointStore.OpenAsync(path);
         // docs:end guides/human-in-the-loop/pause-for-approval/open-store
     }
 }
@@ -129,7 +125,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.HumanInTheLoop.PauseForApproval
             var graph = BuildGraph(bank);
 
             // docs:begin guides/human-in-the-loop/pause-for-approval/run
-            using (var store = OpenStore("checkpoints.db"))
+            using (var store = await OpenStore("checkpoints.db"))
             {
                 var result = await graph.RunAsync("wire-acme-corp", WireTransferState.New("Acme Corp", 4200.50m), store);
                 if (result is GraphExecutionResult<WireTransferState>.Interrupted paused)
@@ -144,7 +140,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.HumanInTheLoop.PauseForApproval
             }
             // docs:end guides/human-in-the-loop/pause-for-approval/run
 
-            using (var store = OpenStore("checkpoints.db"))
+            using (var store = await OpenStore("checkpoints.db"))
             {
                 var globex = await graph.RunAsync("wire-globex", WireTransferState.New("Globex Ltd", 9800.00m), store);
                 Assert.IsType<GraphExecutionResult<WireTransferState>.Interrupted>(globex);
@@ -154,7 +150,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.HumanInTheLoop.PauseForApproval
 
             {
                 // docs:begin guides/human-in-the-loop/pause-for-approval/find-paused
-                using var store = OpenStore("checkpoints.db");
+                using var store = await OpenStore("checkpoints.db");
                 var page = await store.ListThreadsAsync(new ThreadQuery
                 {
                     States = new HashSet<CheckpointThreadState> { CheckpointThreadState.Interrupted },

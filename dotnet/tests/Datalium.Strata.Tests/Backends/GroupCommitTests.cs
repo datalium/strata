@@ -3,8 +3,8 @@ using System.Diagnostics.Metrics;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
@@ -337,8 +337,12 @@ public class GroupCommitTests
 
     private static Backend Sqlite(Func<string, ValueTask>? fault = null, GroupCommitOptions? options = null)
     {
-        var store = EfCoreCheckpointStore.CreateInMemory(
-            new FakeTimeProvider(DateTimeOffset.UtcNow), new SqliteStoreOptions { GroupCommit = options ?? On, Fault = fault });
+        var store = SqliteCheckpointStore.CreateInMemory(new SqliteStoreOptions
+        {
+            GroupCommit = options ?? On,
+            Fault = fault,
+            TimeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow),
+        });
         return new Backend("sqlite", store, store);
     }
 
@@ -488,7 +492,7 @@ public class GroupCommitTests
         await StoreContracts.LeasedRunContractAsync(backend.Store);
         await (backend.Store switch
         {
-            EfCoreCheckpointStore sqlite => StoreContracts.DurableRunContractAsync(sqlite),
+            SqliteCheckpointStore sqlite => StoreContracts.DurableRunContractAsync(sqlite),
             PostgresCheckpointStore postgres => StoreContracts.DurableRunContractAsync(postgres),
             var other => throw new InvalidOperationException($"no durable contract for {other.GetType().Name}"),
         });
@@ -603,9 +607,9 @@ public class GroupCommitTests
     [Fact]
     public void Without_Group_Commit_A_Store_Saves_As_Before()
     {
-        using var store = EfCoreCheckpointStore.CreateInMemory();
+        using var store = SqliteCheckpointStore.CreateInMemory();
         Assert.False(store.GroupCommits);
-        using var batched = EfCoreCheckpointStore.CreateInMemory(options: new SqliteStoreOptions { GroupCommit = On });
+        using var batched = SqliteCheckpointStore.CreateInMemory(options: new SqliteStoreOptions { GroupCommit = On });
         Assert.True(batched.GroupCommits);
     }
 }

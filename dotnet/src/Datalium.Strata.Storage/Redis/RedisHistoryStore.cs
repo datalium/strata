@@ -29,16 +29,20 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
 
     /// <param name="database">An existing database handle, e.g. from your application's shared multiplexer.</param>
     /// <param name="prefix">Key namespace; keys are <c>{prefix}:history:…</c>.</param>
-    public RedisHistoryStore(IDatabase database, string prefix = RedisConnection.DefaultPrefix)
+    [Obsolete("Use the constructor that takes RedisStoreOptions: new RedisStoreOptions { Prefix = prefix } (design/52, AR-ST-14). Removed at 2.0.")]
+    public RedisHistoryStore(IDatabase database, string prefix)
         : this(database, new RedisStoreOptions { Prefix = prefix })
     {
     }
 
-    /// <summary>A store over <paramref name="database"/> with <paramref name="options"/>' prefix and retries.</summary>
-    public RedisHistoryStore(IDatabase database, RedisStoreOptions options)
+    /// <summary>
+    /// A store over <paramref name="database"/> with <paramref name="options"/>' prefix and retries (the defaults, and
+    /// the prefix <see cref="RedisConnection.DefaultPrefix"/>, when not given).
+    /// </summary>
+    public RedisHistoryStore(IDatabase database, RedisStoreOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(options);
+        options ??= new RedisStoreOptions();
         _database = database;
         _prefix = options.Prefix;
         _retry = new StoreRetrier(options.Retry, options.TimeProvider, "redis", RedisFaults.IsTransient);
@@ -51,12 +55,26 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
     }
 
     /// <summary>Connects to <paramref name="url"/> (see <see cref="RedisConnection.Connect"/>) and owns the connection.</summary>
+    [Obsolete("Use ConnectAsync(url, new RedisStoreOptions { Prefix = prefix }, cancellationToken): Connect blocks a thread on the network (design/52, AR-ST-14). Removed at 2.0.")]
     public static RedisHistoryStore Connect(string url, string prefix = RedisConnection.DefaultPrefix) =>
         new(RedisConnection.Connect(url), new RedisStoreOptions { Prefix = prefix });
 
-    /// <summary><see cref="Connect"/> without blocking a thread on the connection, and with <paramref name="options"/>.</summary>
-    public static async Task<RedisHistoryStore> ConnectAsync(string url, RedisStoreOptions? options = null) =>
-        new(await RedisConnection.ConnectAsync(url).ConfigureAwait(false), options ?? new RedisStoreOptions());
+    /// <summary><see cref="ConnectAsync(string, RedisStoreOptions?, CancellationToken)"/> without a cancellation token.</summary>
+    public static Task<RedisHistoryStore> ConnectAsync(string url, RedisStoreOptions? options) =>
+        ConnectAsync(url, options, CancellationToken.None);
+
+    /// <summary>
+    /// Connects to <paramref name="url"/> (see <see cref="RedisConnection.Connect"/>), with <paramref name="options"/>
+    /// (the defaults when not given), and owns the connection. Fails after 5 s rather than hanging on an unreachable
+    /// server.
+    /// </summary>
+    public static async Task<RedisHistoryStore> ConnectAsync(
+        string url, RedisStoreOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(url);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(await RedisConnection.ConnectAsync(url).ConfigureAwait(false), options ?? new RedisStoreOptions());
+    }
 
     private RedisKey Key(string sessionId) => $"{_prefix}:history:{sessionId}";
 
@@ -65,7 +83,7 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         var json = new JsonObject
         {
-            ["role"] = RoleToString(message.Role),
+            ["role"] = HistoryRoles.ToWire(message.Role),
             ["content"] = message.Content.ToString(),
             ["timestamp"] = message.Timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
         }.ToJsonString();
@@ -97,7 +115,7 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
         {
             var json = JsonNode.Parse((string)element!)!;
             yield return new ChatMessage(
-                RoleFromString(json["role"]!.GetValue<string>()),
+                HistoryRoles.Parse(json["role"]!.GetValue<string>()),
                 json["content"]!.GetValue<string>().AsMemory(),
                 DateTimeOffset.Parse(
                     json["timestamp"]!.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
@@ -105,22 +123,4 @@ public sealed class RedisHistoryStore : IHistoryStore, IDisposable
     }
 
     public void Dispose() => _ownedConnection?.Dispose();
-
-    private static string RoleToString(MessageRole role) => role switch
-    {
-        MessageRole.System => "system",
-        MessageRole.User => "user",
-        MessageRole.Assistant => "assistant",
-        MessageRole.Tool => "tool",
-        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "unknown message role"),
-    };
-
-    private static MessageRole RoleFromString(string role) => role switch
-    {
-        "system" => MessageRole.System,
-        "user" => MessageRole.User,
-        "assistant" => MessageRole.Assistant,
-        "tool" => MessageRole.Tool,
-        _ => throw new InvalidOperationException($"unknown role '{role}' in history store"),
-    };
 }
