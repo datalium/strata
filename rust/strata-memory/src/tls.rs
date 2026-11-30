@@ -930,12 +930,10 @@ mod tests {
     fn a_missing_file_is_named_in_the_error() {
         let tls = ResolvedTls::from_store_tls(&StoreTls::new().with_ca_file("no/such/ca.pem"));
         let failure = client_config(&tls).unwrap_err();
-        assert!(
-            failure.message.contains("no/such/ca.pem"),
-            "{}",
-            failure.message
-        );
-        assert!(failure.message.contains("CA file"), "{}", failure.message);
+        // No message on the asserts: CodeQL takes printing a TLS failure for
+        // logging a secret (rust/cleartext-logging).
+        assert!(failure.message.contains("no/such/ca.pem"));
+        assert!(failure.message.contains("CA file"));
         assert!(!failure.transient);
     }
 
