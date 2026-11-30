@@ -332,7 +332,7 @@ public class HostingTests
             (TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(10), 3, 4),
             (recovery.Interval, recovery.StaleAfter, recovery.MaxRecoveries, recovery.MaxConcurrency));
 
-        var retention = Get<RetentionOptions>();
+        var retention = Get<RetentionDriverOptions>();
         Assert.Equal((TimeSpan.FromMinutes(10), TimeSpan.FromDays(30)), (retention.Interval, retention.OlderThan));
         Assert.Equal([CheckpointThreadState.Completed, CheckpointThreadState.Failed], retention.States);
     }
@@ -353,7 +353,7 @@ public class HostingTests
         var recovery = provider.GetRequiredService<IOptionsMonitor<RecoveryDriverOptions>>().Get(typeof(Tick).FullName);
         Assert.Equal((TimeSpan.FromSeconds(30), 100, 8), (recovery.Interval, recovery.BatchSize, recovery.MaxConcurrency));
         Assert.Null(recovery.StaleAfter);
-        var retention = provider.GetRequiredService<IOptions<RetentionOptions>>().Value;
+        var retention = provider.GetRequiredService<IOptions<RetentionDriverOptions>>().Value;
         Assert.Equal((TimeSpan.FromHours(1), 1000), (retention.Interval, retention.BatchSize));
         Assert.Null(retention.OlderThan);
         Assert.Empty(retention.States);

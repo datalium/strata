@@ -113,7 +113,7 @@ internal sealed class RunTelemetry
                     checkpoint.Status,
                     checkpoint.WaitingAt(),
                     signal.IsApproved,
-                    signal.ReviewerToken,
+                    signal.Reviewer,
                     signals.Wake == WakeReason.Human ? route : null)
                 {
                     Wake = signals.Wake,

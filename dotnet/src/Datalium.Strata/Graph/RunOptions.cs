@@ -34,9 +34,11 @@ public sealed class RunOptions
     /// The checkpoint's <c>metadata</c> map also holds the engine's keys, so <c>error</c>,
     /// <c>error_kind</c>, <c>attempts</c>, <c>cancel_reason</c>, every key starting <c>strata.</c>, and
     /// an empty key are refused: the run throws <see cref="ArgumentException"/> before it starts. The
-    /// run copies the dictionary when it starts.
+    /// run copies the map when it starts. Set it with <c>new Dictionary&lt;string, string&gt; { ["tenant"] = "acme" }</c>.
     /// </summary>
-    public Dictionary<string, string> Metadata { get; init; } = [];
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } = NoMetadata;
+
+    private static readonly IReadOnlyDictionary<string, string> NoMetadata = new Dictionary<string, string>();
 
     /// <summary>
     /// The id the run's events, spans and <see cref="NodeContext.RunId"/> carry; a fresh UUID v7 per

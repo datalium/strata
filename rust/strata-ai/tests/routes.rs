@@ -506,10 +506,9 @@ async fn a_streaming_run_through_a_route_streams_only_the_winner_s_tokens() {
         .with_hedge_after(Duration::from_secs(20));
     let (config, events) = observed();
 
-    let (handle, mut chunks) =
-        model_node(route).run_streaming_with("streamed", Job::default(), store(), config);
+    let mut run = model_node(route).run_streaming_with("streamed", Job::default(), store(), config);
     let mut tokens = Vec::new();
-    while let Some(chunk) = tokio::time::timeout(PATIENCE * 10, chunks.recv())
+    while let Some(chunk) = tokio::time::timeout(PATIENCE * 10, run.recv())
         .await
         .unwrap()
     {
@@ -519,7 +518,7 @@ async fn a_streaming_run_through_a_route_streams_only_the_winner_s_tokens() {
         }
     }
 
-    let GraphExecutionResult::Completed { state: job, .. } = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: job, .. } = run.result().await else {
         panic!("expected completion")
     };
     assert_eq!(job.answer, "fast winner");
@@ -702,8 +701,9 @@ async fn a_node_stream_that_refuses_a_token_fails_the_winning_attempt() {
     let health = route.health().clone();
     let (config, events) = observed();
 
-    let (handle, chunks) =
-        model_node(route).run_streaming_with("closed", Job::default(), store(), config);
+    let (chunks, handle) = model_node(route)
+        .run_streaming_with("closed", Job::default(), store(), config)
+        .into_parts();
     // Nobody reads the run's stream any more.
     drop(chunks);
 

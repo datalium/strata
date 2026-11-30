@@ -290,6 +290,8 @@ Built 2026-10-14 in both engines, both hosting packages and both decision worker
 
 ---
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** `datalium-strata-host`'s `ReservationSettings` is `SlotReservationSettings`, as .NET's `StrataSlotReservation` and its engine's `SlotReservation`; `ReservationSettings` is a deprecated alias. A streaming run that waits for a slot returns a `StreamingRun` (`design/17`).
+
 ## Not built (deliberately out of scope)
 
 - **Rate limits** (runs, model calls or tool calls per second) and cost budgets: the application's (StrataOps' Model Fabric and Tool Gateway).

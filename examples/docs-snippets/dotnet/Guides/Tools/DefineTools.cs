@@ -119,7 +119,7 @@ namespace Datalium.Strata.DocsSnippets.Guides.Tools.DefineTools
                 "order-1001",
                 new Order("AB-12", 2),
                 new InMemoryCheckpointStore(),
-                new RunOptions { Metadata = { ["tenant"] = "acme" } });
+                new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" } });
             // docs:hide
 
             var completed = Assert.IsType<GraphExecutionResult<Order>.Completed>(run);

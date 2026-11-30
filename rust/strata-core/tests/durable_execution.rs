@@ -1350,13 +1350,13 @@ async fn a_graph_with_a_streaming_node_is_recovered_by_recover_streaming() {
     );
     let process = Process::new(&store);
     journal.die_at("t", "S", &process);
-    let (dying, mut chunks) = graph.clone().run_streaming("t", job(), process);
-    while chunks.recv().await.is_some() {}
-    assert_eq!(store_failure(dying.await.unwrap()), DIED);
+    let mut run = graph.clone().run_streaming("t", job(), process);
+    while run.recv().await.is_some() {}
+    assert_eq!(store_failure(run.result().await), DIED);
 
-    let (handle, mut chunks) = graph.clone().recover_streaming("t", store.clone());
+    let mut run = graph.clone().recover_streaming("t", store.clone());
     let mut seen = Vec::new();
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         let kind = match chunk.chunk_type {
             StreamChunkType::NodeStart => "NodeStart",
             StreamChunkType::Token => "Token",
@@ -1366,7 +1366,7 @@ async fn a_graph_with_a_streaming_node_is_recovered_by_recover_streaming() {
         seen.push(format!("{kind}:{}", chunk.node_name));
     }
 
-    assert_eq!(completed(handle.await.unwrap()).trail, "AS");
+    assert_eq!(completed(run.result().await).trail, "AS");
     assert_eq!(seen, ["NodeStart:S", "Token:S", "NodeEnd:S"]);
 }
 

@@ -150,17 +150,17 @@ async fn a_call_in_a_streaming_run_streams_its_text_and_reports_the_streamed_usa
     ]);
     let (config, events) = observed();
 
-    let (handle, mut chunks) =
+    let mut run =
         one_call(chat.clone(), None).run_streaming_with("streamed", job(), store(), config);
     let mut tokens = Vec::new();
-    while let Some(chunk) = tokio::time::timeout(PATIENCE, chunks.recv()).await.unwrap() {
+    while let Some(chunk) = tokio::time::timeout(PATIENCE, run.recv()).await.unwrap() {
         if chunk.chunk_type == StreamChunkType::Token {
             assert_eq!(&*chunk.node_name, "Ask");
             tokens.push(chunk.content.to_string());
         }
     }
 
-    let GraphExecutionResult::Completed { state, .. } = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state, .. } = run.result().await else {
         panic!("expected completion")
     };
     assert_eq!(state.answer, "Roll back v42.");
@@ -329,10 +329,10 @@ async fn a_stream_that_breaks_after_it_started_is_retried_and_the_stream_says_so
         Scripted::text(&["Whole answer."]),
     ]);
 
-    let (handle, mut chunks) =
+    let mut run =
         one_call(chat, Some(RecoveryPolicy::retry(1))).run_streaming("broken", job(), store());
     let mut seen = Vec::new();
-    while let Some(chunk) = tokio::time::timeout(PATIENCE, chunks.recv()).await.unwrap() {
+    while let Some(chunk) = tokio::time::timeout(PATIENCE, run.recv()).await.unwrap() {
         match chunk.chunk_type {
             StreamChunkType::Token => seen.push(format!("Token:{}", chunk.content)),
             StreamChunkType::Retry => seen.push("Retry:".to_string()),
@@ -340,7 +340,7 @@ async fn a_stream_that_breaks_after_it_started_is_retried_and_the_stream_says_so
         }
     }
 
-    let GraphExecutionResult::Completed { state, .. } = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state, .. } = run.result().await else {
         panic!("expected completion")
     };
     assert_eq!(state.answer, "Whole answer.");

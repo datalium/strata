@@ -122,10 +122,7 @@ public class SqliteCheckpointStoreTests
         var fixture = LoadFixture();
         store.Save(fixture);
 
-        var signal = new HumanSignal(
-            IsApproved: true,
-            ReviewerToken: "token-abc",
-            FieldOverrides: new Dictionary<string, string> { ["approved_by"] = "admin_01" });
+        var signal = HumanSignal.Approve("token-abc").WithOverride("approved_by", "admin_01");
 
         var result = await graph.ResumeAsync(fixture.ThreadId, signal, store);
 

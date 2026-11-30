@@ -111,7 +111,7 @@ public static class RecoveryCount
     /// <summary><paramref name="claim"/> recording <paramref name="recoveries"/>.</summary>
     internal static Checkpoint Counted(Checkpoint claim, int recoveries) => claim with
     {
-        Metadata = new Dictionary<string, string>(claim.Metadata ?? [])
+        Metadata = new Dictionary<string, string>(claim.Metadata ?? new Dictionary<string, string>())
         {
             [MetadataKey] = recoveries.ToString(CultureInfo.InvariantCulture),
         },

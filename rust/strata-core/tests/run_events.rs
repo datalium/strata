@@ -228,17 +228,17 @@ async fn streaming_runs_emit_the_same_sequence() {
     let store = store();
 
     let (config, events) = observed();
-    let (handle, mut chunks) = graph
+    let mut streamed = graph
         .clone()
         .run_streaming_with("t", job(), store.clone(), config);
-    while chunks.recv().await.is_some() {}
-    handle.await.unwrap();
+    while streamed.recv().await.is_some() {}
+    streamed.result().await;
     let run = described(&drain(events).await);
 
     let (config, events) = observed();
-    let (handle, mut chunks) = graph.resume_streaming_with("t", no_signal(), store.clone(), config);
-    while chunks.recv().await.is_some() {}
-    handle.await.unwrap();
+    let mut streamed = graph.resume_streaming_with("t", no_signal(), store.clone(), config);
+    while streamed.recv().await.is_some() {}
+    streamed.result().await;
     let resume = described(&drain(events).await);
 
     assert_eq!(run, FLAT_RUN);

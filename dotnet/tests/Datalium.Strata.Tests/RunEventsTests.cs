@@ -24,7 +24,7 @@ public class RunEventsTests
 
     private static Func<Job, Job> Step(string label) => job => job with { Trail = [.. job.Trail, label] };
 
-    private static HumanSignal NoSignal() => new(IsApproved: true, ReviewerToken: "x");
+    private static HumanSignal NoSignal() => HumanSignal.Approve("x");
 
     /// <summary>One line per event, the same in both engines' suites.</summary>
     private static string Describe(RunEvent e) => e switch
@@ -59,7 +59,7 @@ public class RunEventsTests
     private static async Task<(T Result, List<string> Events)> Observe<T>(Func<RunOptions, Task<T>> run, RunOptions? options = null)
     {
         var channel = new RunEventChannel();
-        var result = await run(new RunOptions { Observer = channel, Metadata = options?.Metadata ?? [], RunId = options?.RunId })
+        var result = await run(new RunOptions { Observer = channel, Metadata = options?.Metadata ?? new Dictionary<string, string>(), RunId = options?.RunId })
             .WaitAsync(Patience);
         return (result, [.. (await Drain(channel)).Select(Describe)]);
     }

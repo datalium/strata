@@ -389,6 +389,8 @@ Built 2026-10-10 in both engines, every store adapter and the CLI's tests, in on
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `StoreRetry` is `StoreRetryPolicy`, .NET's name; `StoreRetry` is a deprecated alias, at the crate root and at `retry::`.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** .NET's static class `CheckpointRetention` (`Finished`, `Takes`) is `PurgeStates`, as Rust's `store::PurgeStates`, so `CheckpointRetention` names the port in Rust only (.NET's `ICheckpointRetention`). The hosting package's `RetentionOptions` is `RetentionDriverOptions` (`design/35`). Rust's host reads `retention.states` as `ThreadState`s, in any case, and refuses an unknown one when the settings are read. .NET's `Checkpoint.Metadata` is an `IReadOnlyDictionary<string, string>?`, and a checkpoint keeps a read-only copy of the map it is given, so a store never hands out a map another caller can change (`design/52`, S7's one fix now).
+
 ## Not built (deliberately out of scope)
 
 - **Retention for history stores**, and purging by metadata or graph.

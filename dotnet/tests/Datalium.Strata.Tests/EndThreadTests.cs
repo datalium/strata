@@ -181,10 +181,10 @@ public class EndThreadTests
     {
         var store = new InMemoryCheckpointStore();
         var (graph, executed) = CountingWireTransferGraph();
-        await graph.RunAsync("t", InitialState(), store, new RunOptions { Metadata = { ["tenant"] = "acme" } });
+        await graph.RunAsync("t", InitialState(), store, new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" } });
 
         var ended = Ended(await graph.EndAsync(
-            "t", ThreadEnd.By("oncall"), store, new RunOptions { Metadata = { ["incident"] = "INC-7" } }));
+            "t", ThreadEnd.By("oncall"), store, new RunOptions { Metadata = new Dictionary<string, string> { ["incident"] = "INC-7" } }));
 
         Assert.Equal("PrepareWireTransfer", ended.Node);
         Assert.True(ended.State.InvoiceGenerated);
@@ -227,7 +227,7 @@ public class EndThreadTests
         var store = new InMemoryCheckpointStore();
         var graph = OrderGraph();
         await graph.RunAsync(
-            "thread_nested_ended_demo", NewOrder(), store, new RunOptions { Metadata = { ["tenant"] = "acme" } });
+            "thread_nested_ended_demo", NewOrder(), store, new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" } });
 
         var ended = Ended(await graph.EndAsync("thread_nested_ended_demo", store));
 

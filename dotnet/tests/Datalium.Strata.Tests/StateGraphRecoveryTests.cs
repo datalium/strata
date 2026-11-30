@@ -168,7 +168,7 @@ public class StateGraphRecoveryTests
         Assert.Equal("gateway timeout", failed.Message);
     }
 
-    private static HumanSignal NoSignal() => new(IsApproved: true, ReviewerToken: "x", FieldOverrides: null);
+    private static HumanSignal NoSignal() => HumanSignal.Approve("x");
 
     [Fact]
     public async Task A_Failed_Checkpoint_Resumes_From_The_Node_That_Failed_With_Its_Committed_State()
@@ -198,7 +198,7 @@ public class StateGraphRecoveryTests
 
         // The override is a string in a bool field, so rehydrating refuses it: proof the override
         // reached the failed node's state.
-        var signal = new HumanSignal(true, "op", new Dictionary<string, string> { ["prepared"] = "not-a-bool" });
+        var signal = HumanSignal.Approve("op").WithOverride("prepared", "not-a-bool");
         var result = await graph.ResumeAsync("t", signal, store);
 
         Assert.Contains("failed to rehydrate", Assert.IsType<GraphExecutionResult<PaymentState>.Failed>(result).Message);

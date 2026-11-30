@@ -327,8 +327,8 @@ public sealed class SchedulerEngineTests
         var graph = Approval();
         var holder = await Hold(scheduler, "acme");
 
-        var acme = graph.RunAsync("acme-1", NewWork(), store, new RunOptions { Scheduler = scheduler, Metadata = { ["tenant"] = "acme" } });
-        var globex = graph.RunAsync("globex-1", NewWork(), store, new RunOptions { Scheduler = scheduler, Metadata = { ["tenant"] = "globex" } });
+        var acme = graph.RunAsync("acme-1", NewWork(), store, new RunOptions { Scheduler = scheduler, Metadata = new Dictionary<string, string> { ["tenant"] = "acme" } });
+        var globex = graph.RunAsync("globex-1", NewWork(), store, new RunOptions { Scheduler = scheduler, Metadata = new Dictionary<string, string> { ["tenant"] = "globex" } });
 
         Assert.IsType<GraphExecutionResult<Work>.Interrupted>(await globex.WaitAsync(Patience));
         Assert.False(acme.IsCompleted);
@@ -472,7 +472,7 @@ public sealed class SchedulerEngineTests
             .AddEdge("Start", "Later")
             .AddEdge("Later", "Finish")
             .Compile();
-        await graph.RunAsync("t", NewWork(), store, new RunOptions { TimeProvider = clock, Metadata = { ["tenant"] = "acme" } });
+        await graph.RunAsync("t", NewWork(), store, new RunOptions { TimeProvider = clock, Metadata = new Dictionary<string, string> { ["tenant"] = "acme" } });
         clock.Advance(TimeSpan.FromMinutes(2));
         var wake = new WakeOptions { Run = new RunOptions { Scheduler = scheduler, TimeProvider = clock } };
 

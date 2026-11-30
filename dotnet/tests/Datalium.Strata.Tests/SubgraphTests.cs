@@ -366,7 +366,7 @@ public class SubgraphTests
         Assert.Equal("Finish", interrupted.NextNode);
         Assert.Equal(11, interrupted.FrozenState.Amount);
 
-        var result = Completed(await graph.ResumeAsync("t", new HumanSignal(IsApproved: true, ReviewerToken: "x", FieldOverrides: null), store));
+        var result = Completed(await graph.ResumeAsync("t", HumanSignal.Approve("x"), store));
         Assert.Equal(11, result.Amount);
         Assert.Equal(["prepared", "double", "add_one", "finished"], result.Log);
     }

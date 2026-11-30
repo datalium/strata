@@ -114,10 +114,7 @@ public static class SupportTicketDemo
             interrupted.NextNode);
 
         // ---- A human approves the escalation; resume (Evict/Resume) ----
-        var signal = new HumanSignal(
-            IsApproved: true,
-            ReviewerToken: "demo-reviewer",
-            FieldOverrides: new Dictionary<string, string> { ["ResolvedBy"] = "demo-reviewer" });
+        var signal = HumanSignal.Approve("demo-reviewer").WithOverride("ResolvedBy", "demo-reviewer");
         var resumeResult = await runner.ResumeAsync(ticketId, signal, cancellationToken: ct);
         if (resumeResult is not GraphExecutionResult<TicketState>.Completed completed)
         {

@@ -439,6 +439,8 @@ PRs 2 and 3 follow in the order above. Where PR 1's build diverges from or compl
 
 ---
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** Rust's `MemoryIndexSettings::kind` is a `MemoryIndexKind` (`None`, `Hnsw`; `datalium-strata-host`), as .NET's `StoreMemoryIndexOptions.Kind` is a `MemoryIndexKind`, read in any case and refused when the settings are read; the memory crate's `MemoryIndex`, which carries HNSW's parameters, is unchanged. .NET's `MemoryRetentionOptions` is `MemoryRetentionDriverOptions`, as the other drivers' options are named (`design/35`, "Settings keys").
+
 ## Not built (deliberately out of scope)
 
 - **A history port that holds tool calls** (design/44 review decision 9; settled 2026-10-21 as separate).

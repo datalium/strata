@@ -164,7 +164,7 @@ pub async fn run_demo() -> (TicketState, Vec<ChatMessage>) {
 
     // ---- A human approves the escalation; resume (Evict/Resume) ----
     let signal =
-        HumanSignal::approve("demo-reviewer").with_field_override("resolved_by", "demo-reviewer");
+        HumanSignal::approve("demo-reviewer").with_override("resolved_by", "demo-reviewer");
     let result = graph
         .resume_with(ticket_id, signal, checkpoint_store.clone(), config)
         .await;

@@ -1165,7 +1165,7 @@ impl RunTelemetry {
                 from,
                 waiting_at,
                 is_approved: signal.is_approved,
-                reviewer: signal.reviewer_token.clone(),
+                reviewer: signal.reviewer.clone(),
                 rejected_to: (wake == WakeReason::Human)
                     .then(|| route.map(str::to_string))
                     .flatten(),

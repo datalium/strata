@@ -104,20 +104,20 @@ async fn streams_through_a_graph_run(client: Arc<dyn ChatClient>) {
     );
     let (observer, mut events) = RunEventChannel::new();
 
-    let (handle, mut chunks) = graph.run_streaming_with(
+    let mut run = graph.run_streaming_with(
         "live",
         "Count from one to five, in words.".to_string(),
         Arc::new(InMemoryCheckpointStore::new()),
         RunOptions::new().with_observer(observer),
     );
     let mut tokens = String::new();
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         if chunk.chunk_type == StreamChunkType::Token {
             tokens.push_str(&chunk.content);
         }
     }
 
-    let GraphExecutionResult::Completed { state: answer, .. } = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: answer, .. } = run.result().await else {
         panic!("expected completion")
     };
     assert_eq!(answer, tokens);

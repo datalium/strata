@@ -330,10 +330,12 @@ public class CloudFixtureTests
             Assert.Equal(item["notes"]?.GetValue<string>(), decision.Notes);
             var signal = item["signal"]!.AsObject();
             Assert.Equal(signal["is_approved"]!.GetValue<bool>(), decision.Signal.IsApproved);
-            Assert.Equal(signal["reviewer_token"]!.GetValue<string>(), decision.Signal.ReviewerToken);
+            Assert.Equal(signal["reviewer_token"]!.GetValue<string>(), decision.Signal.Reviewer);
+#pragma warning disable CS0618 // Cloud still sends string overrides, and the client keeps them.
             Assert.Equal(
                 signal["field_overrides"]!.AsObject().ToDictionary(p => p.Key, p => p.Value!.GetValue<string>()).OrderBy(p => p.Key),
-                (decision.Signal.FieldOverrides ?? []).OrderBy(p => p.Key));
+                (decision.Signal.FieldOverrides ?? new Dictionary<string, string>()).OrderBy(p => p.Key));
+#pragma warning restore CS0618
             var overrides = signal["overrides"]!.AsObject();
             var actual = decision.Signal.Overrides ?? new Dictionary<string, JsonNode?>();
             Assert.Equal(overrides.Count, actual.Count);

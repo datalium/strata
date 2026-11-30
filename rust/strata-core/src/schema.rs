@@ -136,7 +136,7 @@ pub struct HumanDecision {
     pub boundary: String,
     /// The signal's `is_approved`.
     pub is_approved: bool,
-    /// The signal's `reviewer_token`: who answered.
+    /// The signal's `reviewer`: who answered.
     pub reviewer: String,
     /// Every override the signal applied, sorted by key: typed ones with
     /// their JSON type, string ones as JSON strings.

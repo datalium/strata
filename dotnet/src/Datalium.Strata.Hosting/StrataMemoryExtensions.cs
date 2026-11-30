@@ -203,15 +203,15 @@ public static class StrataMemoryExtensions
     }
 
     /// <summary>
-    /// Purges memories last written longer ago than <see cref="MemoryRetentionOptions.OlderThan"/>
+    /// Purges memories last written longer ago than <see cref="MemoryRetentionDriverOptions.OlderThan"/>
     /// (<c>design/45-Long-Term-Memory.md</c>, "Retention"), from <c>Strata:Memory:Retention</c> and then
     /// <paramref name="configure"/>: a driver like <c>AddRetention</c>'s, every hour by default. Needs a memory store
-    /// with the retention port and an <see cref="MemoryRetentionOptions.OlderThan"/>.
+    /// with the retention port and an <see cref="MemoryRetentionDriverOptions.OlderThan"/>.
     /// </summary>
-    public static IStrataBuilder AddMemoryRetention(this IStrataBuilder builder, Action<MemoryRetentionOptions>? configure = null)
+    public static IStrataBuilder AddMemoryRetention(this IStrataBuilder builder, Action<MemoryRetentionDriverOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        StrataConfiguration.Bind(builder.Services, MemoryRetentionOptions.Section, configure);
+        StrataConfiguration.Bind(builder.Services, MemoryRetentionDriverOptions.Section, configure);
         builder.Services.AddHostedService<MemoryRetentionDriver>();
         StrataStartupStep.Set(builder.Services, $"driver:{MemoryRetentionDriver.Kind}", (sp, _) =>
         {
@@ -271,12 +271,12 @@ public static class StrataMemoryExtensions
 
 /// <summary>
 /// The memory retention driver (<c>design/45-Long-Term-Memory.md</c>, "Retention"): each round purges what is older
-/// than <see cref="MemoryRetentionOptions.OlderThan"/> by the host's clock, a batch at a time, until a batch comes back
+/// than <see cref="MemoryRetentionDriverOptions.OlderThan"/> by the host's clock, a batch at a time, until a batch comes back
 /// short or the host stops.
 /// </summary>
 internal sealed class MemoryRetentionDriver(
     IServiceProvider services,
-    IOptions<MemoryRetentionOptions> options,
+    IOptions<MemoryRetentionDriverOptions> options,
     StrataDriverStatus status,
     TimeProvider clock,
     ILoggerFactory loggers)
@@ -284,14 +284,14 @@ internal sealed class MemoryRetentionDriver(
 {
     public const string Kind = "memory-retention";
 
-    private readonly MemoryRetentionOptions _options = options.Value;
+    private readonly MemoryRetentionDriverOptions _options = options.Value;
     private readonly TimeProvider _clock = clock;
 
     protected override TimeSpan Interval => _options.Interval;
 
     public static void Check(IServiceProvider services)
     {
-        var options = services.GetRequiredService<IOptions<MemoryRetentionOptions>>().Value;
+        var options = services.GetRequiredService<IOptions<MemoryRetentionDriverOptions>>().Value;
         StrataDriverExtensions.CheckPacing("memory retention", options.Interval, options.BatchSize);
         if (options.OlderThan is not { } olderThan || olderThan <= TimeSpan.Zero)
         {

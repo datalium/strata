@@ -329,13 +329,13 @@ fn assert_page(name: &str, expected: &Value, page: &CloudDecisionPage) {
         assert_eq!(item["notes"].as_str(), decision.notes.as_deref(), "{name}");
         let signal = &item["signal"];
         assert_eq!(signal["is_approved"], decision.signal.is_approved);
-        assert_eq!(
-            signal["reviewer_token"],
-            decision.signal.reviewer_token.as_str()
-        );
+        assert_eq!(signal["reviewer_token"], decision.signal.reviewer.as_str());
         let field_overrides: std::collections::HashMap<String, String> =
             serde_json::from_value(signal["field_overrides"].clone()).unwrap();
-        assert_eq!(field_overrides, decision.signal.field_overrides, "{name}");
+        // Cloud still sends string overrides, and the client keeps them.
+        #[allow(deprecated)]
+        let kept = &decision.signal.field_overrides;
+        assert_eq!(&field_overrides, kept, "{name}");
         let overrides: std::collections::HashMap<String, Value> =
             serde_json::from_value(signal["overrides"].clone()).unwrap();
         assert_eq!(overrides, decision.signal.overrides, "{name}");

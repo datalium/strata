@@ -209,7 +209,7 @@ public sealed class InMemoryCheckpointStore(TimeProvider? timeProvider = null) :
         CancellationToken cancellationToken = default)
     {
         ThreadQuery.CheckLimit(limit);
-        states ??= CheckpointRetention.Finished;
+        states ??= PurgeStates.Finished;
         var before = CheckpointTimestamps.Text(olderThan);
         var now = _clock.GetUtcNow();
         var picked = new List<(string ThreadId, Checkpoint Latest)>();
@@ -226,7 +226,7 @@ public sealed class InMemoryCheckpointStore(TimeProvider? timeProvider = null) :
 
             lock (log)
             {
-                if (log.Count > 0 && CheckpointRetention.Takes(log[^1], states, before))
+                if (log.Count > 0 && PurgeStates.Takes(log[^1], states, before))
                 {
                     picked.Add((threadId, log[^1]));
                 }

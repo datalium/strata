@@ -410,12 +410,12 @@ async fn a_held_thread_refuses_a_run_and_runs_nothing() {
     assert!(refused(same).starts_with("thread 't' is held by 'worker-2' until "));
 
     // A streaming run is refused the same way, with no chunks.
-    let (handle, mut chunks) =
+    let mut run =
         graph
             .clone()
             .run_streaming_with("t", wire_transfer(), store.clone(), leased("worker-1"));
-    assert!(refused(handle.await.unwrap()).starts_with("thread 't' is held by 'worker-2' until "));
-    assert!(chunks.recv().await.is_none());
+    assert!(run.recv().await.is_none());
+    assert!(refused(run.result().await).starts_with("thread 't' is held by 'worker-2' until "));
     assert_eq!(ran.counts(), (0, 0));
 }
 

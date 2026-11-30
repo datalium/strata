@@ -22,7 +22,7 @@ const LONG_POLL_MARGIN: Duration = Duration::from_secs(10);
 /// interrupted checkpoint it answers, the thread's latest when Cloud offered
 /// it.
 ///
-/// `signal.reviewer_token` is the reviewer's own choice, not who decided: an
+/// `signal.reviewer` is the reviewer's own choice, not who decided: an
 /// application that lets only some people approve checks `decided_by` or
 /// `decided_by_email`, which the console verified (contract §5,
 /// `design/30-Strata-Cloud-Store.md`).
@@ -239,6 +239,9 @@ struct WireDecision {
     notes: Option<String>,
 }
 
+// Strata Cloud's contract names the reviewer `reviewer_token` and still sends
+// string overrides: the wire keeps its names, and the signal keeps the string
+// overrides as they came.
 #[derive(Deserialize)]
 struct WireSignal {
     is_approved: bool,
@@ -269,7 +272,10 @@ fn parse(body: &[u8]) -> Result<CloudDecisionPage, String> {
                         item.signal.is_approved,
                         item.signal.reviewer_token.unwrap_or_default(),
                     );
-                    signal.field_overrides = item.signal.field_overrides.unwrap_or_default();
+                    #[allow(deprecated)]
+                    {
+                        signal.field_overrides = item.signal.field_overrides.unwrap_or_default();
+                    }
                     signal.overrides = item.signal.overrides.unwrap_or_default();
                     signal
                 },

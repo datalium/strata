@@ -24,6 +24,7 @@ public sealed class StrataSchedulerOptions
     public int MaxQueued { get; set; } = 1024;
 
     /// <inheritdoc cref="RunSchedulerOptions.MaxQueueTime"/>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan? MaxQueueTime { get; set; }
 
     /// <inheritdoc cref="RunSchedulerOptions.Reservations"/>

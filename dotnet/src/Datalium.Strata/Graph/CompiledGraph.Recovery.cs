@@ -58,12 +58,12 @@ public sealed partial class CompiledGraph<TState>
     /// resumed run's: what a graph with streaming nodes is recovered with. The stream starts at the node the
     /// recovery starts with. A recovery that is refused ends the stream with no chunks.
     /// </summary>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) RecoverStreaming(
+    public StreamingRun<TState> RecoverStreaming(
         string threadId, ICheckpointStore store, CancellationToken cancellationToken = default) =>
         RecoverStreaming(threadId, store, NoOptions, cancellationToken);
 
     /// <inheritdoc cref="RecoverStreaming(string, ICheckpointStore, CancellationToken)"/>
-    public (ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion) RecoverStreaming(
+    public StreamingRun<TState> RecoverStreaming(
         string threadId, ICheckpointStore store, RunOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);

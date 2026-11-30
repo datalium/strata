@@ -457,13 +457,13 @@ async fn run_streaming_reports_the_group_as_one_node() {
     let graph = Arc::new(graph_around(branches, None).unwrap());
     let store: Arc<dyn CheckpointStore> = Arc::new(TestStore::default());
 
-    let (handle, mut receiver) = graph.run_streaming("t", report(), store);
+    let mut run = graph.run_streaming("t", report(), store);
     let mut chunks = Vec::new();
-    while let Some(chunk) = receiver.recv().await {
+    while let Some(chunk) = run.recv().await {
         chunks.push((chunk.chunk_type, chunk.node_name.to_string()));
     }
 
-    assert_eq!(completed(handle.await.unwrap()).results, vec!["a", "b"]);
+    assert_eq!(completed(run.result().await).results, vec!["a", "b"]);
     let gather: Vec<_> = chunks.iter().filter(|(_, node)| node == "Gather").collect();
     assert_eq!(
         gather,

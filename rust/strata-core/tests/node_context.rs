@@ -303,9 +303,9 @@ async fn the_stream_is_present_exactly_when_the_run_streams() {
     );
 
     completed(graph.run("t", doc(), store()).await);
-    let (handle, mut receiver) = graph.clone().run_streaming("t", doc(), store());
-    while receiver.recv().await.is_some() {}
-    completed(handle.await.unwrap());
+    let mut run = graph.clone().run_streaming("t", doc(), store());
+    while run.recv().await.is_some() {}
+    completed(run.result().await);
 
     let streams: Vec<bool> = seen
         .lock()

@@ -106,7 +106,7 @@ async fn stream() {
             .expect("the answer graph is valid"),
     );
 
-    let (handle, mut chunks) = graph.clone().run_streaming(
+    let mut run = graph.clone().run_streaming(
         "answer-1",
         Answer {
             text: String::new(),
@@ -114,7 +114,7 @@ async fn stream() {
         Arc::new(InMemoryCheckpointStore::new()),
     );
 
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         match chunk.chunk_type {
             StreamChunkType::Token => println!("  {}: {:?}", chunk.node_name, chunk.content),
             StreamChunkType::Retry | StreamChunkType::Error => {
@@ -127,7 +127,7 @@ async fn stream() {
         }
     }
 
-    match handle.await.expect("the run's task doesn't panic") {
+    match run.result().await {
         GraphExecutionResult::Completed { state, .. } => println!("Completed: {}", state.text),
         _ => println!("not completed"),
     }

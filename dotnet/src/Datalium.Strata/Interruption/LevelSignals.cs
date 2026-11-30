@@ -57,7 +57,7 @@ public sealed class LevelSignals
     /// can't both wake one thread.
     /// </summary>
     public static LevelSignals Due { get; } =
-        new(new HumanSignal(true, string.Empty), [], decidedAt: null, whenDue: true);
+        new(new HumanSignal { IsApproved = true }, [], decidedAt: null, whenDue: true);
 
     /// <summary>
     /// Answers a thread waiting for <paramref name="signal"/>'s event, through <c>ResumeAsync</c> or
@@ -131,7 +131,7 @@ public sealed class LevelSignals
     /// </summary>
     internal static LevelSignals ForWake(WakeReason wake, EventSignal? signal = null) =>
         new(
-            new HumanSignal(true, string.Empty) { Overrides = signal?.Overrides },
+            new HumanSignal { IsApproved = true, Overrides = signal?.Overrides },
             [],
             decidedAt: null,
             wake,

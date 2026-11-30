@@ -150,13 +150,13 @@ fn streaming(c: &mut Criterion) {
     benchmarks.throughput(Throughput::Elements(TOKENS as u64));
     benchmarks.bench_function(BenchmarkId::new("tokens", TOKENS), |b| {
         b.to_async(&rt).iter(|| async {
-            let (handle, mut chunks) = graph.clone().run_streaming("bench", work(0), store.clone());
+            let mut run = graph.clone().run_streaming("bench", work(0), store.clone());
             let mut seen = 0usize;
-            while chunks.recv().await.is_some() {
+            while run.recv().await.is_some() {
                 seen += 1;
             }
             assert!(seen >= TOKENS);
-            black_box(completed(handle.await.expect("the run's task")))
+            black_box(completed(run.result().await))
         });
     });
     benchmarks.finish();

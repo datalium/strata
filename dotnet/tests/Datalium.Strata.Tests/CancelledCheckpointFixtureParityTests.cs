@@ -146,7 +146,7 @@ public class CancelledCheckpointFixtureParityTests
         store.Save(fixture);
 
         var state = Assert.IsType<GraphExecutionResult<Payment>.Completed>(
-            await graph.ResumeAsync(fixture.ThreadId, new HumanSignal(true, "x"), store)).State;
+            await graph.ResumeAsync(fixture.ThreadId, HumanSignal.Approve("x"), store)).State;
 
         // `Prepare` did not run again: its note is the fixture's.
         Assert.True(state.Prepared && state.Charged);
@@ -175,7 +175,7 @@ public class CancelledCheckpointFixtureParityTests
         var fixture = Checkpoint.FromWireJson(LoadFixture("nested-cancelled.json"));
         store.Save(fixture);
 
-        var signal = new HumanSignal(true, "x", new Dictionary<string, string> { ["approved_by"] = "admin_01" });
+        var signal = HumanSignal.Approve("x").WithOverride("approved_by", "admin_01");
         var state = Assert.IsType<GraphExecutionResult<Order>.Completed>(
             await graph.ResumeAsync(fixture.ThreadId, signal, store)).State;
 

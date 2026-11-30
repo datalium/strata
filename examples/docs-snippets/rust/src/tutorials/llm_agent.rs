@@ -170,9 +170,9 @@ async fn main() {
         ..Default::default()
     };
     // docs:begin tutorials/llm-agent/stream
-    let (handle, mut chunks) = Arc::new(graph).run_streaming("picnic-1", request, store);
+    let mut run = Arc::new(graph).run_streaming("picnic-1", request, store);
 
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         match chunk.chunk_type {
             StreamChunkType::Token => {
                 print!("{}", chunk.content);
@@ -183,7 +183,7 @@ async fn main() {
         }
     }
 
-    match handle.await.expect("the run's task doesn't panic") {
+    match run.result().await {
         GraphExecutionResult::Completed { state: done, .. } => {
             println!();
             println!("tools used: {}", done.tools_used.join(", "));

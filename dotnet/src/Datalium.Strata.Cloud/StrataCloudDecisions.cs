@@ -11,7 +11,7 @@ namespace Datalium.Strata.Cloud;
 /// checkpoint it answers, the thread's latest when Cloud offered it.
 /// </summary>
 /// <remarks>
-/// <see cref="HumanSignal.ReviewerToken"/> is the reviewer's own choice, not who decided: an application that
+/// <see cref="HumanSignal.Reviewer"/> is the reviewer's own choice, not who decided: an application that
 /// lets only some people approve checks <see cref="DecidedBy"/> or <see cref="DecidedByEmail"/>, which the
 /// console verified (contract §5, <c>design/30-Strata-Cloud-Store.md</c>).
 /// </remarks>
@@ -167,10 +167,16 @@ public sealed class StrataCloudDecisions : IDisposable
         var fieldOverrides = signal["field_overrides"] is JsonObject strings
             ? strings.ToDictionary(pair => pair.Key, pair => pair.Value!.GetValue<string>(), StringComparer.Ordinal)
             : [];
-        var human = new HumanSignal(
-            signal["is_approved"]!.GetValue<bool>(),
-            signal["reviewer_token"]?.GetValue<string>() ?? string.Empty,
-            fieldOverrides);
+        // Strata Cloud's contract names the reviewer `reviewer_token` and still sends string overrides:
+        // the wire keeps its names, and the signal keeps the string overrides as they came.
+#pragma warning disable CS0618 // FieldOverrides is obsolete, and this reads what Cloud sends.
+        var human = new HumanSignal
+        {
+            IsApproved = signal["is_approved"]!.GetValue<bool>(),
+            Reviewer = signal["reviewer_token"]?.GetValue<string>() ?? string.Empty,
+            FieldOverrides = fieldOverrides,
+        };
+#pragma warning restore CS0618
         if (signal["overrides"] is JsonObject typed && typed.Count > 0)
         {
             human = human with

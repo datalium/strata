@@ -524,6 +524,14 @@ Built 2026-10-04 in both engines, in one change, as specified above. These are t
 
 **Downstream, checked against this branch:** `strata-demos-dotnet` builds with no warnings. `strata-demos-rust` still awaits design/17's async port, and will also need its `HumanSignal` literals migrated.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** `HumanSignal` takes its 1.0 shape in both engines (`design/52`, S5).
+
+- **`reviewer`, not `reviewer_token`:** Rust's field and .NET's `Reviewer`. The value is an identity, never a credential, and `HumanDecision` already called it `reviewer`. Nothing serializes a `HumanSignal` except Strata Cloud's decisions API, whose wire keeps `reviewer_token` (`design/30`); the clients read it into `reviewer`. The checkpoint's `decision.reviewer` is unchanged.
+- **The string map is deprecated:** Rust's `field_overrides` and `with_field_override`, .NET's `FieldOverrides` (`[Obsolete]`). `with_override(key, "text")` writes the same JSON string. They still apply, and a key in both maps is still refused; one test per engine (`a_key_in_both_maps_is_refused_before_the_stamp`, `A_Key_In_Both_Maps_Is_Refused_Before_The_Stamp`) uses them, and the Cloud clients keep the string overrides Cloud sends.
+- **.NET `HumanSignal` is a non-positional `sealed record`** with `init` properties (`IsApproved`, `Reviewer`, `Overrides`, `FieldOverrides`) and its factories (`Approve`, `Reject`, `WithOverride`). `FieldOverrides` is an `IReadOnlyDictionary<string, string>?`; `Overrides` keeps `IReadOnlyDictionary<string, JsonNode?>?`. Rust's was made `#[non_exhaustive]`, with `new`, `approve`, `reject` and `with_override`, in fix PR 1.
+- **Open:** `HumanDecision.Overrides` is a `JsonElement` map in .NET and the signals' a `JsonNode` map (AR-DM-21's "pick one"); left for after 1.0.
+- The snippets above keep `reviewer_token` and the string overrides; the docs samples use `with_override`.
+
 ## Not built (deliberately out of scope)
 
 - **Authorization of who may approve.** StrataOps' Incidents module and policy own it. Strata records the reviewer's identity and doesn't judge it.

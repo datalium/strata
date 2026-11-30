@@ -169,19 +169,19 @@ async fn openai_streams_into_a_graph_run() {
             .unwrap(),
     );
 
-    let (handle, mut chunks) = graph.run_streaming(
+    let mut run = graph.run_streaming(
         "openai-stream",
         "Fix?".to_string(),
         Arc::new(InMemoryCheckpointStore::new()),
     );
     let mut tokens = Vec::new();
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         if chunk.chunk_type == StreamChunkType::Token {
             tokens.push(chunk.content.to_string());
         }
     }
 
-    let GraphExecutionResult::Completed { state: answer, .. } = handle.await.unwrap() else {
+    let GraphExecutionResult::Completed { state: answer, .. } = run.result().await else {
         panic!("expected completion")
     };
     assert_eq!(answer, "Roll back v42.");

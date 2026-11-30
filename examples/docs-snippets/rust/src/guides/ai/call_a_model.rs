@@ -267,9 +267,9 @@ async fn stream() {
     let store: Arc<dyn CheckpointStore> = Arc::new(InMemoryCheckpointStore::new());
 
     // docs:begin guides/ai/call-a-model/stream
-    let (handle, mut chunks) = graph.run_streaming("stream-thread", initial, store);
+    let mut run = graph.run_streaming("stream-thread", initial, store);
 
-    while let Some(chunk) = chunks.recv().await {
+    while let Some(chunk) = run.recv().await {
         match chunk.chunk_type {
             StreamChunkType::Token => print!("{}", chunk.content),
             StreamChunkType::Retry => println!("\n[retry] {}", chunk.node_name),
@@ -278,7 +278,7 @@ async fn stream() {
         }
     }
 
-    match handle.await.expect("the run's task doesn't panic") {
+    match run.result().await {
         GraphExecutionResult::Completed { state, .. } => {
             println!("\n\n{} characters", state.answer_char_count)
         }

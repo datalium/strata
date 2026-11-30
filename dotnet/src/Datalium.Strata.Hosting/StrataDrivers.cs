@@ -14,6 +14,7 @@ public sealed class WakeDriverOptions
     internal const string Section = "Wake";
 
     /// <summary>The wait between two rounds. A timer or a timeout fires at most this long after it is due.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>The most threads one listing looks at: 1 to <see cref="ThreadQuery.MaxLimit"/>.</summary>
@@ -35,6 +36,7 @@ public sealed class RecoveryDriverOptions
     internal const string Section = "Recovery";
 
     /// <summary>The wait between two rounds. A dead run is recovered at most this long after its lease runs out.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>The most threads recovered before the driver lists again: 1 to <see cref="ThreadQuery.MaxLimit"/>.</summary>
@@ -44,6 +46,7 @@ public sealed class RecoveryDriverOptions
     /// How old a <c>running</c> checkpoint must be before its thread is recovered
     /// (<see cref="RecoverOptions.StaleAfter"/>). Required when runs take no lease.
     /// </summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan? StaleAfter { get; set; }
 
     /// <summary>The most times a thread is recovered without a node committing in between (<see cref="RecoverOptions.MaxRecoveries"/>).</summary>
@@ -68,11 +71,12 @@ public sealed class RecoveryDriverOptions
 }
 
 /// <summary>The retention driver's settings, from <c>Strata:Retention</c>.</summary>
-public sealed class RetentionOptions
+public sealed class RetentionDriverOptions
 {
     internal const string Section = "Retention";
 
     /// <summary>The wait between two rounds.</summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan Interval { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>The most threads one purge deletes: 1 to <see cref="ThreadQuery.MaxLimit"/>. A round purges until one comes back short.</summary>
@@ -82,6 +86,7 @@ public sealed class RetentionOptions
     /// How long a thread is kept after its latest checkpoint. No default: an application says how long it
     /// keeps its threads, and the host doesn't start without it.
     /// </summary>
+    /// <remarks>Configuration binds it as a <see cref="TimeSpan"/>: <c>"00:00:30"</c> or <c>"1.02:03:04"</c>. A bare number is days (<c>"30"</c> is 30 days), where Rust's settings read seconds (<c>design/35-Hosting-Integration.md</c>, "Settings keys").</remarks>
     public TimeSpan? OlderThan { get; set; }
 
     /// <summary>The thread states purged. Empty (the default): <c>completed</c> and <c>ended</c>.</summary>
@@ -134,12 +139,12 @@ public static class StrataDriverExtensions
 
     /// <summary>
     /// Purges threads that are done with (<c>design/34-Storage-Hardening.md</c>, "Retention"). Needs a
-    /// checkpoint store with the retention port and a <see cref="RetentionOptions.OlderThan"/>.
+    /// checkpoint store with the retention port and a <see cref="RetentionDriverOptions.OlderThan"/>.
     /// </summary>
-    public static IStrataBuilder AddRetention(this IStrataBuilder builder, Action<RetentionOptions>? configure = null)
+    public static IStrataBuilder AddRetention(this IStrataBuilder builder, Action<RetentionDriverOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        StrataConfiguration.Bind(builder.Services, RetentionOptions.Section, configure);
+        StrataConfiguration.Bind(builder.Services, RetentionDriverOptions.Section, configure);
         builder.Services.AddHostedService<RetentionDriver>();
         StrataStartupStep.Set(builder.Services, "driver:retention", (sp, _) =>
         {
@@ -329,20 +334,20 @@ internal sealed class RecoveryDriver<TState>(
 
 internal sealed class RetentionDriver(
     IServiceProvider services,
-    IOptions<RetentionOptions> options,
+    IOptions<RetentionDriverOptions> options,
     StrataDriverStatus status,
     TimeProvider clock,
     ILoggerFactory loggers)
     : StrataDriver("retention", "retention", status, clock, loggers)
 {
-    private readonly RetentionOptions _options = options.Value;
+    private readonly RetentionDriverOptions _options = options.Value;
     private readonly TimeProvider _clock = clock;
 
     protected override TimeSpan Interval => _options.Interval;
 
     public static void Check(IServiceProvider services)
     {
-        var options = services.GetRequiredService<IOptions<RetentionOptions>>().Value;
+        var options = services.GetRequiredService<IOptions<RetentionDriverOptions>>().Value;
         StrataDriverExtensions.CheckPacing("retention", options.Interval, options.BatchSize);
         if (options.OlderThan is not { } olderThan || olderThan <= TimeSpan.Zero)
         {

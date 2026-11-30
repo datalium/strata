@@ -257,7 +257,7 @@ async fn run_freeze_resume(store: Arc<dyn CheckpointStore>) {
     assert_eq!(frozen.status, CheckpointStatus::Interrupted);
     assert_eq!(frozen.next_node.as_deref(), Some("ExecuteWireTransfer"));
 
-    let signal = HumanSignal::approve("token-abc").with_field_override("approved_by", "admin_01");
+    let signal = HumanSignal::approve("token-abc").with_override("approved_by", "admin_01");
     match wire_transfer_graph()
         .resume("wire-1", signal.clone(), store.clone())
         .await

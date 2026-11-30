@@ -147,7 +147,7 @@ fn node_failed(result: GraphExecutionResult<Doc>) -> (String, u32, String) {
 
 fn signal(note: Option<&str>) -> HumanSignal {
     match note {
-        Some(note) => HumanSignal::approve("x").with_field_override("note", note),
+        Some(note) => HumanSignal::approve("x").with_override("note", note),
         None => HumanSignal::approve("x"),
     }
 }
@@ -952,7 +952,9 @@ async fn a_cancelled_stream_ends_with_no_node_end_for_the_stopped_node() {
     );
     let token = CancellationToken::new();
 
-    let (handle, mut receiver) = graph.run_streaming_with("t", doc(), store(), cancel_with(&token));
+    let (mut receiver, handle) = graph
+        .run_streaming_with("t", doc(), store(), cancel_with(&token))
+        .into_parts();
     let drained = tokio::spawn(async move {
         let mut chunks = Vec::new();
         while let Some(chunk) = receiver.recv().await {
@@ -1008,7 +1010,9 @@ async fn a_cancelled_run_doesnt_wait_on_a_full_stream_to_send_its_own_chunks() {
 
     // The consumer keeps the receiver but stopped reading, then cancelled:
     // the node's NodeEnd has no room.
-    let (handle, _receiver) = graph.run_streaming_with("t", doc(), store(), cancel_with(&token));
+    let (_receiver, handle) = graph
+        .run_streaming_with("t", doc(), store(), cancel_with(&token))
+        .into_parts();
     within(returned.notified()).await;
     token.cancel();
 
@@ -1267,7 +1271,7 @@ async fn resuming_the_shared_nested_fixture_re_enters_the_child_where_it_was_sto
     let thread_id = fixture.thread_id.clone();
     store.save(fixture).unwrap();
 
-    let approve = HumanSignal::approve("x").with_field_override("approved_by", "admin_01");
+    let approve = HumanSignal::approve("x").with_override("approved_by", "admin_01");
     match within(graph.resume(&thread_id, approve, store.clone())).await {
         GraphExecutionResult::Completed { state, .. } => {
             // Draft did not run again (n is 10 from the fixture, +1 by Send),

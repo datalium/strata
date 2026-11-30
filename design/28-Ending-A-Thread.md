@@ -425,6 +425,8 @@ Built 2026-10-06 in both engines, every store adapter and the CLI, in one change
   - Not converting nested levels fails 1 in each, the shared fixture.
   - Stamping a resume unconditionally fails 1 in each.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5b, 2026-11-30):** Rust's four metadata constants are associated constants of `ThreadEnd`, as .NET's are members of its `ThreadEnd`: `ThreadEnd::REASON_KEY`, `ENDED_BY_KEY`, `REQUESTED` and `TIMED_OUT` (.NET's `ReasonKey`, `EndedByKey`, `Requested`, `TimedOut`). The free `checkpoint::{END_REASON_KEY, ENDED_BY_KEY, END_REQUESTED, END_TIMED_OUT}` stay as deprecated aliases with the same values (`design/52`, R7, AR-DM-15).
+
 ## Not built (deliberately out of scope)
 
 - **Ending a resumed thread.** A thread whose resume began may still be running, or may have died. Ending it needs a lease to fence the running worker (SG-12) or a checkpoint after every node so the end can be ordered after the run's last write (SG-10).

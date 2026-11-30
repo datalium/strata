@@ -62,7 +62,7 @@ internal static class RunMetadata
     }
 
     /// <summary>A copy of the caller's metadata, so changing their dictionary later has no effect.</summary>
-    public static IReadOnlyDictionary<string, string> Snapshot(Dictionary<string, string> metadata) =>
+    public static IReadOnlyDictionary<string, string> Snapshot(IReadOnlyDictionary<string, string> metadata) =>
         metadata.Count == 0 ? None : new Dictionary<string, string>(metadata);
 
     /// <summary>

@@ -68,10 +68,7 @@ public class StateGraphInterruptionTests
         var store = new InMemoryCheckpointStore();
         await graph.RunAsync("thread_hitl_demo", InitialState(), store);
 
-        var signal = new HumanSignal(
-            IsApproved: true,
-            ReviewerToken: "token-abc",
-            FieldOverrides: new Dictionary<string, string> { ["approved_by"] = "admin_01" });
+        var signal = HumanSignal.Approve("token-abc").WithOverride("approved_by", "admin_01");
 
         var result = await graph.ResumeAsync("thread_hitl_demo", signal, store);
 
@@ -96,7 +93,7 @@ public class StateGraphInterruptionTests
         var graph = WireTransferGraph();
         var store = new InMemoryCheckpointStore();
 
-        var result = await graph.ResumeAsync("does-not-exist", new HumanSignal(false, ""), store);
+        var result = await graph.ResumeAsync("does-not-exist", HumanSignal.Reject(""), store);
         Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result);
     }
 
@@ -106,9 +103,9 @@ public class StateGraphInterruptionTests
         var graph = WireTransferGraph();
         var store = new InMemoryCheckpointStore();
         await graph.RunAsync("thread_hitl_demo", InitialState(), store);
-        await graph.ResumeAsync("thread_hitl_demo", new HumanSignal(false, ""), store);
+        await graph.ResumeAsync("thread_hitl_demo", HumanSignal.Reject(""), store);
 
-        var result = await graph.ResumeAsync("thread_hitl_demo", new HumanSignal(false, ""), store);
+        var result = await graph.ResumeAsync("thread_hitl_demo", HumanSignal.Reject(""), store);
         Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result);
     }
 

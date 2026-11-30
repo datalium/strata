@@ -55,7 +55,7 @@ public class DecisionWorkerTests
             RunOptions = decision =>
             {
                 optionsFor.Add(decision.ApprovalId);
-                return new RunOptions { Metadata = { ["approval"] = decision.ApprovalId } };
+                return new RunOptions { Metadata = new Dictionary<string, string> { ["approval"] = decision.ApprovalId } };
             },
             OnHandled = (handled, _) =>
             {

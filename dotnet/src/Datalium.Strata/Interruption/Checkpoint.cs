@@ -181,7 +181,18 @@ public sealed record Checkpoint
 
     public required JsonNode? FrozenState { get; init; }
 
-    public Dictionary<string, string>? Metadata { get; init; }
+    /// <summary>
+    /// The run's metadata and the engine's keys (<c>error</c>, <c>attempts</c>, <c>strata.*</c>, …), or
+    /// <see langword="null"/> for none. Read-only: a checkpoint keeps its own copy of the map it is given,
+    /// so changing that map afterwards, or casting this one, changes no checkpoint a store holds.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Metadata
+    {
+        get => _metadata;
+        init => _metadata = StoredMetadata.Of(value);
+    }
+
+    private readonly IReadOnlyDictionary<string, string>? _metadata;
 
     public required string CreatedAt { get; init; }
 
@@ -343,4 +354,25 @@ public sealed record Checkpoint
         "running" => CheckpointStatus.Running,
         _ => throw new InvalidOperationException($"unknown checkpoint status '{status}' in the checkpoint log"),
     };
+}
+
+/// <summary>
+/// A checkpoint's metadata: a copy nobody else holds, behind a read-only view, so a map a caller built (or
+/// a store handed out) can't change a stored checkpoint.
+/// </summary>
+internal sealed class StoredMetadata : System.Collections.ObjectModel.ReadOnlyDictionary<string, string>
+{
+    private StoredMetadata(IDictionary<string, string> copy)
+        : base(copy)
+    {
+    }
+
+    /// <summary><paramref name="metadata"/> as a checkpoint keeps it: copied unless it is one already.</summary>
+    internal static IReadOnlyDictionary<string, string>? Of(IReadOnlyDictionary<string, string>? metadata) =>
+        metadata switch
+        {
+            null => null,
+            StoredMetadata kept => kept,
+            _ => new StoredMetadata(new Dictionary<string, string>(metadata, StringComparer.Ordinal)),
+        };
 }

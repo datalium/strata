@@ -22,13 +22,18 @@ public sealed record HumanDecision
     /// <summary>The signal's <see cref="HumanSignal.IsApproved"/>.</summary>
     public required bool IsApproved { get; init; }
 
-    /// <summary>The signal's <see cref="HumanSignal.ReviewerToken"/>: who answered.</summary>
+    /// <summary>The signal's <see cref="HumanSignal.Reviewer"/>: who answered.</summary>
     public required string Reviewer { get; init; }
 
     /// <summary>
     /// Every override the signal applied, sorted by key: typed ones with their JSON type, string ones
     /// as JSON strings. Immutable, so concurrent branches can share it.
     /// </summary>
+    /// <remarks>
+    /// A <see cref="JsonElement"/> map, where <see cref="HumanSignal.Overrides"/> is a <see cref="System.Text.Json.Nodes.JsonNode"/>
+    /// one, on purpose: a signal is input a caller builds and edits, and a decision is the record of what was applied,
+    /// persisted and shared, so it can't be changed in place (<c>design/52-API-Review-1.0.md</c>, fix PR 5b).
+    /// </remarks>
     public IReadOnlyDictionary<string, JsonElement> Overrides { get; init; } = NoOverrides;
 
     /// <summary>When the resume that answered began, as an RFC 3339 string.</summary>
@@ -39,7 +44,7 @@ public sealed record HumanDecision
     {
         Boundary = boundary,
         IsApproved = signal.IsApproved,
-        Reviewer = signal.ReviewerToken,
+        Reviewer = signal.Reviewer,
         Overrides = Freeze(signal.EffectiveOverrides(out _)),
         DecidedAt = decidedAt,
     };

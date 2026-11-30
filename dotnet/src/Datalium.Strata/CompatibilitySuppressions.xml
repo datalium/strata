@@ -3,6 +3,13 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Datalium.Strata.Interruption.CheckpointRetention</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:Datalium.Strata.Memory.StrataExecutionContext</Target>
     <Left>lib/net10.0/Datalium.Strata.dll</Left>
     <Right>lib/net10.0/Datalium.Strata.dll</Right>
@@ -24,6 +31,62 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.RecoverStreaming(System.String,Datalium.Strata.Interruption.ICheckpointStore,Datalium.Strata.Graph.RunOptions,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.RecoverStreaming(System.String,Datalium.Strata.Interruption.ICheckpointStore,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.ResumeStreaming(System.String,Datalium.Strata.Interruption.HumanSignal,Datalium.Strata.Interruption.ICheckpointStore,Datalium.Strata.Graph.RunOptions,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.ResumeStreaming(System.String,Datalium.Strata.Interruption.HumanSignal,Datalium.Strata.Interruption.ICheckpointStore,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.ResumeStreaming(System.String,Datalium.Strata.Interruption.LevelSignals,Datalium.Strata.Interruption.ICheckpointStore,Datalium.Strata.Graph.RunOptions,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.ResumeStreaming(System.String,Datalium.Strata.Interruption.LevelSignals,Datalium.Strata.Interruption.ICheckpointStore,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.RunStreaming(System.String,`0,Datalium.Strata.Interruption.ICheckpointStore,Datalium.Strata.Graph.RunOptions,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.CompiledGraph`1.RunStreaming(System.String,`0,Datalium.Strata.Interruption.ICheckpointStore,System.Threading.CancellationToken)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Datalium.Strata.Graph.CompiledGraph`1.set_Checkpointing(Datalium.Strata.Graph.CheckpointPolicy)</Target>
     <Left>lib/net10.0/Datalium.Strata.dll</Left>
     <Right>lib/net10.0/Datalium.Strata.dll</Right>
@@ -32,6 +95,55 @@
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Datalium.Strata.Graph.CompiledGraph`1.set_Identity(Datalium.Strata.Interruption.GraphIdentity)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Graph.RunOptions.get_Metadata</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Interruption.Checkpoint.get_Metadata</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Interruption.HumanSignal.#ctor(System.Boolean,System.String,System.Collections.Generic.Dictionary{System.String,System.String})</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Interruption.HumanSignal.Deconstruct(System.Boolean@,System.String@,System.Collections.Generic.Dictionary{System.String,System.String}@)</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Interruption.HumanSignal.get_FieldOverrides</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Interruption.HumanSignal.get_ReviewerToken</Target>
+    <Left>lib/net10.0/Datalium.Strata.dll</Left>
+    <Right>lib/net10.0/Datalium.Strata.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Datalium.Strata.Interruption.HumanSignal.set_ReviewerToken(System.String)</Target>
     <Left>lib/net10.0/Datalium.Strata.dll</Left>
     <Right>lib/net10.0/Datalium.Strata.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

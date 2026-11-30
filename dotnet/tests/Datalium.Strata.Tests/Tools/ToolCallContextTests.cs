@@ -50,7 +50,7 @@ public class ToolCallContextTests
 
         await graph.RunAsync(
             "thread_tools", NewDoc(), new InMemoryCheckpointStore(),
-            new RunOptions { RunId = "run-1", Metadata = { ["tenant"] = "acme" }, Services = new SingleService(new Marker("hi")) });
+            new RunOptions { RunId = "run-1", Metadata = new Dictionary<string, string> { ["tenant"] = "acme" }, Services = new SingleService(new Marker("hi")) });
 
         var seen = Assert.Single(probe.Seen);
         Assert.Equal("thread_tools", seen.ThreadId);

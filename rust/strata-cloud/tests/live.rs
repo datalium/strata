@@ -323,7 +323,7 @@ async fn a_decision_in_the_console_is_resumed_by_the_worker() {
     }
     let handled = handled.expect("the worker handles the decision");
     assert_eq!(DecisionOutcome::Resumed, handled.outcome);
-    assert_eq!("sg18-live-reviewer", handled.decision.signal.reviewer_token);
+    assert_eq!("sg18-live-reviewer", handled.decision.signal.reviewer);
     // Who decided is the console's verified identity, not the reviewer
     // token (contract §5, SG-38).
     assert_eq!(Some("dev-console"), handled.decision.decided_by.as_deref());

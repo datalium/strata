@@ -135,7 +135,7 @@ public class ObservabilitySamples
         var events = new RunEventChannel();
         var result = await graph.RunAsync("order-2001", Order.New(40), store, new RunOptions
         {
-            Metadata = { ["tenant"] = "acme" },
+            Metadata = new Dictionary<string, string> { ["tenant"] = "acme" },
             Observer = events,
         });
 

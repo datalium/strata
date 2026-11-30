@@ -374,7 +374,7 @@ public class SubgraphStreamingTests
 
     // --- Streaming and nested interrupts -----------------------------------
 
-    private static HumanSignal NoSignal() => new(IsApproved: true, ReviewerToken: "x", FieldOverrides: null);
+    private static HumanSignal NoSignal() => HumanSignal.Approve("x");
 
     /// <summary><c>Draft</c> (streams, and is a boundary) -> <c>Publish</c>.</summary>
     private static CompiledGraph<Job> ReviewedChild() =>

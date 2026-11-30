@@ -18,8 +18,8 @@ use datalium_strata::memory::{
     Embedding, InMemoryMemoryStore, MemoryKey, MemoryQuery, MemoryRecord, MemoryStore,
 };
 use datalium_strata_host::{
-    Host, MemoryIndexSettings, MemoryRetentionDriver, MemorySettings, PostgresSettings,
-    RedisSettings, SqliteSettings, StrataSettings,
+    Host, MemoryIndexKind, MemoryIndexSettings, MemoryRetentionDriver, MemorySettings,
+    PostgresSettings, RedisSettings, SqliteSettings, StrataSettings,
 };
 use datalium_strata_memory::{Clock, MemoryIndex};
 use serde_json::json;
@@ -149,7 +149,7 @@ fn the_memory_section_comes_from_any_serde_source() {
         memory_settings.dimensions = Some(768);
         memory_settings.index = {
             let mut memory_index_settings = MemoryIndexSettings::default();
-            memory_index_settings.kind = "hnsw".to_string();
+            memory_index_settings.kind = MemoryIndexKind::Hnsw;
             memory_index_settings.m = 32;
             memory_index_settings.ef_construction = 64;
             memory_index_settings
@@ -195,21 +195,28 @@ fn without_a_source_memory_has_no_dimensions_an_exact_index_and_an_hourly_driver
 }
 
 #[test]
-fn the_index_kind_is_read_in_any_case() {
+fn the_index_kind_is_read_in_any_case_and_an_unknown_one_when_the_settings_are() {
     for kind in ["hnsw", "HNSW", "Hnsw"] {
-        let settings = {
-            let mut memory_index_settings = MemoryIndexSettings::default();
-            memory_index_settings.kind = kind.to_string();
-            memory_index_settings
-        };
+        let settings: MemoryIndexSettings =
+            serde_json::from_value(json!({ "kind": kind })).unwrap();
+        assert_eq!(settings.kind, MemoryIndexKind::Hnsw, "{kind}");
         assert_eq!(settings.index().unwrap(), MemoryIndex::hnsw(), "{kind}");
     }
-    let none = {
-        let mut memory_index_settings = MemoryIndexSettings::default();
-        memory_index_settings.kind = "None".to_string();
-        memory_index_settings
-    };
+    let none: MemoryIndexSettings = serde_json::from_value(json!({ "kind": "None" })).unwrap();
+    assert_eq!(none.kind, MemoryIndexKind::None);
     assert_eq!(none.index().unwrap(), MemoryIndex::None);
+    assert_eq!(MemoryIndexKind::parse("HNSW"), Some(MemoryIndexKind::Hnsw));
+    assert_eq!(MemoryIndexKind::Hnsw.as_str(), "hnsw");
+
+    let refusal = serde_json::from_value::<StrataSettings>(
+        json!({ "memory": { "index": { "kind": "flat" } } }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert_eq!(
+        refusal,
+        "memory.index.kind: 'flat' is not a memory index kind: use none or hnsw"
+    );
 }
 
 #[test]
@@ -226,7 +233,7 @@ fn a_blank_memory_prefix_is_redis_s_and_the_options_carry_the_settings() {
     }
     let mut own = memory(3);
     own.prefix = Some("ops-memory".to_string());
-    own.index.kind = "hnsw".to_string();
+    own.index.kind = MemoryIndexKind::Hnsw;
     let options = redis.memory_options(&own).unwrap();
     assert_eq!(
         (options.prefix(), options.dimensions(), options.index()),
@@ -316,12 +323,6 @@ async fn a_memory_store_without_dimensions_or_with_an_unknown_index_is_refused()
         "Strata's SQLite store has no file: set sqlite.path"
     );
 
-    let mut flat = memory(3);
-    flat.index.kind = "flat".to_string();
-    assert_eq!(
-        flat.open_in_memory().err().unwrap().message(),
-        "Strata's memory index kind 'flat' is unknown: use none or hnsw"
-    );
     assert_eq!(
         memory(16_001).open_in_memory().err().unwrap().message(),
         "a memory store has 1 to 16000 dimensions, not 16001"

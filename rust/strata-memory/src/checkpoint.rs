@@ -2276,8 +2276,7 @@ mod tests {
         let thread_id = fixture.thread_id.clone();
         store.save(fixture).await.unwrap();
 
-        let signal =
-            HumanSignal::approve("token-abc").with_field_override("approved_by", "admin_01");
+        let signal = HumanSignal::approve("token-abc").with_override("approved_by", "admin_01");
 
         let result = graph.resume(&thread_id, signal, store.clone()).await;
 
@@ -2475,8 +2474,7 @@ mod tests {
         let thread_id = fixture.thread_id.clone();
         store.save(fixture).await.unwrap();
 
-        let signal =
-            HumanSignal::approve("token-abc").with_field_override("approved_by", "admin_01");
+        let signal = HumanSignal::approve("token-abc").with_override("approved_by", "admin_01");
 
         let result = graph.resume(&thread_id, signal, store.clone()).await;
 

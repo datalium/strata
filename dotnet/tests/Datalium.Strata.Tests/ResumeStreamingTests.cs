@@ -36,10 +36,10 @@ public class ResumeStreamingTests
             return job with { Log = [.. job.Log, label] };
         };
 
-    private static HumanSignal Approve() => new(IsApproved: true, ReviewerToken: "r", FieldOverrides: null);
+    private static HumanSignal Approve() => HumanSignal.Approve("r");
 
     private static HumanSignal ApproveAs(string who) =>
-        new(IsApproved: true, ReviewerToken: "r", FieldOverrides: new Dictionary<string, string> { ["who"] = who });
+        HumanSignal.Approve("r").WithOverride("who", who);
 
     private static async Task<List<StreamChunk>> Drain(System.Threading.Channels.ChannelReader<StreamChunk> reader)
     {
