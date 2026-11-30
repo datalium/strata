@@ -416,6 +416,8 @@ Built 2026-10-01 in both engines, in one change, as specified above. These are t
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** Rust `ExecutionContext` and `NodeContext::execution_context()`, and .NET `StrataExecutionContext`, are removed (`design/52`, S9): `NodeContext` carries the thread id, history and metadata itself. .NET's `IExecutionContext` stays, implemented by `NodeContext`. The snippets above show them as they were.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `RunConfig` is `RunOptions`, .NET's name, and the prelude has it; `RunConfig` is a deprecated alias of it, so code written against it compiles with a warning. The snippets above keep the old name.
+
 ## Not built (deliberately out of scope)
 
 - **An async checkpoint store and an async Rust history store** (SG-11). Stores are called synchronously, through `spawn_blocking` in Rust. Since built: `design/19-Async-Queryable-Store.md`.

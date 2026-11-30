@@ -591,6 +591,8 @@ Built 2026-10-15 in both engines, both hosting packages and the CLI, as specifie
 - A purge deletes the rows before it calls a blob store's `DeleteThreadAsync`. A run of the same thread id in between can therefore lose a blob it wrote; its load then fails, naming the blob, rather than reading wrong data.
 - An orphan blob, from a save that failed after writing to a blob store, goes only with its thread (as decided).
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's options and blob stores have .NET's names: `DeltaOptions` (was `Deltas`), `GroupCommitOptions` (`GroupCommit`), `OffloadOptions` (`Offload`), `CheckpointBlobStore` (the trait `BlobStore`), `FileSystemCheckpointBlobStore` and `InMemoryCheckpointBlobStore`. The old type names are deprecated aliases at the crate root and at their hidden module paths; the trait's, which can't be deprecated, is a hidden `pub use`. The settings keys and the wire formats are unchanged.
+
 ---
 
 ## Not built (deliberately out of scope)

@@ -90,7 +90,7 @@ mod end {
     use datalium_strata::checkpoint::{
         CancelReason, END_REASON_KEY, ENDED_BY_KEY, GraphExecutionResult, ThreadEnd,
     };
-    use datalium_strata::context::RunConfig;
+    use datalium_strata::context::RunOptions;
 
     // docs:hide
     use super::*;
@@ -107,7 +107,7 @@ mod end {
                 "transfer-acme",
                 ThreadEnd::by("oncall"),
                 store.clone(),
-                RunConfig::new().with_metadata("ticket", "OPS-7"),
+                RunOptions::new().with_metadata("ticket", "OPS-7"),
             )
             .await;
         match &result {
@@ -169,7 +169,7 @@ mod end {
                 "transfer-acme",
                 ThreadEnd::by("someone-else"),
                 store.clone(),
-                RunConfig::new(),
+                RunOptions::new(),
             )
             .await;
         assert_eq!(show(&again), show(&result));
@@ -184,7 +184,7 @@ mod cancel {
 
     // docs:hide
     use super::*;
-    use datalium_strata::context::RunConfig;
+    use datalium_strata::context::RunOptions;
 
     #[tokio::test]
     async fn cancel_a_run_instead() {
@@ -202,7 +202,7 @@ mod cancel {
                 "transfer-initech",
                 HumanSignal::approve("alice"),
                 store.clone(),
-                RunConfig::new().with_cancellation(token),
+                RunOptions::new().with_cancellation(token),
             )
             .await;
         println!("cancelled: {}", show(&cancelled));

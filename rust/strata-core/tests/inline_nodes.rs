@@ -14,7 +14,7 @@ use std::time::Duration;
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::{CancellationToken, StrataError};
@@ -245,7 +245,7 @@ async fn a_cancellation_during_an_inline_node_takes_effect_when_it_returns() {
             "t",
             doc(),
             store.clone(),
-            RunConfig::new().with_cancellation(token),
+            RunOptions::new().with_cancellation(token),
         )
         .await;
 

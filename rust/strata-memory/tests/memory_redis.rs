@@ -278,7 +278,7 @@ async fn opening_a_prefix_again_keeps_its_index_and_records() {
                 "n:1",
                 datalium_strata::memory::Embedding::new("m", vec![1.0, 0.0, 0.0]),
             )
-            .tenant("a%b"),
+            .with_tenant("a%b"),
         )
         .await
         .unwrap();

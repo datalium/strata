@@ -18,7 +18,7 @@ use datalium_strata::checkpoint::{
     GraphExecutionResult, HumanSignal, LatestCheckpoint, ThreadCursor, ThreadPage, ThreadQuery,
     ThreadSummary,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompileOptions, CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata::schema::{
@@ -489,7 +489,7 @@ async fn failed_cancelled_and_hop_limited_checkpoints_carry_it() {
             "cancelled",
             wire_transfer(),
             store.clone(),
-            RunConfig::new().with_cancellation(token),
+            RunOptions::new().with_cancellation(token),
         )
         .await;
     assert!(matches!(cancelled, GraphExecutionResult::Cancelled { .. }));
@@ -997,7 +997,7 @@ async fn run_started_carries_the_graph() {
             "t",
             wire_transfer(),
             store.clone(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     let (unnamed, unnamed_events) = RunEventChannel::new();
@@ -1006,7 +1006,7 @@ async fn run_started_carries_the_graph() {
             "u",
             wire_transfer(),
             store.clone(),
-            RunConfig::new().with_observer(unnamed),
+            RunOptions::new().with_observer(unnamed),
         )
         .await;
 

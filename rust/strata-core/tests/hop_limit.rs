@@ -14,7 +14,7 @@ use std::time::Duration;
 use datalium_strata::checkpoint::{
     CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{
     CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph,
 };
@@ -501,7 +501,7 @@ async fn a_child_that_hits_its_own_limit_fails_the_subgraph_node_fatally() {
             "t",
             job(),
             store.clone(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
 
@@ -588,7 +588,7 @@ async fn resuming_a_hop_limit_checkpoint_trips_again_unless_the_resume_raises_th
                     "t",
                     go(),
                     store.clone(),
-                    RunConfig::new().with_max_node_hops(7)
+                    RunOptions::new().with_max_node_hops(7)
                 )
                 .await
         ),
@@ -612,7 +612,7 @@ async fn cancellation_wins_and_a_cancelled_checkpoint_counts_the_hops_before_its
             "t",
             go(),
             store.clone(),
-            RunConfig::new().with_cancellation(token),
+            RunOptions::new().with_cancellation(token),
         )
         .await;
 
@@ -657,14 +657,14 @@ async fn a_per_run_limit_replaces_the_compiled_one_at_the_outermost_graph_only()
     let lower = looping(&Calls::default(), i32::MAX, false)
         .compile_with(limit(10))
         .unwrap()
-        .run_with("t", job(), store(), RunConfig::new().with_max_node_hops(3))
+        .run_with("t", job(), store(), RunOptions::new().with_max_node_hops(3))
         .await;
     assert_eq!(tripped(lower), ("B".to_string(), 3, 3));
 
     let set = looping(&Calls::default(), i32::MAX, false)
         .compile()
         .unwrap()
-        .run_with("t", job(), store(), RunConfig::new().with_max_node_hops(2))
+        .run_with("t", job(), store(), RunOptions::new().with_max_node_hops(2))
         .await;
     assert_eq!(tripped(set), ("A".to_string(), 2, 2));
 
@@ -674,7 +674,7 @@ async fn a_per_run_limit_replaces_the_compiled_one_at_the_outermost_graph_only()
         gather_work_end(Arc::new(four_steps().compile().unwrap()))
             .compile()
             .unwrap()
-            .run_with("t", job(), store(), RunConfig::new().with_max_node_hops(3))
+            .run_with("t", job(), store(), RunOptions::new().with_max_node_hops(3))
             .await,
     );
 }
@@ -691,7 +691,7 @@ async fn a_limit_of_zero_is_refused() {
     let refused = looping(&Calls::default(), 1, false)
         .compile()
         .unwrap()
-        .run_with("t", job(), store(), RunConfig::new().with_max_node_hops(0))
+        .run_with("t", job(), store(), RunOptions::new().with_max_node_hops(0))
         .await;
     match refused {
         GraphExecutionResult::Failed {
@@ -716,7 +716,7 @@ async fn the_trip_is_a_run_event_between_the_last_node_and_the_checkpoint() {
             "t",
             job(),
             store(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
 

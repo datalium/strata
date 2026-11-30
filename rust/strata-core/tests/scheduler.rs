@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use datalium_strata::CancellationToken;
 use datalium_strata::scheduler::{
-    AdmissionRequest, NotAdmitted, NotAdmittedReason, RunScheduler, RunSlot, SchedulerOptions,
+    AdmissionRequest, NotAdmitted, NotAdmittedReason, RunScheduler, RunSchedulerOptions, RunSlot,
     SchedulerSnapshot,
 };
 use serde_json::Value;
@@ -22,8 +22,8 @@ fn cases() -> Vec<Value> {
     json["cases"].as_array().unwrap().clone()
 }
 
-fn options_from(json: &Value) -> SchedulerOptions {
-    let mut options = SchedulerOptions::new(
+fn options_from(json: &Value) -> RunSchedulerOptions {
+    let mut options = RunSchedulerOptions::new(
         json.get("max_concurrent")
             .and_then(Value::as_u64)
             .unwrap_or(16) as u32,
@@ -163,7 +163,7 @@ async fn play(case: &Value) {
 }
 
 fn one_slot(max_queue_time: Option<Duration>) -> RunScheduler {
-    let mut options = SchedulerOptions::new(1);
+    let mut options = RunSchedulerOptions::new(1);
     if let Some(time) = max_queue_time {
         options = options.with_max_queue_time(time);
     }
@@ -262,7 +262,7 @@ async fn dropping_a_waiting_admission_withdraws_it_and_dropping_a_decided_one_gi
 #[tokio::test]
 async fn the_snapshot_shows_each_tenant_and_its_limit() {
     let scheduler = RunScheduler::new(
-        SchedulerOptions::new(4)
+        RunSchedulerOptions::new(4)
             .with_name("investigations")
             .with_tenant_limit(2)
             .with_tenant_override("paused", 0),
@@ -304,21 +304,23 @@ async fn the_snapshot_shows_each_tenant_and_its_limit() {
 
 #[test]
 fn invalid_options_are_refused() {
-    let refused = |options: SchedulerOptions| match RunScheduler::new(options) {
+    let refused = |options: RunSchedulerOptions| match RunScheduler::new(options) {
         Err(datalium_strata::StrataError::InvalidOptions(message)) => message,
         other => panic!("expected a refusal, got {other:?}"),
     };
-    assert!(refused(SchedulerOptions::new(0)).contains("max_concurrent must be at least 1"));
+    assert!(refused(RunSchedulerOptions::new(0)).contains("max_concurrent must be at least 1"));
     assert!(
-        refused(SchedulerOptions::new(4).with_max_queue_time(Duration::ZERO))
+        refused(RunSchedulerOptions::new(4).with_max_queue_time(Duration::ZERO))
             .contains("max_queue_time")
     );
-    assert!(refused(SchedulerOptions::new(4).with_tenant_key(" ")).contains("tenant_key"));
-    assert!(refused(SchedulerOptions::new(4).with_name("")).contains("name"));
-    assert!(refused(SchedulerOptions::new(4).with_reservation(3, 0)).contains("at least one slot"));
+    assert!(refused(RunSchedulerOptions::new(4).with_tenant_key(" ")).contains("tenant_key"));
+    assert!(refused(RunSchedulerOptions::new(4).with_name("")).contains("name"));
+    assert!(
+        refused(RunSchedulerOptions::new(4).with_reservation(3, 0)).contains("at least one slot")
+    );
     assert!(
         refused(
-            SchedulerOptions::new(4)
+            RunSchedulerOptions::new(4)
                 .with_reservation(3, 1)
                 .with_reservation(3, 1)
         )
@@ -326,7 +328,7 @@ fn invalid_options_are_refused() {
     );
     assert!(
         refused(
-            SchedulerOptions::new(4)
+            RunSchedulerOptions::new(4)
                 .with_reservation(3, 2)
                 .with_reservation(2, 2)
         )

@@ -435,6 +435,8 @@ PRs 2 and 3 follow in the order above. Where PR 1's build diverges from or compl
 
 **The 1.0 API review, fix PR 4 (2026-11-30):** "files open, servers connect" (`design/52`, R6 and R7). .NET `PostgresMemoryStore.OpenAsync` is `[Obsolete]` in favour of `ConnectAsync`, with the same parameters; Rust `PostgresMemoryStore::from_pool`, the only `deadpool` type in the API, is `#[deprecated]` in favour of `connect` and `from_client`. Both are removed at 2.0. The memory stores are otherwise unchanged: `SqliteMemoryStore.OpenAsync` and `RedisMemoryStore.ConnectAsync` already followed the rule.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** the setters are `with_*`, as in every other options type: `RecallOptions::{with_tenant, with_limit, with_min_similarity, with_exclude}`, and in the engine `MemoryQuery::{with_tenant, with_limit, with_cursor}`, `MemorySearch::{with_tenant, with_limit, with_min_similarity, with_exclude}` and `MemoryPurge::{with_namespace, with_tenant, with_limit}`; the bare names are deprecated forwards. `InMemoryMemoryStore::with_clock` takes the engine's one `Clock` (`memory::MemoryClock` is a deprecated alias of it). The Postgres and SQLite stores' default table is one constant, `datalium_strata_memory::DEFAULT_MEMORY_TABLE` (`"memory_records"`); `postgres_memory::DEFAULT_TABLE` and `sqlite_memory::DEFAULT_TABLE` are deprecated and equal to it. .NET has the same literal default on both options and no constant.
+
 ---
 
 ## Not built (deliberately out of scope)

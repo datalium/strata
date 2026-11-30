@@ -30,9 +30,15 @@ internal static class McpResults
         return new McpToolResult(content, structured, isError);
     }
 
-    public static string ToText(McpToolResult result)
+    /// <summary>The text without the error wrapper (Rust's <c>text</c>).</summary>
+    public static string ToText(McpToolResult result) =>
+        result.StructuredContent is { } structured ? Compact(structured) : Blocks(result.Content);
+
+    /// <summary>What the Strata tool returns: <see cref="ToText"/>, or for the tool's own error
+    /// <c>{"error": "…"}</c> (Rust's <c>tool_text</c>).</summary>
+    public static string ToToolText(McpToolResult result)
     {
-        var text = result.StructuredContent is { } structured ? Compact(structured) : Blocks(result.Content);
+        var text = ToText(result);
         if (!result.IsError)
         {
             return text;

@@ -19,7 +19,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::parallel::JoinKind;
-use crate::schema::{GraphDefinition, GraphNodeDef, GraphNodeKind};
+use crate::schema::{GraphDefinition, GraphNodeDefinition, GraphNodeKind};
 
 /// What a [`ValidationError`] found. New kinds are added as validation learns
 /// new checks, so a `match` on it needs a `_` arm.
@@ -334,7 +334,7 @@ fn add_group_errors(graph: &GraphDefinition, q: &Qualify<'_>, result: &mut Valid
 /// A map's quorum must be at least 1 (`design/27-Map-Fan-Out.md`). Its items
 /// are counted at run time, so there is no upper bound here: a quorum above
 /// them is a join that can't be met.
-fn add_map_errors(node: &GraphNodeDef, q: &Qualify<'_>, result: &mut ValidationResult) {
+fn add_map_errors(node: &GraphNodeDefinition, q: &Qualify<'_>, result: &mut ValidationResult) {
     if let Some(join) = &node.join
         && join.policy == JoinKind::Quorum
         && join.count.is_none_or(|count| count < 1)

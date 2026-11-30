@@ -212,12 +212,14 @@ impl Log {
 }
 
 /// A server's or a client's name and version (`serverInfo`), self-reported:
-/// for display and logs only.
+/// for display and logs only. Mirrors .NET's `McpImplementation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct McpImplementation {
     pub name: String,
-    pub version: String,
+    /// `None` when the server sent no version (or not a string), as .NET's
+    /// `Version` is `null`.
+    pub version: Option<String>,
     pub title: Option<String>,
 }
 
@@ -227,7 +229,7 @@ impl McpImplementation {
         let text = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_string);
         Some(Self {
             name: text("name")?,
-            version: text("version").unwrap_or_default(),
+            version: text("version"),
             title: text("title"),
         })
     }

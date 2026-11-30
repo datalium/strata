@@ -12,8 +12,8 @@ use std::time::Duration;
 use common::{MODEL, Scripted, ScriptedChatClient};
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
-use datalium_strata::context::RunConfig;
-use datalium_strata::graph::{CompiledGraph, Jitter, NodeError, RecoveryPolicy, StateGraph};
+use datalium_strata::context::RunOptions;
+use datalium_strata::graph::{BackoffJitter, CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{
     ModelCallInfo, ModelCallResult, ModelCallScope, RunEvent, RunEventChannel, RunEventKind,
 };
@@ -62,9 +62,9 @@ fn one_call(chat: Arc<dyn ChatClient>, policy: Option<RecoveryPolicy>) -> Arc<Co
     Arc::new(graph.compile().unwrap())
 }
 
-fn observed() -> (RunConfig, mpsc::UnboundedReceiver<RunEvent>) {
+fn observed() -> (RunOptions, mpsc::UnboundedReceiver<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
-    (RunConfig::new().with_observer(observer), events)
+    (RunOptions::new().with_observer(observer), events)
 }
 
 async fn drain(mut events: mpsc::UnboundedReceiver<RunEvent>) -> Vec<RunEvent> {
@@ -203,7 +203,7 @@ async fn a_rate_limit_is_transient_and_its_hint_is_the_retry_delay() {
     let policy = RecoveryPolicy::retry(2).with_backoff(
         Duration::from_millis(1),
         Duration::from_secs(5),
-        Jitter::Full,
+        BackoffJitter::Full,
     );
 
     let result = one_call(chat, Some(policy))
@@ -352,7 +352,7 @@ async fn a_cancelled_run_records_the_call_cancelled() {
     let chat = ScriptedChatClient::new(vec![Scripted::hanging()]);
     let (observer, events) = RunEventChannel::new();
     let token = datalium_strata::CancellationToken::new();
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_observer(observer)
         .with_cancellation(token.clone());
 

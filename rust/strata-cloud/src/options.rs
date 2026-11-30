@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use datalium_strata::BoxFuture;
-use datalium_strata::graph::{Backoff, Jitter};
+use datalium_strata::graph::{BackoffJitter, RetryBackoff};
 
 /// What the client and the worker wait with between attempts and rounds:
 /// tokio's sleep by default. Tests pass one that records each wait and returns
@@ -20,7 +20,7 @@ pub fn tokio_sleep() -> Sleep {
 
 /// Where Strata Cloud is and how to talk to it. Shared by
 /// [`StrataCloudCheckpointStore`](crate::StrataCloudCheckpointStore) and
-/// [`Decisions`](crate::Decisions).
+/// [`StrataCloudDecisions`](crate::StrataCloudDecisions).
 ///
 /// Its `Debug` prints the key as `<redacted>`: keep the key in a secret
 /// store, never in a graph's state or a run's metadata.
@@ -30,9 +30,8 @@ pub struct StrataCloudOptions {
     pub(crate) api_key: String,
     pub(crate) connect_timeout: Duration,
     pub(crate) request_timeout: Duration,
-    pub(crate) retry: RetryPolicy,
+    pub(crate) retry: StrataCloudRetryPolicy,
     pub(crate) gzip_threshold: usize,
-    pub(crate) client: Option<reqwest::Client>,
     pub(crate) sleep: Sleep,
 }
 
@@ -47,16 +46,14 @@ impl StrataCloudOptions {
             api_key: api_key.into(),
             connect_timeout: Duration::from_secs(3),
             request_timeout: Duration::from_secs(30),
-            retry: RetryPolicy::default(),
+            retry: StrataCloudRetryPolicy::default(),
             gzip_threshold: 64 * 1024,
-            client: None,
             sleep: tokio_sleep(),
         }
     }
 
-    /// How long a connection may take to open, on the client the store or
-    /// the decisions client builds (a caller's own client sets its own).
-    /// Default 3 s.
+    /// How long a connection may take to open, on the HTTP client the store
+    /// or the decisions client builds. Default 3 s.
     pub fn with_connect_timeout(mut self, timeout: Duration) -> Self {
         self.connect_timeout = timeout;
         self
@@ -69,9 +66,9 @@ impl StrataCloudOptions {
         self
     }
 
-    /// How saves and loads are retried. Default [`RetryPolicy::default`]
+    /// How saves and loads are retried. Default [`StrataCloudRetryPolicy::default`]
     /// (contract §8).
-    pub fn with_retry(mut self, retry: RetryPolicy) -> Self {
+    pub fn with_retry(mut self, retry: StrataCloudRetryPolicy) -> Self {
         self.retry = retry;
         self
     }
@@ -80,13 +77,6 @@ impl StrataCloudOptions {
     /// 64 KiB.
     pub fn with_gzip_threshold(mut self, bytes: usize) -> Self {
         self.gzip_threshold = bytes;
-        self
-    }
-
-    /// The client to send with. Without one, a client is built with the
-    /// connect timeout, `rustls` and gzip decompression.
-    pub fn with_client(mut self, client: reqwest::Client) -> Self {
-        self.client = Some(client);
         self
     }
 
@@ -133,45 +123,47 @@ impl fmt::Debug for StrataCloudOptions {
 /// "Retries"): on a network error, a timeout, `408`, `429`, `500`, `502`,
 /// `503` and `504`, and for a save `409`. Never on any other `4xx`.
 ///
-/// Built from [`RetryPolicy::new`] (the contract's defaults) and the `with_*`
+/// Built from [`StrataCloudRetryPolicy::new`] (the contract's defaults) and the `with_*`
 /// methods, so a later version can add a setting:
 ///
 /// ```
 /// use std::time::Duration;
-/// use datalium_strata_cloud::RetryPolicy;
+/// use datalium_strata_cloud::StrataCloudRetryPolicy;
 ///
-/// let retry = RetryPolicy::new()
+/// let retry = StrataCloudRetryPolicy::new()
 ///     .with_max_attempts(6)
 ///     .with_max_retry_after(Duration::from_secs(10));
 /// assert_eq!(6, retry.max_attempts());
 /// ```
+///
+/// Mirrors .NET's `StrataCloudRetryPolicy`; named `RetryPolicy` before 1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RetryPolicy {
+pub struct StrataCloudRetryPolicy {
     max_attempts: u32,
-    backoff: Backoff,
+    backoff: RetryBackoff,
     max_retry_after: Duration,
 }
 
-impl Default for RetryPolicy {
+impl Default for StrataCloudRetryPolicy {
     /// Contract §8: 4 attempts, backoff from 200 ms doubling to 5 s with full
     /// jitter, never shorter than `Retry-After`, which may be at most 30 s.
     fn default() -> Self {
         Self {
             max_attempts: 4,
-            backoff: Backoff::new(
+            backoff: RetryBackoff::new(
                 Duration::from_millis(200),
                 Duration::from_secs(5),
-                Jitter::Full,
+                BackoffJitter::Full,
             ),
             max_retry_after: Duration::from_secs(30),
         }
     }
 }
 
-impl RetryPolicy {
+impl StrataCloudRetryPolicy {
     /// The contract's defaults (§8): 4 attempts, backoff from 200 ms doubling
     /// to 5 s with full jitter, and a `Retry-After` of at most 30 s. The same
-    /// as [`RetryPolicy::default`].
+    /// as [`StrataCloudRetryPolicy::default`].
     pub fn new() -> Self {
         Self::default()
     }
@@ -185,7 +177,7 @@ impl RetryPolicy {
 
     /// This policy waiting `backoff` before each retry, before `Retry-After`
     /// is applied.
-    pub fn with_backoff(mut self, backoff: Backoff) -> Self {
+    pub fn with_backoff(mut self, backoff: RetryBackoff) -> Self {
         self.backoff = backoff;
         self
     }
@@ -205,7 +197,7 @@ impl RetryPolicy {
     }
 
     /// The wait before each retry, before `Retry-After` is applied.
-    pub fn backoff(&self) -> Backoff {
+    pub fn backoff(&self) -> RetryBackoff {
         self.backoff
     }
 
@@ -226,7 +218,7 @@ impl RetryPolicy {
 }
 
 /// `initial × 2^(n−1)`, capped at `max`, jittered.
-pub(crate) fn backoff_delay(backoff: &Backoff, retry: u32) -> Duration {
+pub(crate) fn backoff_delay(backoff: &RetryBackoff, retry: u32) -> Duration {
     let mut ceiling = backoff.initial;
     let mut doubled = 1;
     while doubled < retry && ceiling < backoff.max {
@@ -235,9 +227,9 @@ pub(crate) fn backoff_delay(backoff: &Backoff, retry: u32) -> Duration {
     }
     let ceiling = ceiling.min(backoff.max);
     match backoff.jitter {
-        Jitter::Full => ceiling.mul_f64(jitter_sample()),
-        Jitter::Equal => ceiling / 2 + (ceiling / 2).mul_f64(jitter_sample()),
-        Jitter::None => ceiling,
+        BackoffJitter::Full => ceiling.mul_f64(jitter_sample()),
+        BackoffJitter::Equal => ceiling / 2 + (ceiling / 2).mul_f64(jitter_sample()),
+        BackoffJitter::None => ceiling,
         // A jitter added later: the default's, until this learns it.
         _ => ceiling.mul_f64(jitter_sample()),
     }

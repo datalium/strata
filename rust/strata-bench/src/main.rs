@@ -28,9 +28,9 @@ use datalium_strata::schema::{Checkpoint, CheckpointStatus, RUNNING_CHECKPOINT_S
 use datalium_strata::store::CheckpointStore;
 use datalium_strata_memory::metrics::{BLOB_SIZE_METRIC, CHECKPOINT_SIZE_METRIC};
 use datalium_strata_memory::{
-    Deltas, GroupCommit, InMemoryCheckpointStore, Offload, PostgresCheckpointStore,
-    PostgresStoreOptions, RedisCheckpointStore, RedisStoreOptions, SqliteCheckpointStore,
-    SqliteStoreOptions,
+    DeltaOptions, GroupCommitOptions, InMemoryCheckpointStore, OffloadOptions,
+    PostgresCheckpointStore, PostgresStoreOptions, RedisCheckpointStore, RedisStoreOptions,
+    SqliteCheckpointStore, SqliteStoreOptions,
 };
 use serde_json::{Map, Value, json};
 use strata_bench::stats::Distribution;
@@ -639,10 +639,10 @@ const LARGE_VARIANTS: [(&str, &str); 4] = [
 ];
 
 /// What `large_state` turns on for `variant`: deltas, offload, or both.
-fn large_options(variant: &str) -> (Option<Deltas>, Option<Offload>) {
+fn large_options(variant: &str) -> (Option<DeltaOptions>, Option<OffloadOptions>) {
     (
-        variant.contains("delta").then(Deltas::new),
-        variant.contains("offload").then(Offload::new),
+        variant.contains("delta").then(DeltaOptions::new),
+        variant.contains("offload").then(OffloadOptions::new),
     )
 }
 
@@ -853,7 +853,7 @@ async fn stores(options: &Options, scratch: &Scratch, report: &mut Report) {
             batched: Some(Arc::new(
                 SqliteCheckpointStore::open_with(
                     scratch.file("stores-batched.db"),
-                    SqliteStoreOptions::new().with_group_commit(GroupCommit::new()),
+                    SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
                 )
                 .expect("a SQLite file"),
             )),
@@ -867,7 +867,7 @@ async fn stores(options: &Options, scratch: &Scratch, report: &mut Report) {
             .expect("a Postgres store");
         let batched = PostgresCheckpointStore::connect_with(
             &sandbox.scoped_url(),
-            PostgresStoreOptions::new().with_group_commit(GroupCommit::new()),
+            PostgresStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
         )
         .await
         .expect("a Postgres store");

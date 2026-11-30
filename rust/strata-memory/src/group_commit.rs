@@ -1,7 +1,7 @@
 //! Group commit (`design/41-Checkpoint-Efficiency.md`): saves that arrive
 //! while flushes are running are flushed together, in one transaction, by the
 //! Postgres and SQLite stores. There is no timer: a save that finds fewer than
-//! [`GroupCommit::max_concurrent_flushes`] flushes running is flushed at once.
+//! [`GroupCommitOptions::max_concurrent_flushes`] flushes running is flushed at once.
 //! Each save keeps its own answer, one thread's saves keep their order, and a
 //! save is answered only when its flush has committed. Mirrors the .NET
 //! `GroupCommitOptions` and `GroupCommitQueue`.
@@ -28,14 +28,18 @@ pub use crate::metrics::{
 
 /// How a store flushes saves together. The default takes up to 256 saves a
 /// flush and runs up to 4 flushes at once, each on a connection of its own.
-/// Mirrors the .NET `GroupCommitOptions`.
+/// Mirrors the .NET `GroupCommitOptions`; named `GroupCommit` before 1.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GroupCommit {
+pub struct GroupCommitOptions {
     max_batch: usize,
     max_concurrent_flushes: usize,
 }
 
-impl Default for GroupCommit {
+/// The name [`GroupCommitOptions`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GroupCommitOptions`")]
+pub type GroupCommit = GroupCommitOptions;
+
+impl Default for GroupCommitOptions {
     fn default() -> Self {
         Self {
             max_batch: 256,
@@ -44,7 +48,7 @@ impl Default for GroupCommit {
     }
 }
 
-impl GroupCommit {
+impl GroupCommitOptions {
     pub fn new() -> Self {
         Self::default()
     }
@@ -154,7 +158,7 @@ struct Inner {
     state: Mutex<State>,
 }
 
-/// The queue of a store with [`GroupCommit`]: takes saves, hands them to the
+/// The queue of a store with [`GroupCommitOptions`]: takes saves, hands them to the
 /// store's flush in batches, each on a task of its own, and gives each save its
 /// answer. A save whose future is dropped while it waits is withdrawn; one a
 /// flush has taken is written or not by that flush, whoever waits for it.
@@ -166,7 +170,7 @@ impl Queue {
     /// A queue running up to `max_flushes` flushes at once, or as `options`
     /// say when `None`.
     pub fn new(
-        options: &GroupCommit,
+        options: &GroupCommitOptions,
         store: &'static str,
         flush: Flush,
         max_flushes: Option<usize>,
@@ -418,8 +422,8 @@ mod tests {
         (recorder, flush)
     }
 
-    fn one_at_a_time() -> GroupCommit {
-        GroupCommit::new().with_max_concurrent_flushes(1)
+    fn one_at_a_time() -> GroupCommitOptions {
+        GroupCommitOptions::new().with_max_concurrent_flushes(1)
     }
 
     const PATIENCE: Duration = Duration::from_secs(30);
@@ -489,7 +493,7 @@ mod tests {
     async fn a_threads_saves_keep_their_order_and_wait_for_its_running_flush() {
         let (recorder, flush) = recorder("t", "none");
         let queue = Arc::new(Queue::new(
-            &GroupCommit::new().with_max_concurrent_flushes(2),
+            &GroupCommitOptions::new().with_max_concurrent_flushes(2),
             "test",
             flush,
             None,
@@ -652,14 +656,14 @@ mod tests {
 
     #[test]
     fn the_options_are_checked() {
-        assert!(GroupCommit::new().with_max_batch(0).check().is_err());
+        assert!(GroupCommitOptions::new().with_max_batch(0).check().is_err());
         assert!(
-            GroupCommit::new()
+            GroupCommitOptions::new()
                 .with_max_concurrent_flushes(0)
                 .check()
                 .is_err()
         );
-        let defaults = GroupCommit::new();
+        let defaults = GroupCommitOptions::new();
         assert_eq!(
             (defaults.max_batch(), defaults.max_concurrent_flushes()),
             (256, 4)

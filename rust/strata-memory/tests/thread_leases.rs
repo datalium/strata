@@ -23,7 +23,7 @@ use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{
     CheckpointStore, GraphExecutionResult, HumanSignal, LeaseAttempt, LeaseOptions, ThreadLease,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus, SCHEMA_VERSION};
 use datalium_strata::store::LeasedSave;
@@ -301,7 +301,7 @@ async fn run_leased_run(store: Arc<dyn CheckpointStore>) {
     const THREAD: &str = "wire-leased";
     let graph = wire_transfer_graph();
     let leased =
-        || RunConfig::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(60)));
+        || RunOptions::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(60)));
     let initial = WireTransferState {
         invoice_generated: false,
         is_completed: false,

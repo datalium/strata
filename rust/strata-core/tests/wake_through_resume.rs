@@ -18,12 +18,12 @@ use datalium_strata::checkpoint::{
     END_REASON_KEY, END_TIMED_OUT, EventSignal, GraphExecutionResult, HumanSignal,
     LatestCheckpoint, LeaseOptions, LevelSignals, ThreadPage, ThreadQuery, WakeReason,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{
     CheckpointPolicy, CompileOptions, CompiledGraph, NodeError, StateGraph,
 };
 use datalium_strata::observability::{RunEvent, RunEventKind, RunMode, RunObserver, RunOutcome};
-use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, SchedulerOptions};
+use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, RunSchedulerOptions};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::streaming::{StreamChunk, StreamChunkType, StreamContext};
 use datalium_strata::wait::BoundaryOptions;
@@ -307,8 +307,8 @@ fn later(minutes: i64) -> DateTime<Utc> {
     Utc::now() + chrono::Duration::minutes(minutes)
 }
 
-fn observed(collector: &Arc<Collector>) -> RunConfig {
-    RunConfig::new().with_observer(collector.clone())
+fn observed(collector: &Arc<Collector>) -> RunOptions {
+    RunOptions::new().with_observer(collector.clone())
 }
 
 // --- Waking ------------------------------------------------------------------
@@ -704,7 +704,7 @@ async fn a_thread_another_owner_holds_is_refused_and_a_woken_run_holds_the_lease
     };
     freeze(&graph, "t", &store).await;
     let due = wake_at(&leases, "t");
-    let leased = || RunConfig::new().with_lease(LeaseOptions::new("worker-1", lease_store::TTL));
+    let leased = || RunOptions::new().with_lease(LeaseOptions::new("worker-1", lease_store::TTL));
 
     let holder = leases.acquire("t", "worker-2").unwrap();
     let message = refused(
@@ -762,11 +762,11 @@ async fn a_due_resume_waits_for_a_slot_at_its_priority() {
     freeze(&graph, "low", &store).await;
     freeze(&graph, "high", &store).await;
     let due = later(60);
-    let scheduler = RunScheduler::new(SchedulerOptions::new(1)).unwrap();
+    let scheduler = RunScheduler::new(RunSchedulerOptions::new(1)).unwrap();
     let holder = scheduler.admit(AdmissionRequest::new()).await.unwrap();
 
     let config = |priority| {
-        RunConfig::new()
+        RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_priority(priority)
     };

@@ -18,8 +18,8 @@ use datalium_strata::store::{
     ThreadState,
 };
 use datalium_strata_cloud::{
-    CloudError, DecisionPage, DecisionQuery, Decisions, SaveOutcome, StrataCloudCheckpointStore,
-    equivalent,
+    CloudDecisionPage, CloudDecisionQuery, CloudError, SaveOutcome, StrataCloudCheckpointStore,
+    StrataCloudDecisions, equivalent,
 };
 use serde_json::Value;
 
@@ -144,9 +144,9 @@ async fn run_fixture(name: &str) {
                 })
         }
         "decisions" => {
-            let decisions = Decisions::new(options).unwrap();
+            let decisions = StrataCloudDecisions::new(options).unwrap();
             let query = &fixture["query"];
-            let mut ask = DecisionQuery::new()
+            let mut ask = CloudDecisionQuery::new()
                 .with_wait(Duration::from_secs(query["wait_seconds"].as_u64().unwrap()));
             if let Some(thread_id) = query["thread_id"].as_str() {
                 ask = ask.with_thread_id(thread_id);
@@ -300,7 +300,7 @@ fn assert_requests(
     }
 }
 
-fn assert_page(name: &str, expected: &Value, page: &DecisionPage) {
+fn assert_page(name: &str, expected: &Value, page: &CloudDecisionPage) {
     assert_eq!(
         expected["next_cursor"].as_str(),
         page.next_cursor.as_deref(),

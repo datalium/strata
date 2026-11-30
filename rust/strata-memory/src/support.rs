@@ -34,9 +34,10 @@ where
 
 /// The clock thread leases expire on in the stores that have none of their
 /// own, the in-memory and SQLite ones (`design/32-Thread-Leases.md`, "The
-/// clock"). The system clock unless a store is given another with its
-/// `with_clock`, as a test does.
-pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+/// clock"), and the memory stores stamp records with. The system clock unless
+/// a store is given another with its `with_clock`, as a test does. The
+/// engine's one clock type, re-exported at the crate root.
+pub(crate) use datalium_strata::Clock;
 
 pub(crate) fn system_clock() -> Clock {
     Arc::new(Utc::now)

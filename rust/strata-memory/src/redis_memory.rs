@@ -48,7 +48,7 @@
 //!
 //! **Shared with the Redis checkpoint store:** the connection manager (a
 //! multiplexed connection that replaces itself when it drops), the
-//! [`StoreRetry`] every call runs under, with its transient classification
+//! [`StoreRetryPolicy`] every call runs under, with its transient classification
 //! (a retry is counted as `strata.store.operation` `memory`), and the default
 //! prefix. Every call is idempotent and is made again whole after a transient
 //! failure, except a purge, whose reads and deletes are each repeated rather
@@ -76,7 +76,7 @@ use crate::memory::{
     vector_bytes,
 };
 use crate::redis_store::{self, DEFAULT_PREFIX};
-use crate::retry::{Failure, Retrier, StoreRetry};
+use crate::retry::{Failure, Retrier, StoreRetryPolicy};
 use crate::schema_versions;
 use crate::support::{Clock, system_clock};
 
@@ -150,7 +150,7 @@ pub struct RedisMemoryOptions {
     dimensions: usize,
     prefix: String,
     index: MemoryIndex,
-    retry: StoreRetry,
+    retry: StoreRetryPolicy,
     clock: Clock,
 }
 
@@ -174,7 +174,7 @@ impl RedisMemoryOptions {
             dimensions,
             prefix: DEFAULT_PREFIX.to_string(),
             index: MemoryIndex::None,
-            retry: StoreRetry::new(),
+            retry: StoreRetryPolicy::new(),
             clock: system_clock(),
         }
     }
@@ -195,8 +195,8 @@ impl RedisMemoryOptions {
     }
 
     /// How a call that failed for a transient reason is repeated.
-    /// [`StoreRetry::none`] turns it off.
-    pub fn with_retry(mut self, retry: StoreRetry) -> Self {
+    /// [`StoreRetryPolicy::none`] turns it off.
+    pub fn with_retry(mut self, retry: StoreRetryPolicy) -> Self {
         self.retry = retry;
         self
     }
@@ -1459,9 +1459,9 @@ mod tests {
     #[test]
     fn a_search_query_filters_by_tag_before_its_nearest() {
         let search = MemorySearch::new("incidents", Embedding::new("m", vec![1.0, 0.0]))
-            .tenant("acme")
-            .exclude("b")
-            .exclude("a")
+            .with_tenant("acme")
+            .with_exclude("b")
+            .with_exclude("a")
             .with_metadata("service", "api");
         assert_eq!(
             search_query(&search),

@@ -432,6 +432,8 @@ Built 2026-10-09 in both engines, every store adapter, both decision workers and
   - Acquiring over a live lease fails 7 and 2.
   - Writing the checkpoint after a lost lease fails 7 and 6.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** one clock type, `datalium_strata::Clock` (`Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>`), defined once in the engine. `datalium_strata_memory::Clock`, which the stores' `with_clock` and the host's take, is a re-export of it, and `memory::MemoryClock` a deprecated alias: all three were already the same type, so nothing that passes a clock changes.
+
 ## Not built (deliberately out of scope)
 
 - ~~**Leases on Strata Cloud.**~~ Built 2026-10-20 (`43-Cloud-Leases-And-Listing.md`, SG-36). What this said: Cloud's SDK contract has no lease route and no fenced save. `StrataCloudCheckpointStore` keeps the defaults, so a run with `Lease` against it is refused. A follow-up for Strata Cloud's API.

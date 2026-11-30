@@ -14,7 +14,7 @@ use std::time::Duration;
 use datalium_strata::BoxFuture;
 use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, ToolCallResult};
 use datalium_strata::prelude::*;
@@ -836,7 +836,7 @@ async fn in_a_node(
         .compile()
         .unwrap();
     let (observer, events) = RunEventChannel::new();
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_observer(observer)
         .with_service(probe.clone());
 

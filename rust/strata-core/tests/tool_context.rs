@@ -11,7 +11,7 @@ use std::time::Duration;
 use datalium_strata::BoxFuture;
 use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
 use datalium_strata::prelude::*;
@@ -157,7 +157,7 @@ async fn from_a_node_the_context_carries_the_run_the_node_and_the_services() {
         .add_async_node("Investigate", calls_probe(&tools, "k8s-investigator"))
         .compile()
         .unwrap();
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_run_id("run-1")
         .with_metadata("tenant", "acme")
         .with_service(probe.clone());
@@ -229,7 +229,7 @@ async fn paths_and_attempts_are_the_calling_nodes_at_every_depth() {
                 "outer",
                 doc(),
                 store(),
-                RunConfig::new().with_service(probe.clone()),
+                RunOptions::new().with_service(probe.clone()),
             )
             .await,
     );
@@ -352,7 +352,7 @@ async fn cancelling_the_run_reaches_a_tool_through_the_nodes_token() {
         })
         .compile()
         .unwrap();
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_service(probe.clone())
         .with_cancellation(token.clone());
 

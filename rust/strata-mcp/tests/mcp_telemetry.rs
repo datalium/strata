@@ -115,7 +115,7 @@ async fn each_request_is_a_client_span_under_the_tool_span_and_is_measured() {
     registry
         .register_mcp(
             client
-                .tool_set(McpToolOptions::new().prefix("fx."))
+                .tool_set(McpToolOptions::new().with_prefix("fx."))
                 .unwrap(),
         )
         .unwrap();

@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::{NodeContext, RunConfig};
-use datalium_strata::graph::{CompiledGraph, Jitter, NodeError, RecoveryPolicy, StateGraph};
+use datalium_strata::context::{NodeContext, RunOptions};
+use datalium_strata::graph::{BackoffJitter, CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{RunEventChannel, RunEventKind};
 use datalium_strata::schema::CheckpointStatus;
 use datalium_strata::store::CheckpointStore;
@@ -202,7 +202,7 @@ fn order_graph(gateway: Arc<Gateway>, with_fallback: bool) -> CompiledGraph<Orde
         .with_backoff(
             Duration::from_millis(200),
             Duration::from_secs(2),
-            Jitter::None,
+            BackoffJitter::None,
         )
         .with_fallback("QueueForManualReview");
 
@@ -238,7 +238,7 @@ async fn run_watched(
             &thread_id,
             order,
             store,
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     while let Some(event) = events.recv().await {

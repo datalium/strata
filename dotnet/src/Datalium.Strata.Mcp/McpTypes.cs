@@ -85,11 +85,18 @@ public sealed record McpTool(
 public sealed record McpToolResult(IReadOnlyList<JsonElement> Content, JsonElement? StructuredContent, bool IsError)
 {
     /// <summary>
-    /// The text a Strata tool returns for this result (<c>design/50-MCP-Client.md</c>, "Results"): the structured
-    /// content as JSON, else the content blocks joined by blank lines, with placeholders for binary content; an error
-    /// as <c>{"error": "…"}</c>, the shape the agent gives the model for every error.
+    /// The result as text, without the error wrapper (<c>design/50-MCP-Client.md</c>, "Results"): the structured
+    /// content as JSON, else the content blocks joined by blank lines, with placeholders for binary content. A tool's
+    /// error is its text too; <see cref="IsError"/> says it is one. Rust's <c>McpToolResult::text</c>.
     /// </summary>
     public string ToText() => McpResults.ToText(this);
+
+    /// <summary>
+    /// The text a Strata tool returns for this result: <see cref="ToText"/>, or for the tool's own error
+    /// <c>{"error": "…"}</c>, the shape the agent gives the model for every error. Rust's
+    /// <c>McpToolResult::tool_text</c>.
+    /// </summary>
+    public string ToToolText() => McpResults.ToToolText(this);
 }
 
 /// <summary>

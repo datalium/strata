@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata::parallel::{
-    BranchOutcomes, BranchStatus, Join, ParallelBranches, ParallelGroupOptions,
+    BranchOutcomes, BranchStatus, JoinPolicy, ParallelBranches, ParallelGroupOptions,
 };
 use datalium_strata::schema::{Checkpoint, GraphDefinition};
 use datalium_strata::validate::validate;
@@ -141,7 +141,7 @@ async fn run(
 ) -> (GraphExecutionResult<Job>, Vec<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
     let result = graph
-        .run_with("t", job(), store, RunConfig::new().with_observer(observer))
+        .run_with("t", job(), store, RunOptions::new().with_observer(observer))
         .await;
     (result, drain(events).await)
 }
@@ -246,7 +246,7 @@ async fn first_success_reduces_as_soon_as_one_branch_succeeds_and_cancels_the_re
             ("anthropic", at_once("anthropic", 80, &tokens)),
             ("local", hangs("local", &tokens)),
         ]),
-        ParallelGroupOptions::new().with_join(Join::first_success()),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
         seen.clone(),
     );
 
@@ -288,7 +288,7 @@ async fn first_matching_waits_for_a_result_that_passes_the_predicate() {
             ("anthropic", after_ms("anthropic", 95, 30, &tokens)),
             ("local", hangs("local", &tokens)),
         ]),
-        ParallelGroupOptions::new().with_join(Join::first_matching(|j: &Job| j.n >= 90)),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(|j: &Job| j.n >= 90)),
         seen.clone(),
     );
 
@@ -329,7 +329,7 @@ async fn a_quorum_is_met_by_the_first_branches_to_succeed() {
                 *record.lock().unwrap() = results;
                 entry.clone()
             },
-            ParallelGroupOptions::new().with_join(Join::quorum(2)),
+            ParallelGroupOptions::new().with_join(JoinPolicy::quorum(2)),
         )
         .compile()
         .unwrap();
@@ -356,7 +356,7 @@ async fn branches_held_back_by_the_limit_never_start_once_the_race_is_won() {
             ("local", at_once("local", 99, &tokens)),
         ]),
         ParallelGroupOptions::new()
-            .with_join(Join::first_success())
+            .with_join(JoinPolicy::first_success())
             .with_max_concurrency(1),
         seen.clone(),
     );
@@ -390,7 +390,7 @@ async fn a_race_goes_on_after_a_failure_while_it_can_still_be_won() {
             ("openai", fails(NodeError::Transient("500".to_string()))),
             ("anthropic", after_ms("anthropic", 80, 30, &tokens)),
         ]),
-        ParallelGroupOptions::new().with_join(Join::first_success()),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
         Arc::default(),
     );
 
@@ -415,7 +415,7 @@ async fn a_race_that_can_no_longer_be_won_fails_transiently_if_any_failure_was()
             ("openai", fails(NodeError::Transient("500".to_string()))),
             ("anthropic", fails(NodeError::Fatal("refused".to_string()))),
         ]),
-        ParallelGroupOptions::new().with_join(Join::first_success()),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
         Arc::default(),
     );
 
@@ -442,7 +442,7 @@ async fn an_unmet_quorum_fails_and_says_so() {
             ("anthropic", fails(NodeError::Fatal("refused".to_string()))),
             ("local", fails(NodeError::Fatal("crashed".to_string()))),
         ]),
-        ParallelGroupOptions::new().with_join(Join::quorum(2)),
+        ParallelGroupOptions::new().with_join(JoinPolicy::quorum(2)),
         Arc::default(),
     );
 
@@ -474,7 +474,7 @@ async fn with_no_match_keep_succeeded_reduces_over_every_answer() {
                 best.unwrap_or_else(|| entry.clone())
             },
             ParallelGroupOptions::new()
-                .with_join(Join::first_matching(|j: &Job| j.n >= 90))
+                .with_join(JoinPolicy::first_matching(|j: &Job| j.n >= 90))
                 .keep_succeeded(),
         )
         .compile()
@@ -503,7 +503,7 @@ async fn with_no_match_fail_group_fails_the_group() {
             ("openai", at_once("openai", 50, &tokens)),
             ("anthropic", at_once("anthropic", 70, &tokens)),
         ]),
-        ParallelGroupOptions::new().with_join(Join::first_matching(|j: &Job| j.n >= 90)),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(|j: &Job| j.n >= 90)),
         Arc::default(),
     );
 
@@ -527,7 +527,7 @@ async fn a_race_inside_a_subgraph_reports_under_the_subgraph() {
             ("openai", at_once("openai", 95, &tokens)),
             ("local", hangs("local", &tokens)),
         ]),
-        ParallelGroupOptions::new().with_join(Join::first_success()),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
         Arc::default(),
     );
     let parent = StateGraph::<Job>::new()
@@ -587,7 +587,7 @@ fn joins() -> StateGraph<Job> {
             keep,
             ParallelGroupOptions::new()
                 .with_join(
-                    Join::first_matching(|j: &Job| j.n >= 90)
+                    JoinPolicy::first_matching(|j: &Job| j.n >= 90)
                         .described("validated, confidence >= 0.9"),
                 )
                 .keep_succeeded(),
@@ -597,14 +597,14 @@ fn joins() -> StateGraph<Job> {
             named(&["primary", "secondary"]),
             first,
             ParallelGroupOptions::new()
-                .with_join(Join::first_success())
+                .with_join(JoinPolicy::first_success())
                 .with_cancel_siblings_on_failure(false),
         )
         .add_parallel_group_with(
             "Majority",
             named(&["openai", "anthropic", "local"]),
             first,
-            ParallelGroupOptions::new().with_join(Join::quorum(2)),
+            ParallelGroupOptions::new().with_join(JoinPolicy::quorum(2)),
         )
         .add_parallel_group_with(
             "Plain",
@@ -685,7 +685,7 @@ fn compile_refuses_a_quorum_above_the_branch_count() {
             "Vote",
             named(&["a", "b"]),
             first,
-            ParallelGroupOptions::new().with_join(Join::quorum(3)),
+            ParallelGroupOptions::new().with_join(JoinPolicy::quorum(3)),
         )
         .compile();
 

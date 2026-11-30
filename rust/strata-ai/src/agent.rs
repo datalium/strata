@@ -567,13 +567,16 @@ fn default_fault(strata: &str, error: &StrataError) -> NodeError {
     }
 }
 
-/// What a tool's failure says. A `#[strata_tool]` function's own error is
-/// not kept by the macro, so its failure says only that it failed.
+/// What a tool's failure says, after `tool '<name>' failed: `, as .NET's
+/// `StrataAgent` gives an exception's message: a `#[strata_tool]` function's
+/// error by its `Display` (`ToolCallFailed`), another `StrataError` it
+/// returned by its own. Only a function whose error isn't `Display` says
+/// nothing more than that it failed (`ToolExecutionFailure`).
 fn failure_message(error: &StrataError) -> String {
     match error {
         StrataError::ToolCallFailed { message, .. } => message.clone(),
         StrataError::ToolExecutionFailure(_) => "the tool returned an error".to_string(),
-        other => format!("{other:?}"),
+        other => other.to_string(),
     }
 }
 

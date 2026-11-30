@@ -17,7 +17,7 @@ use datalium_strata::BoxFuture;
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{
     BranchResult, RunEvent, RunEventChannel, RunEventKind, RunObserver,
@@ -154,9 +154,9 @@ fn described(events: &[RunEvent]) -> Vec<String> {
 }
 
 /// A config with a fresh channel observer, and the receiver its events arrive on.
-fn observed() -> (RunConfig, mpsc::UnboundedReceiver<RunEvent>) {
+fn observed() -> (RunOptions, mpsc::UnboundedReceiver<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
-    (RunConfig::new().with_observer(observer), events)
+    (RunOptions::new().with_observer(observer), events)
 }
 
 /// `Classify` (fallible, fails transiently once, one retry) -> `Approve` (a
@@ -610,7 +610,7 @@ async fn a_panicking_observer_neither_fails_the_run_nor_stops_the_events_after()
             "t",
             job(),
             store(),
-            RunConfig::new().with_observer(observer.clone()),
+            RunOptions::new().with_observer(observer.clone()),
         )
         .await;
     tokio::time::timeout(PATIENCE, observer.done.notified())
@@ -652,7 +652,7 @@ async fn a_blocked_observer_does_not_delay_the_run() {
             "t",
             job(),
             store(),
-            RunConfig::new().with_observer(observer.clone()),
+            RunOptions::new().with_observer(observer.clone()),
         ),
     )
     .await
@@ -683,7 +683,7 @@ async fn a_channel_refuses_a_second_run() {
             "t1",
             job(),
             store(),
-            RunConfig::new().with_observer(observer.clone()),
+            RunOptions::new().with_observer(observer.clone()),
         )
         .await;
     let events = drain(events).await;
@@ -692,7 +692,7 @@ async fn a_channel_refuses_a_second_run() {
             "t2",
             job(),
             store(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
 
@@ -757,7 +757,7 @@ async fn an_empty_run_id_is_refused() {
         .unwrap();
 
     let result = graph
-        .run_with("t", job(), store(), RunConfig::new().with_run_id(""))
+        .run_with("t", job(), store(), RunOptions::new().with_run_id(""))
         .await;
 
     assert!(matches!(

@@ -497,6 +497,8 @@ Built 2026-10-09 in both engines, in one change, as specified above, against fak
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** the four wire headers are the adapter's own: `pub(crate)` in Rust and `internal` in .NET. The four error codes stay public, at the Rust crate's root (`wire` is hidden), and in .NET as `public static readonly string` rather than `public const`, so a value Cloud changes isn't compiled into callers.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** the Rust client's types have .NET's names: `StrataCloudDecisions` (was `Decisions`), `CloudDecisionPage` (`DecisionPage`), `CloudDecisionQuery` (`DecisionQuery`) and `StrataCloudRetryPolicy` (`RetryPolicy`), the old names deprecated aliases. **`StrataCloudOptions::with_client(reqwest::Client)` is removed** (R6, Decision 3): a reqwest type in the API tied 1.x to one reqwest major, and the move to 0.13 had broken it once. The store and the decisions client always build their own client; no test, sample or example used it. .NET keeps its `HttpClient` parameter, a BCL type.
+
 ## Not built (deliberately out of scope)
 
 - ~~**Who decided.**~~ Built 2026-10-22 (SG-38, see "Decisions" and "Implementation Status"). What was missing: a decision carried only `signal.reviewer_token`, which the reviewer may set, so an application couldn't tell who decided.

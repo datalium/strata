@@ -13,14 +13,14 @@ use common::{
     rollout_graph_with,
 };
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
-use datalium_strata::graph::{Backoff, CompileOptions, CompiledGraph, Jitter};
+use datalium_strata::context::RunOptions;
+use datalium_strata::graph::{BackoffJitter, CompileOptions, CompiledGraph, RetryBackoff};
 use datalium_strata::lease::LeaseOptions;
 use datalium_strata::schema::{Checkpoint, CheckpointStatus, RUNNING_CHECKPOINT_SCHEMA_VERSION};
 use datalium_strata::store::{CheckpointStore, CheckpointStoreError, LatestCheckpoint};
 use datalium_strata::{BoxFuture, CancellationToken, StrataError};
 use datalium_strata_cloud::{
-    CloudError, DecisionOutcome, DecisionWorker, Decisions, StrataCloudCheckpointStore,
+    CloudError, DecisionOutcome, DecisionWorker, StrataCloudCheckpointStore, StrataCloudDecisions,
 };
 use datalium_strata_memory::checkpoint::InMemoryCheckpointStore;
 use serde_json::json;
@@ -54,7 +54,7 @@ impl Setup {
         DecisionWorker::new(
             self.graph.clone(),
             store.unwrap_or_else(|| self.store.clone()),
-            Decisions::new(self.cloud.server.options(&self.sleep)).unwrap(),
+            StrataCloudDecisions::new(self.cloud.server.options(&self.sleep)).unwrap(),
         )
     }
 
@@ -133,7 +133,7 @@ async fn a_decision_whose_thread_is_held_is_left_for_the_next_round() {
     let mut worker = setup
         .worker(None)
         .with_run_config(|_| {
-            RunConfig::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(60)))
+            RunOptions::new().with_lease(LeaseOptions::new("worker-1", Duration::from_secs(60)))
         })
         .with_on_handled(move |_| *r.lock().unwrap() += 1);
 
@@ -162,18 +162,18 @@ async fn a_decision_whose_thread_is_held_is_left_for_the_next_round() {
 
 #[tokio::test]
 async fn a_decision_whose_resume_is_not_admitted_is_left_for_the_next_round() {
-    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, SchedulerOptions};
+    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, RunSchedulerOptions};
 
     let setup = Setup::new(true).await;
     setup.interrupt("inc-busy").await;
     setup.cloud.decide("inc-busy", true, "alice", None);
-    let scheduler = RunScheduler::new(SchedulerOptions::new(1).with_max_queued(0)).unwrap();
+    let scheduler = RunScheduler::new(RunSchedulerOptions::new(1).with_max_queued(0)).unwrap();
     let reported = Arc::new(Mutex::new(0));
     let r = reported.clone();
     let s = scheduler.clone();
     let mut worker = setup
         .worker(None)
-        .with_run_config(move |_| RunConfig::new().with_scheduler(s.clone()))
+        .with_run_config(move |_| RunOptions::new().with_scheduler(s.clone()))
         .with_on_handled(move |_| *r.lock().unwrap() += 1);
 
     // The process is busy (design/40-Run-Scheduler.md): nothing was tried,
@@ -205,7 +205,7 @@ async fn resumes_a_decided_thread_and_reports_it() {
         .worker(None)
         .with_run_config(move |decision| {
             c.lock().unwrap().push(decision.approval_id.clone());
-            RunConfig::new().with_metadata("approval", &decision.approval_id)
+            RunOptions::new().with_metadata("approval", &decision.approval_id)
         })
         .with_on_handled(move |handled| {
             r.lock()
@@ -428,7 +428,7 @@ async fn a_thread_another_graph_wrote_is_not_mine_and_runs_nothing() {
         DecisionWorker::new(
             graph,
             setup.store.clone(),
-            Decisions::new(setup.cloud.server.options(&setup.sleep)).unwrap(),
+            StrataCloudDecisions::new(setup.cloud.server.options(&setup.sleep)).unwrap(),
         )
     };
 
@@ -514,12 +514,12 @@ async fn run_waits_out_an_unavailable_feed_honours_retry_after_and_stops_on_401(
     let mut worker = DecisionWorker::new(
         graph,
         Arc::new(InMemoryCheckpointStore::new()),
-        Decisions::new(feed.options(&sleep)).unwrap(),
+        StrataCloudDecisions::new(feed.options(&sleep)).unwrap(),
     )
-    .with_error_backoff(Backoff::new(
+    .with_error_backoff(RetryBackoff::new(
         Duration::from_secs(1),
         Duration::from_secs(30),
-        Jitter::None,
+        BackoffJitter::None,
     ));
 
     let stopped = worker.run(CancellationToken::new()).await.unwrap_err();

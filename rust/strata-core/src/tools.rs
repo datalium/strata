@@ -221,6 +221,76 @@ pub mod __schema {
     }
 }
 
+/// What a `#[strata_tool]` function's error becomes
+/// (`design/20-Tool-Dispatch-And-Registry.md`, "Errors";
+/// `design/52-API-Review-1.0.md`, S6): `(&&&Probe::of(&error)).tool_error(name, error)`
+/// resolves, by autoref specialization, to
+///
+/// - [`ViaStrataError`](__tool::ViaStrataError) for a [`StrataError`], which
+///   passes through as it is, so a tool can refuse with
+///   [`StrataError::ToolCallDenied`] or say a failure is transient;
+/// - [`ViaDisplay`](__tool::ViaDisplay) for an error that is
+///   [`Display`](std::fmt::Display), which becomes
+///   [`StrataError::tool_call_failed`] with its text: what an agent's model
+///   reads;
+/// - [`ViaFallback`](__tool::ViaFallback) for anything else, which becomes
+///   [`StrataError::ToolExecutionFailure`] with the tool's name.
+///
+/// For the macro's generated code only: it may change in any release, since
+/// the engine pins the macros' version exactly.
+#[doc(hidden)]
+pub mod __tool {
+    use std::fmt::Display;
+    use std::marker::PhantomData;
+
+    use crate::StrataError;
+
+    pub struct Probe<E>(PhantomData<E>);
+
+    impl<E> Probe<E> {
+        /// The probe for `error`'s type.
+        pub fn of(_error: &E) -> Self {
+            Self(PhantomData)
+        }
+    }
+
+    pub trait ViaStrataError {
+        type Error;
+        fn tool_error(&self, tool: &str, error: Self::Error) -> StrataError;
+    }
+
+    impl ViaStrataError for &&Probe<StrataError> {
+        type Error = StrataError;
+        fn tool_error(&self, _tool: &str, error: StrataError) -> StrataError {
+            error
+        }
+    }
+
+    pub trait ViaDisplay {
+        type Error;
+        fn tool_error(&self, tool: &str, error: Self::Error) -> StrataError;
+    }
+
+    impl<E: Display> ViaDisplay for &Probe<E> {
+        type Error = E;
+        fn tool_error(&self, tool: &str, error: E) -> StrataError {
+            StrataError::tool_call_failed(tool, error.to_string())
+        }
+    }
+
+    pub trait ViaFallback {
+        type Error;
+        fn tool_error(&self, tool: &str, error: Self::Error) -> StrataError;
+    }
+
+    impl<E> ViaFallback for Probe<E> {
+        type Error = E;
+        fn tool_error(&self, tool: &str, _error: E) -> StrataError {
+            StrataError::ToolExecutionFailure(tool.to_string())
+        }
+    }
+}
+
 /// What a tool call's `arguments` (raw JSON text) got wrong against the
 /// tool's `parameters` schema (an object schema with `properties` and
 /// `required`), in the words both engines use

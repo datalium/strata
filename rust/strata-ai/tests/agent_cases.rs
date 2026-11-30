@@ -13,7 +13,7 @@ use common::{Scripted, ScriptedChatClient};
 use datalium_strata::BoxFuture;
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{NodeError, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, ToolCallResult};
 use datalium_strata::prelude::StrataSchema;
@@ -322,7 +322,7 @@ where
             "case",
             Job::default(),
             Arc::new(InMemoryCheckpointStore::new()),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     let mut described = Vec::new();

@@ -18,7 +18,7 @@
 //! did before they existed, race included; every `strata-memory` adapter
 //! overrides both.
 //!
-//! A run given a lease ([`crate::context::RunConfig::with_lease`]) holds its
+//! A run given a lease ([`crate::context::RunOptions::with_lease`]) holds its
 //! thread through the five lease methods (`design/32-Thread-Leases.md`): it
 //! acquires before its first save, renews, saves through
 //! [`CheckpointStore::save_under_lease`], which refuses a save from an owner
@@ -807,20 +807,38 @@ impl ThreadQuery {
         self
     }
 
-    pub fn updated_after(mut self, time: DateTime<Utc>) -> Self {
+    pub fn with_updated_after(mut self, time: DateTime<Utc>) -> Self {
         self.updated_after = Some(time);
         self
     }
 
-    pub fn updated_before(mut self, time: DateTime<Utc>) -> Self {
+    /// [`Self::with_updated_after`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_updated_after`")]
+    pub fn updated_after(self, time: DateTime<Utc>) -> Self {
+        self.with_updated_after(time)
+    }
+
+    pub fn with_updated_before(mut self, time: DateTime<Utc>) -> Self {
         self.updated_before = Some(time);
         self
     }
 
+    /// [`Self::with_updated_before`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_updated_before`")]
+    pub fn updated_before(self, time: DateTime<Utc>) -> Self {
+        self.with_updated_before(time)
+    }
+
     /// Only threads due at `time` (see [`Self::due_by`]).
-    pub fn due_by(mut self, time: DateTime<Utc>) -> Self {
+    pub fn with_due_by(mut self, time: DateTime<Utc>) -> Self {
         self.due_by = Some(time);
         self
+    }
+
+    /// [`Self::with_due_by`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_due_by`")]
+    pub fn due_by(self, time: DateTime<Utc>) -> Self {
+        self.with_due_by(time)
     }
 
     /// Only threads written by a graph with this id (see [`Self::graph_id`]).

@@ -14,14 +14,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{
     CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph,
 };
 use datalium_strata::map::MapOptions;
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata::parallel::{
-    BranchOutcomes, BranchStatus, Join, ParallelBranches, ParallelGroupOptions,
+    BranchOutcomes, BranchStatus, JoinPolicy, ParallelBranches, ParallelGroupOptions,
 };
 use datalium_strata::schema::{Checkpoint, CheckpointStatus, GraphDefinition};
 use datalium_strata::streaming::StreamChunkType;
@@ -155,7 +155,7 @@ async fn run_with(
     graph: &CompiledGraph<Case>,
     start: Case,
     store: Arc<TestStore>,
-    config: RunConfig,
+    config: RunOptions,
 ) -> (GraphExecutionResult<Case>, Vec<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
     let result = graph
@@ -172,7 +172,7 @@ async fn run(
         graph,
         start,
         Arc::new(TestStore::default()),
-        RunConfig::new(),
+        RunOptions::new(),
     )
     .await
 }
@@ -557,7 +557,7 @@ async fn a_transient_child_failure_fails_the_map_transiently_with_its_hint() {
         .compile()
         .unwrap();
 
-    let (result, _) = run_with(&graph, case(&["a", "b"]), store.clone(), RunConfig::new()).await;
+    let (result, _) = run_with(&graph, case(&["a", "b"]), store.clone(), RunOptions::new()).await;
 
     assert_eq!(
         node_failed(result),
@@ -658,7 +658,7 @@ async fn first_success_winds_the_losers_down() {
     });
     let graph = mapping(
         child(assess),
-        MapOptions::new().with_join(Join::first_success()),
+        MapOptions::new().with_join(JoinPolicy::first_success()),
         None,
     )
     .compile()
@@ -683,7 +683,7 @@ async fn first_success_winds_the_losers_down() {
 async fn an_empty_race_fails_fatally() {
     let graph = mapping(
         child(assessed()),
-        MapOptions::new().with_join(Join::first_success()),
+        MapOptions::new().with_join(JoinPolicy::first_success()),
         None,
     )
     .set_recovery_policy("Investigate", RecoveryPolicy::retry(3))
@@ -851,7 +851,7 @@ async fn a_cancelled_run_winds_items_down_and_checkpoints_the_map() {
         &graph,
         case(&["a", "b"]),
         store.clone(),
-        RunConfig::new().with_cancellation(token),
+        RunOptions::new().with_cancellation(token),
     )
     .await;
 
@@ -962,7 +962,7 @@ fn a_child_with_an_interrupt_boundary_is_refused_at_compile_time() {
 fn an_invalid_map_quorum_is_refused_at_compile_time() {
     let invalid = mapping(
         child(assessed()),
-        MapOptions::new().with_join(Join::quorum(0)),
+        MapOptions::new().with_join(JoinPolicy::quorum(0)),
         None,
     );
     match invalid.compile() {
@@ -986,7 +986,7 @@ fn an_invalid_map_quorum_is_refused_at_compile_time() {
     assert!(
         mapping(
             child(assessed()),
-            MapOptions::new().with_join(Join::quorum(50)),
+            MapOptions::new().with_join(JoinPolicy::quorum(50)),
             None
         )
         .compile()
@@ -1072,7 +1072,9 @@ fn map_fixture() -> StateGraph<Case> {
             input,
             |c: &Case, _: BranchOutcomes<Probe>| c.clone(),
             MapOptions::new()
-                .with_join(Join::first_matching(|_: &Probe| true).described("confidence >= 0.9"))
+                .with_join(
+                    JoinPolicy::first_matching(|_: &Probe| true).described("confidence >= 0.9"),
+                )
                 .keep_succeeded()
                 .with_max_concurrency(3)
                 .with_item_timeout(Duration::from_secs(30))
@@ -1084,7 +1086,7 @@ fn map_fixture() -> StateGraph<Case> {
                 .branch("email", |c: &Case| Ok(c.clone()))
                 .branch("chat", |c: &Case| Ok(c.clone())),
             |c: &Case, _: Vec<Case>| c.clone(),
-            ParallelGroupOptions::new().with_join(Join::first_success()),
+            ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
         )
         .add_edge("Generate", "Investigate")
         .add_edge("Investigate", "Confirm")

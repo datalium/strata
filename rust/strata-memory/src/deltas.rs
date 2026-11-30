@@ -1,8 +1,8 @@
 //! Delta checkpoints and value offload (`design/41-Checkpoint-Efficiency.md`,
-//! "Deltas" and "Offload"): a store with [`Deltas`] stores a `running`
+//! "Deltas" and "Offload"): a store with [`DeltaOptions`] stores a `running`
 //! checkpoint as the top-level keys of each level's state that changed since
 //! the thread's previous row, when it knows that row, and every other
-//! checkpoint whole; a store with [`Offload`] stores each large top-level
+//! checkpoint whole; a store with [`OffloadOptions`] stores each large top-level
 //! value once, in a blob store, and refers to it.
 //!
 //! The encoded form ("Encoded checkpoints") is a checkpoint with
@@ -20,7 +20,7 @@ use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::offload::{Blob, Offload, hash_name, matches};
+use crate::offload::{Blob, OffloadOptions, hash_name, matches};
 
 /// The `schema_version` of a checkpoint stored with a delta. Never a
 /// checkpoint the engine sees.
@@ -35,14 +35,18 @@ pub(crate) const ENCODED_VERSIONS_SQL: &str = "'1.8.0', '1.9.0'";
 
 /// How a store stores deltas. The default stores every 16th row of a thread
 /// whole and remembers the latest rows of 10,000 threads. Mirrors the .NET
-/// `DeltaOptions`.
+/// `DeltaOptions`; named `Deltas` before 1.0.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Deltas {
+pub struct DeltaOptions {
     full_every: u32,
     cached_threads: usize,
 }
 
-impl Default for Deltas {
+/// The name [`DeltaOptions`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `DeltaOptions`")]
+pub type Deltas = DeltaOptions;
+
+impl Default for DeltaOptions {
     fn default() -> Self {
         Self {
             full_every: 16,
@@ -54,7 +58,7 @@ impl Default for Deltas {
 /// The threads a store remembers when nothing says otherwise.
 const DEFAULT_CACHED_THREADS: usize = 10_000;
 
-impl Deltas {
+impl DeltaOptions {
     pub fn new() -> Self {
         Self::default()
     }
@@ -954,8 +958,8 @@ impl CheckpointWriter {
     /// A writer for a store with `deltas` or `offload`; none when both are
     /// off.
     pub fn new(
-        deltas: Option<&Deltas>,
-        offload: Option<&Offload>,
+        deltas: Option<&DeltaOptions>,
+        offload: Option<&OffloadOptions>,
     ) -> Result<Option<Self>, CheckpointStoreError> {
         if let Some(deltas) = deltas {
             deltas.check()?;
@@ -967,9 +971,11 @@ impl CheckpointWriter {
             return Ok(None);
         }
         Ok(Some(Self {
-            full_every: deltas.map(Deltas::full_every),
-            threshold: offload.map(Offload::threshold),
-            cache: DeltaCache::new(deltas.map_or(DEFAULT_CACHED_THREADS, Deltas::cached_threads)),
+            full_every: deltas.map(DeltaOptions::full_every),
+            threshold: offload.map(OffloadOptions::threshold),
+            cache: DeltaCache::new(
+                deltas.map_or(DEFAULT_CACHED_THREADS, DeltaOptions::cached_threads),
+            ),
         }))
     }
 
@@ -985,7 +991,7 @@ impl CheckpointWriter {
 
     /// How `checkpoint` is stored: a delta of the thread's latest row when it
     /// is running, the store remembers that row, and its chain is still
-    /// shorter than [`Deltas::with_full_every`]; with its large values
+    /// shorter than [`DeltaOptions::with_full_every`]; with its large values
     /// offloaded, those the store remembers the thread has not written again
     /// (all of them with `write_all_blobs`); whole and with every blob written
     /// when not `alone` (another save of its thread is in the same flush, so
@@ -1087,7 +1093,7 @@ mod tests {
         .with_schema_version("1.7.0")
     }
 
-    fn deltas(options: Deltas) -> CheckpointWriter {
+    fn deltas(options: DeltaOptions) -> CheckpointWriter {
         CheckpointWriter::new(Some(&options), None)
             .unwrap()
             .unwrap()
@@ -1107,7 +1113,7 @@ mod tests {
 
     #[test]
     fn a_chain_of_deltas_decodes_to_what_was_saved_with_every_full_every_th_row_whole() {
-        let writer = deltas(Deltas::new().with_full_every(3));
+        let writer = deltas(DeltaOptions::new().with_full_every(3));
         let mut rows = Vec::new();
         let mut saved = Vec::new();
         for n in 0..7i64 {
@@ -1138,7 +1144,7 @@ mod tests {
 
     #[test]
     fn a_delta_carries_only_the_keys_that_changed_and_those_that_went() {
-        let writer = deltas(Deltas::new());
+        let writer = deltas(DeltaOptions::new());
         let first = running("t", json!({ "step": 1, "payload": "x", "draft": true }));
         writer.saved(&first, &writer.prepare(&first, true, false), 0, "t0");
         let second = running("t", json!({ "step": 2, "payload": "x", "added": [1] }));
@@ -1163,7 +1169,7 @@ mod tests {
 
     #[test]
     fn a_decoder_refuses_a_delta_read_without_its_base() {
-        let writer = deltas(Deltas::new());
+        let writer = deltas(DeltaOptions::new());
         let first = running("t", json!({ "step": 1 }));
         writer.saved(&first, &writer.prepare(&first, true, false), 4, "t4");
         let second = running("t", json!({ "step": 2 }));
@@ -1177,7 +1183,7 @@ mod tests {
 
     #[test]
     fn the_cache_forgets_the_least_recently_used_thread() {
-        let writer = deltas(Deltas::new().with_cached_threads(2));
+        let writer = deltas(DeltaOptions::new().with_cached_threads(2));
         for thread in ["a", "b"] {
             let checkpoint = running(thread, json!({}));
             writer.saved(
@@ -1209,11 +1215,13 @@ mod tests {
 
     #[test]
     fn invalid_options_are_refused() {
-        assert!(Deltas::new().with_full_every(1).check().is_err());
-        assert!(Deltas::new().with_cached_threads(0).check().is_err());
-        assert!(CheckpointWriter::new(None, Some(&Offload::new().with_threshold(0))).is_err());
+        assert!(DeltaOptions::new().with_full_every(1).check().is_err());
+        assert!(DeltaOptions::new().with_cached_threads(0).check().is_err());
+        assert!(
+            CheckpointWriter::new(None, Some(&OffloadOptions::new().with_threshold(0))).is_err()
+        );
         assert!(CheckpointWriter::new(None, None).unwrap().is_none());
-        assert_eq!(Deltas::new().full_every(), 16);
+        assert_eq!(DeltaOptions::new().full_every(), 16);
     }
 
     #[test]
@@ -1233,8 +1241,8 @@ mod tests {
     #[test]
     fn a_large_value_is_offloaded_once_and_a_delta_inherits_it() {
         let writer = CheckpointWriter::new(
-            Some(&Deltas::new()),
-            Some(&Offload::new().with_threshold(16)),
+            Some(&DeltaOptions::new()),
+            Some(&OffloadOptions::new().with_threshold(16)),
         )
         .unwrap()
         .unwrap();
@@ -1298,7 +1306,7 @@ mod tests {
 
     #[test]
     fn a_missing_or_tampered_blob_fails_the_read() {
-        let writer = CheckpointWriter::new(None, Some(&Offload::new().with_threshold(4)))
+        let writer = CheckpointWriter::new(None, Some(&OffloadOptions::new().with_threshold(4)))
             .unwrap()
             .unwrap();
         let checkpoint = running("t", json!({ "big": "abcdefgh" }));

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompileOptions, StateGraph};
 use datalium_strata::store::CheckpointStore;
 use datalium_strata_memory::InMemoryCheckpointStore;
@@ -136,7 +136,7 @@ async fn go_on(
 
     // Lower the bar, and allow ten more hops for this resume.
     let signal = HumanSignal::approve("editor").with_override("min_score", json!(7));
-    let config = RunConfig::new().with_max_node_hops(30);
+    let config = RunOptions::new().with_max_node_hops(30);
     if let GraphExecutionResult::Completed { state: essay, .. } = graph
         .resume_with("essay-1", signal, store.clone(), config)
         .await

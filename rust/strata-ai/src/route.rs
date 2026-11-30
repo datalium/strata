@@ -60,7 +60,7 @@ pub type Eligible =
 pub type RouteFaultClassifier =
     Arc<dyn Fn(&ModelCandidate, &ChatError) -> Option<ChatErrorKind> + Send + Sync>;
 
-/// Told what became of each call through the route ([`ModelRoute::on_routed`]).
+/// Told what became of each call through the route ([`ModelRoute::with_on_routed`]).
 pub type OnRouted = Arc<dyn Fn(&ModelRouteResult) + Send + Sync>;
 
 // --- Health ------------------------------------------------------------------
@@ -429,7 +429,7 @@ impl fmt::Debug for ModelCandidate {
     }
 }
 
-/// What became of one call through a route, as [`ModelRoute::on_routed`] is
+/// What became of one call through a route, as [`ModelRoute::with_on_routed`] is
 /// told it: what `ModelRouted` carries. Mirrors .NET's `ModelRouteResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -462,7 +462,7 @@ pub struct ModelRouteResult {
 ///   hint the shortest wait until some candidate is free again, none when one
 ///   is free at once), or fatally (`route_ineligible`) when every candidate
 ///   was ineligible. [`ChatError`] has no room for the attempts:
-///   [`Self::on_routed`] and `ModelRouted` carry them.
+///   [`ModelRoute::with_on_routed`] and `ModelRouted` carry them.
 /// - **Streams** fail over only before their first update. After it, a break
 ///   fails the call, and an answer refused or rejected at its end fails it
 ///   transiently (`refused` / `rejected`): its tokens have gone out.
@@ -511,7 +511,7 @@ impl ModelRoute {
 
     /// Adds the next candidate. Panics when the route already has one of
     /// that name.
-    pub fn candidate(mut self, candidate: ModelCandidate) -> Self {
+    pub fn with_candidate(mut self, candidate: ModelCandidate) -> Self {
         assert!(
             self.inner
                 .candidates
@@ -523,6 +523,12 @@ impl ModelRoute {
         );
         self.edit().candidates.push(candidate);
         self
+    }
+
+    /// [`Self::with_candidate`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_candidate`")]
+    pub fn candidate(self, candidate: ModelCandidate) -> Self {
+        self.with_candidate(candidate)
     }
 
     /// Judges each answer: `Err(reason)` rejects it, and the route moves on
@@ -568,12 +574,18 @@ impl ModelRoute {
     /// `ModelRouted` carries, before the call returns (for a stream, before it
     /// ends). For a caller outside a run: a ledger, a test. It must not block;
     /// a panic in it is caught and ignored.
-    pub fn on_routed(
+    pub fn with_on_routed(
         mut self,
         on_routed: impl Fn(&ModelRouteResult) + Send + Sync + 'static,
     ) -> Self {
         self.edit().on_routed = Some(Arc::new(on_routed));
         self
+    }
+
+    /// [`Self::with_on_routed`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_on_routed`")]
+    pub fn on_routed(self, on_routed: impl Fn(&ModelRouteResult) + Send + Sync + 'static) -> Self {
+        self.with_on_routed(on_routed)
     }
 
     pub fn name(&self) -> &str {
@@ -964,7 +976,7 @@ impl Run {
         let mut info = ModelCallInfo::new(model)
             .with_provider(candidate.client.provider())
             .with_route(self.route.name.clone())
-            .with_route_candidate(candidate.name.clone());
+            .with_candidate(candidate.name.clone());
         if let Some(max_tokens) = request.max_tokens {
             info = info.with_max_tokens(max_tokens);
         }

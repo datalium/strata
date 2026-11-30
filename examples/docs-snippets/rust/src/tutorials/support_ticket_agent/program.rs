@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::prelude::*;
@@ -141,7 +141,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let checkpoints = Arc::new(SqliteCheckpointStore::open(DB_PATH)?);
     let history = Arc::new(SqliteHistoryStore::open(DB_PATH)?);
-    let config = RunConfig::new().with_history(history.clone());
+    let config = RunOptions::new().with_history(history.clone());
 
     if approve {
         let checkpoint = checkpoints

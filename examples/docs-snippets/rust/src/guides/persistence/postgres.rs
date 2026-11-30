@@ -157,21 +157,21 @@ async fn retries() -> TestResult {
     // docs:begin guides/persistence/postgres/retries
     use std::time::Duration;
 
-    use datalium_strata_memory::{GroupCommit, PostgresStoreOptions, StoreRetry};
+    use datalium_strata_memory::{GroupCommitOptions, PostgresStoreOptions, StoreRetryPolicy};
 
     let options = PostgresStoreOptions::new()
         .with_retry(
-            StoreRetry::new()
+            StoreRetryPolicy::new()
                 .with_max_attempts(6)
                 .with_max_delay(Duration::from_secs(5)),
         )
         .with_pool_size(32)
-        .with_group_commit(GroupCommit::new());
+        .with_group_commit(GroupCommitOptions::new());
     let checkpoints = PostgresCheckpointStore::connect_with(url, options).await?;
     // docs:end guides/persistence/postgres/retries
 
     assert!(checkpoints.group_commits());
-    assert_eq!(StoreRetry::none().max_attempts(), 1);
+    assert_eq!(StoreRetryPolicy::none().max_attempts(), 1);
     let checkpoints = Arc::new(checkpoints);
     let graph = Arc::new(build());
     let mut runs = Vec::new();

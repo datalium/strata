@@ -98,5 +98,8 @@ async fn a_tools_own_error_is_not_an_argument_failure() {
         .execute(r#"{"order_id":"o-1","amount":0}"#)
         .await
         .unwrap_err();
-    assert!(matches!(error, StrataError::ToolExecutionFailure(name) if name == "refund"));
+    // The tool's own `StrataError`, as it returned it (`tool_errors.rs`).
+    assert!(
+        matches!(error, StrataError::ExecutionAborted(message) if message == "nothing to refund")
+    );
 }

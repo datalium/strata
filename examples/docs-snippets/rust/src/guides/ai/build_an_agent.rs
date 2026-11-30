@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use datalium_strata::BoxFuture;
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::prelude::*;
 use datalium_strata::store::CheckpointStore;
@@ -161,7 +161,7 @@ async fn run_the_support_agent() {
                 "My order A-1001 arrived with the box crushed.",
             ),
             store.clone(),
-            RunConfig::new().with_service(desk.clone()),
+            RunOptions::new().with_service(desk.clone()),
         )
         .await;
 
@@ -288,7 +288,7 @@ mod approval {
     async fn put_a_person_before_the_refund() {
         let desk = SupportDesk::new();
         let store: Arc<dyn CheckpointStore> = Arc::new(InMemoryCheckpointStore::new());
-        let config = || RunConfig::new().with_service(desk.clone());
+        let config = || RunOptions::new().with_service(desk.clone());
         let chat_client: Arc<dyn ChatClient> = ScriptedModel::new(vec![
             turn(|_| Reply::call(&[("call_1", "orders_lookup", r#"{"orderId":"A-1001"}"#)])),
             turn(|_| {
@@ -513,7 +513,7 @@ impl ChatClient for ScriptedModel {
 
 /// A small support desk: an order book, a shipping tracker, a refund gateway
 /// and an account service, as four `#[strata_tool]` functions. The desk is a
-/// run service (`RunConfig::with_service`): each tool finds it in the call's
+/// run service (`RunOptions::with_service`): each tool finds it in the call's
 /// `ToolCallContext`.
 mod support_desk {
     use std::collections::BTreeMap;

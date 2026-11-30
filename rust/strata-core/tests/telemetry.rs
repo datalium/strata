@@ -22,7 +22,7 @@ use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
     LeaseOptions,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{
     CheckpointPolicy, CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph,
 };
@@ -325,7 +325,7 @@ async fn the_engine_builds_the_documented_span_tree() {
             "span-tree",
             Job { n: 1 },
             store(),
-            RunConfig::new()
+            RunOptions::new()
                 .with_metadata("tenant", "acme")
                 .with_run_id("exec-1"),
         )
@@ -469,7 +469,7 @@ async fn a_failed_run_marks_its_spans_and_a_cancellation_does_not() {
             "cancelled-spans",
             Job { n: 1 },
             store(),
-            RunConfig::new().with_cancellation(token),
+            RunOptions::new().with_cancellation(token),
         )
         .await;
 
@@ -731,7 +731,7 @@ async fn observer_errors_are_counted() {
             "observer-errors",
             Job { n: 1 },
             store(),
-            RunConfig::new().with_observer(observer.clone()),
+            RunOptions::new().with_observer(observer.clone()),
         )
         .await;
     tokio::time::timeout(PATIENCE, observer.done.notified())
@@ -1023,7 +1023,7 @@ async fn the_run_span_carries_the_lease_and_the_counters_count_it() {
     let _turn = METRICS.lock().await;
     measurements();
     let store = LeaseStore::new();
-    let leased = || RunConfig::new().with_lease(LeaseOptions::new("worker-1", TTL));
+    let leased = || RunOptions::new().with_lease(LeaseOptions::new("worker-1", TTL));
     let graph = StateGraph::<Job>::new()
         .add_node("LeaseSpanA", |j: Job| j)
         .add_interrupt_boundary("LeaseSpanA")
@@ -1157,11 +1157,11 @@ async fn a_recovery_is_a_run_of_its_own_mode_and_the_counter_counts_it() {
 /// priority and how long it waited on its span; a run it refuses has no span.
 #[tokio::test]
 async fn a_scheduled_run_records_its_wait_on_its_span() {
-    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, SchedulerOptions};
+    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, RunSchedulerOptions};
 
     init();
     let scheduler = RunScheduler::new(
-        SchedulerOptions::new(1)
+        RunSchedulerOptions::new(1)
             .with_max_queued(0)
             .with_name("telemetry-scheduler"),
     )
@@ -1171,7 +1171,7 @@ async fn a_scheduled_run_records_its_wait_on_its_span() {
         .compile()
         .unwrap();
     let config = || {
-        RunConfig::new()
+        RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_priority(2)
     };
@@ -1246,7 +1246,7 @@ async fn model_call_operations(graph: &CompiledGraph<Job>, thread_id: &str) -> V
             thread_id,
             Job { n: 1 },
             store(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     let mut operations = Vec::new();

@@ -203,6 +203,8 @@ Built 2026-10-20 in both engines, in one change, as specified above.
 
 **Live:** every live test passed against a local Strata Cloud stack on 2026-10-20, 7 of 7 in each engine (SG-18's two and the five above), with a key minted from the dev token. Everything else above passed too.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** `ThreadQuery::updated_after` and `updated_before` are `with_updated_after` and `with_updated_before`, as every other setter of `ThreadQuery` is named; the bare names are deprecated forwards.
+
 ## Not built (deliberately out of scope)
 
 - **Retention on Cloud.** Cloud doesn't serve a purge; its own retention applies.

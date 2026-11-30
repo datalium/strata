@@ -32,6 +32,9 @@ mod collect;
 mod declarations;
 mod embed;
 mod faults;
+// HTTP (`reqwest` and TLS) only for the providers: a build that routes over
+// its own `ChatClient` alone leaves both out.
+#[cfg(any(feature = "openai", feature = "anthropic"))]
 mod http;
 mod memory;
 mod node;

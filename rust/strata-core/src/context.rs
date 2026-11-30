@@ -1,5 +1,5 @@
 //! What an async node handler is told about its run ([`NodeContext`]), and
-//! the run-level inputs that feed it ([`RunConfig`]) — `design/17-Async-Execution.md`
+//! the run-level inputs that feed it ([`RunOptions`]) — `design/17-Async-Execution.md`
 //! (SG-02, SG-03) and `design/18-Run-Observability.md` (SG-14, SG-19, SG-20).
 
 use std::any::{Any, TypeId};
@@ -50,9 +50,10 @@ static NO_HOPS: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from(""));
 /// Run-level inputs to `run_with` / `resume_with` / `run_streaming_with` /
 /// `resume_streaming_with`, so new ones don't keep lengthening those methods'
 /// parameter lists. Mirrors the .NET engine's `RunOptions` (which keeps the
-/// cancellation token as a separate parameter, as is usual there).
+/// cancellation token as a separate parameter, as is usual there). Named
+/// `RunConfig` before 1.0.
 #[derive(Clone, Default)]
-pub struct RunConfig {
+pub struct RunOptions {
     cancellation: Option<CancellationToken>,
     deadline: Option<Instant>,
     history: Option<Arc<dyn HistoryStore>>,
@@ -68,7 +69,11 @@ pub struct RunConfig {
     pub(crate) queued_for: Option<Duration>,
 }
 
-impl RunConfig {
+/// The name [`RunOptions`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `RunOptions`")]
+pub type RunConfig = RunOptions;
+
+impl RunOptions {
     pub fn new() -> Self {
         Self::default()
     }
@@ -164,7 +169,7 @@ impl RunConfig {
     /// (`design/40-Run-Scheduler.md`). A run it doesn't admit returns
     /// `Failed { error: StrataError::NotAdmitted { .. }, .. }` with nothing loaded or
     /// written. The run's tenant is its metadata's
-    /// [`SchedulerOptions::with_tenant_key`](crate::scheduler::SchedulerOptions::with_tenant_key)
+    /// [`RunSchedulerOptions::with_tenant_key`](crate::scheduler::RunSchedulerOptions::with_tenant_key)
     /// value. Ending a thread takes no slot. Without one, the run starts at
     /// once, as before.
     pub fn with_scheduler(mut self, scheduler: RunScheduler) -> Self {
@@ -406,14 +411,14 @@ impl NodeContext {
         self.stream.as_ref()
     }
 
-    /// What [`RunConfig::with_history`] supplied, if anything. The store is
+    /// What [`RunOptions::with_history`] supplied, if anything. The store is
     /// synchronous; call it through `tokio::task::spawn_blocking` from an async
     /// handler (the Postgres adapter panics if called on a runtime thread).
     pub fn history(&self) -> Option<Arc<dyn HistoryStore>> {
         self.shared.history.clone()
     }
 
-    /// The service of type `T` that [`RunConfig::with_service`] supplied, if any.
+    /// The service of type `T` that [`RunOptions::with_service`] supplied, if any.
     pub fn service<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
         service_of(&self.shared.services)
     }
@@ -430,13 +435,13 @@ impl NodeContext {
     }
 
     /// The id of the run this node is part of, at every depth: what
-    /// [`RunConfig::with_run_id`] supplied, or the one the engine generated. A
+    /// [`RunOptions::with_run_id`] supplied, or the one the engine generated. A
     /// resume is a new run with a new id.
     pub fn run_id(&self) -> &str {
         &self.run_id
     }
 
-    /// The run's metadata ([`RunConfig::with_metadata`], merged with a resumed
+    /// The run's metadata ([`RunOptions::with_metadata`], merged with a resumed
     /// checkpoint's), at every depth. Empty when there is none.
     pub fn metadata(&self) -> &HashMap<String, String> {
         &self.metadata
@@ -990,9 +995,9 @@ pub(crate) struct RootScope {
 impl RootScope {
     /// Starts a run: its token tree, and its telemetry, whose span is a child
     /// of whatever is current. The caller has validated `config`
-    /// ([`RunConfig::validate`]). `durable` is whether the outermost graph
+    /// ([`RunOptions::validate`]). `durable` is whether the outermost graph
     /// checkpoints every node (`design/33-Durable-Execution.md`).
-    pub(crate) fn start(thread_id: &str, config: RunConfig, mode: RunMode, durable: bool) -> Self {
+    pub(crate) fn start(thread_id: &str, config: RunOptions, mode: RunMode, durable: bool) -> Self {
         let token = match &config.cancellation {
             Some(caller) => caller.child_token(),
             None => CancellationToken::new(),

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datalium_strata::checkpoint::{CheckpointStore, CheckpointStoreError, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{
     BranchEndReason, BranchResult, RunEvent, RunEventChannel, RunEventKind,
@@ -119,7 +119,7 @@ async fn run(
 ) -> (GraphExecutionResult<Job>, Vec<RunEvent>) {
     let (observer, events) = RunEventChannel::new();
     let result = graph
-        .run_with("t", job(), store, RunConfig::new().with_observer(observer))
+        .run_with("t", job(), store, RunOptions::new().with_observer(observer))
         .await;
     (result, drain(events).await)
 }
@@ -601,7 +601,7 @@ async fn a_run_cancelled_while_a_branch_ignores_its_token_ends_at_once_and_ends_
         "t",
         job(),
         Arc::new(TestStore::default()),
-        RunConfig::new()
+        RunOptions::new()
             .with_observer(observer)
             .with_cancellation(cancel.clone()),
     );

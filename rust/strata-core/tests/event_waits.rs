@@ -14,7 +14,7 @@ use datalium_strata::checkpoint::{
     END_REASON_KEY, END_TIMED_OUT, EventSignal, GraphExecutionResult, HumanSignal,
     LatestCheckpoint, ThreadCursor, ThreadPage, ThreadQuery, ThreadSummary, WakeReason,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
 use datalium_strata::map::MapOptions;
 use datalium_strata::observability::{RunEvent, RunEventKind, RunObserver};
@@ -898,7 +898,7 @@ async fn an_event_wait_that_times_out_takes_its_timeout_route() {
         .wake_due_with(
             store.clone(),
             in_minutes(61),
-            WakeOptions::new().with_config(RunConfig::new().with_observer(collector.clone())),
+            WakeOptions::new().with_run(RunOptions::new().with_observer(collector.clone())),
         )
         .await
         .unwrap();
@@ -1088,7 +1088,7 @@ async fn a_timer_inside_a_subgraph_freezes_to_the_shared_fixture_and_wakes_into_
 
     // The innermost wake time decides.
     let listed = store
-        .list_threads(&ThreadQuery::default().due_by(wake_at(&latest)))
+        .list_threads(&ThreadQuery::default().with_due_by(wake_at(&latest)))
         .await
         .unwrap();
     assert_eq!(listed.threads[0].wait.as_ref(), latest.innermost_wait());
@@ -1317,7 +1317,7 @@ async fn a_driver_wakes_only_its_own_graphs_threads() {
             "deploy-1",
             deploy(),
             store.clone(),
-            RunConfig::new().with_metadata("graph", "deploy"),
+            RunOptions::new().with_metadata("graph", "deploy"),
         )
         .await
     {
@@ -1370,7 +1370,7 @@ async fn run_events_say_what_a_run_waits_for_and_what_woke_it() {
     let store = Arc::new(LogStore::default());
     let graph = deploy_graph(true);
     let collector = Arc::new(Collector::default());
-    let config = RunConfig::new().with_observer(collector.clone());
+    let config = RunOptions::new().with_observer(collector.clone());
     let frozen = graph
         .run_with("d", deploy(), store.clone(), config.clone())
         .await;
@@ -1421,7 +1421,7 @@ async fn run_events_say_what_a_run_waits_for_and_what_woke_it() {
     // A human resume says so.
     let approvals = approval_graph(true);
     let collector = Arc::new(Collector::default());
-    let config = RunConfig::new().with_observer(collector.clone());
+    let config = RunOptions::new().with_observer(collector.clone());
     approvals
         .run_with("a", approval(), store.clone(), config.clone())
         .await;

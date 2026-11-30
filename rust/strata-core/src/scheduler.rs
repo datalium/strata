@@ -4,7 +4,7 @@
 //! once, and a bounded queue that sheds its lowest-ranked run for a newcomer
 //! that outranks it.
 //!
-//! A run gets one through [`crate::context::RunConfig::with_scheduler`];
+//! A run gets one through [`crate::context::RunOptions::with_scheduler`];
 //! [`RunScheduler::admit`] is public so an application can schedule work of its
 //! own beside its runs. Mirrors the .NET engine's `Datalium.Strata.Scheduling`.
 
@@ -94,8 +94,9 @@ impl From<NotAdmitted> for StrataError {
 
 /// How a [`RunScheduler`] admits runs: how many at once, how many may wait, for
 /// how long, the slots kept for higher priorities, and each tenant's share.
+/// Mirrors .NET's `RunSchedulerOptions`; named `SchedulerOptions` before 1.0.
 #[derive(Debug, Clone)]
-pub struct SchedulerOptions {
+pub struct RunSchedulerOptions {
     name: String,
     max_concurrent: u32,
     max_queued: u32,
@@ -107,7 +108,12 @@ pub struct SchedulerOptions {
     tenant_max_queued: Option<u32>,
 }
 
-impl Default for SchedulerOptions {
+/// The name [`RunSchedulerOptions`] had before 1.0, kept for code written
+/// against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `RunSchedulerOptions`")]
+pub type SchedulerOptions = RunSchedulerOptions;
+
+impl Default for RunSchedulerOptions {
     /// 16 slots, a queue of 1,024, no queue time, no reservations, no tenant
     /// limits, tenants by `tenant`.
     fn default() -> Self {
@@ -115,7 +121,7 @@ impl Default for SchedulerOptions {
     }
 }
 
-impl SchedulerOptions {
+impl RunSchedulerOptions {
     /// `max_concurrent` slots (at least 1), and every other option at its default.
     pub fn new(max_concurrent: u32) -> Self {
         Self {
@@ -393,7 +399,7 @@ struct State {
 }
 
 struct Inner {
-    options: SchedulerOptions,
+    options: RunSchedulerOptions,
     state: Mutex<State>,
 }
 
@@ -405,7 +411,7 @@ impl RunScheduler {
     /// A scheduler with `options`; invalid options are
     /// [`StrataError::InvalidOptions`] (.NET's `RunScheduler` throws an
     /// `ArgumentException`).
-    pub fn new(options: SchedulerOptions) -> Result<Self, StrataError> {
+    pub fn new(options: RunSchedulerOptions) -> Result<Self, StrataError> {
         options.validate().map_err(StrataError::InvalidOptions)?;
         crate::observability::describe_metrics();
         let limits = options.tenant_limits.clone();
@@ -425,7 +431,7 @@ impl RunScheduler {
     }
 
     /// The options it was made with. [`Self::set_tenant_limit`] changes don't show here.
-    pub fn options(&self) -> &SchedulerOptions {
+    pub fn options(&self) -> &RunSchedulerOptions {
         &self.inner.options
     }
 

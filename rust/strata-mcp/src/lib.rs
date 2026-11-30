@@ -33,7 +33,7 @@
 //!
 //! let mut tools = ToolRegistry::new();
 //! // `StrataError` isn't a `std::error::Error`: a startup mistake, found once.
-//! let read_file = files.tool_set(McpToolOptions::new().include(["read_file"])).expect("listed");
+//! let read_file = files.tool_set(McpToolOptions::new().with_include(["read_file"])).expect("listed");
 //! tools.register_mcp(read_file).expect("the names are free");
 //!
 //! // … at shutdown

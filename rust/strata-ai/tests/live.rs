@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::StateGraph;
 use datalium_strata::memory::InMemoryMemoryStore;
 use datalium_strata::observability::{ModelCallResult, RunEventChannel, RunEventKind};
@@ -108,7 +108,7 @@ async fn streams_through_a_graph_run(client: Arc<dyn ChatClient>) {
         "live",
         "Count from one to five, in words.".to_string(),
         Arc::new(InMemoryCheckpointStore::new()),
-        RunConfig::new().with_observer(observer),
+        RunOptions::new().with_observer(observer),
     );
     let mut tokens = String::new();
     while let Some(chunk) = chunks.recv().await {
@@ -255,7 +255,7 @@ async fn openai_compatible_embeds_and_a_memory_remembers_and_recalls() {
         .recall(
             "incidents",
             "db-1 ran out of disk space",
-            RecallOptions::new().limit(2),
+            RecallOptions::new().with_limit(2),
             None,
         )
         .await

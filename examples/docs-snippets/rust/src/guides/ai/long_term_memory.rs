@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::memory::{InMemoryMemoryStore, MemoryStore};
 use datalium_strata_ai::{Memory, MemoryEntry, RecallOptions};
@@ -91,7 +91,7 @@ async fn incidents_recall(args: RecallArgs, ctx: ToolCallContext) -> Result<Stri
         .service::<Memory>()
         .ok_or("no Memory service in the run")?;
     let tenant = ctx.metadata().get("tenant").cloned().unwrap_or_default();
-    let options = RecallOptions::new().tenant(tenant).limit(3);
+    let options = RecallOptions::new().with_tenant(tenant).with_limit(3);
     let matches = memory
         .recall("incidents", &args.symptoms, options, None)
         .await
@@ -258,7 +258,7 @@ async fn remember_recall_and_use_memory_in_a_node() -> TestResult {
     // docs:begin guides/ai/long-term-memory/recall
     use datalium_strata_ai::RecallOptions;
 
-    let options = RecallOptions::new().tenant("acme").limit(3);
+    let options = RecallOptions::new().with_tenant("acme").with_limit(3);
     let matches = memory
         .recall("incidents", "pods out of memory", options, None)
         .await?;
@@ -316,9 +316,9 @@ async fn remember_recall_and_use_memory_in_a_node() -> TestResult {
             async move {
                 // No tenant here: Memory reads it from the run's metadata.
                 let options = RecallOptions::new()
-                    .limit(3)
-                    .min_similarity(0.5)
-                    .exclude(incident.id.clone());
+                    .with_limit(3)
+                    .with_min_similarity(0.5)
+                    .with_exclude(incident.id.clone());
                 let matches = memory
                     .recall("incidents", &incident.symptoms, options, &ctx)
                     .await?;
@@ -357,7 +357,7 @@ async fn remember_recall_and_use_memory_in_a_node() -> TestResult {
             "inc-201",
             incident,
             Arc::new(InMemoryCheckpointStore::new()),
-            RunConfig::new().with_metadata("tenant", "acme"),
+            RunOptions::new().with_metadata("tenant", "acme"),
         )
         .await;
 
@@ -387,7 +387,7 @@ async fn remember_recall_and_use_memory_in_a_node() -> TestResult {
             "inc-201",
             globex_incident,
             Arc::new(InMemoryCheckpointStore::new()),
-            RunConfig::new().with_metadata("tenant", "globex"),
+            RunOptions::new().with_metadata("tenant", "globex"),
         )
         .await,
     );
@@ -451,7 +451,7 @@ async fn forget() -> TestResult {
 
     let cutoff = Utc::now() - TimeDelta::days(365);
     let purged = store
-        .purge(&MemoryPurge::new(cutoff).namespace("incidents"))
+        .purge(&MemoryPurge::new(cutoff).with_namespace("incidents"))
         .await?;
     // docs:end guides/ai/long-term-memory/forget
 

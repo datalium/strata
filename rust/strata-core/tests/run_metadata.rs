@@ -16,7 +16,7 @@ use datalium_strata::BoxFuture;
 use datalium_strata::checkpoint::{
     CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
 };
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::parallel::ParallelBranches;
 use datalium_strata::schema::Checkpoint;
@@ -92,10 +92,10 @@ fn store() -> Arc<TestStore> {
     Arc::new(TestStore::default())
 }
 
-fn with(metadata: &[(&str, &str)]) -> RunConfig {
+fn with(metadata: &[(&str, &str)]) -> RunOptions {
     metadata
         .iter()
-        .fold(RunConfig::new(), |config, (key, value)| {
+        .fold(RunOptions::new(), |config, (key, value)| {
             config.with_metadata(*key, *value)
         })
 }

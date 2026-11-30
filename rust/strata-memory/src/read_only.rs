@@ -10,7 +10,7 @@ use std::sync::Arc;
 use datalium_strata::BoxFuture;
 use datalium_strata::checkpoint::CheckpointStoreError;
 
-use crate::offload::{BlobStore, Offload};
+use crate::offload::{CheckpointBlobStore, OffloadOptions};
 use crate::schema_versions;
 
 /// The write operations a read-only store refuses, as its message names them.
@@ -97,8 +97,8 @@ pub(crate) fn check_version(found: i64, known: i64) -> Result<(), CheckpointStor
 /// The blob store `offload` names, which a read-only store reads offloaded
 /// values from instead of its own database, checked to be there.
 pub(crate) fn blobs(
-    offload: Option<&Offload>,
-) -> Result<Option<Arc<dyn BlobStore>>, CheckpointStoreError> {
+    offload: Option<&OffloadOptions>,
+) -> Result<Option<Arc<dyn CheckpointBlobStore>>, CheckpointStoreError> {
     let blobs = offload.and_then(|offload| offload.blobs().cloned());
     if let Some(blobs) = &blobs {
         blobs.check_readable()?;

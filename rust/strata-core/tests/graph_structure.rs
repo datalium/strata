@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use datalium_strata::checkpoint::{
     CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata::parallel::ParallelBranches;
@@ -475,7 +475,7 @@ async fn every_node_and_branch_path_a_run_reports_resolves_in_the_export() {
             "t",
             1,
             store.clone(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     assert!(matches!(first, GraphExecutionResult::Interrupted { .. }));
@@ -487,7 +487,7 @@ async fn every_node_and_branch_path_a_run_reports_resolves_in_the_export() {
             "t",
             HumanSignal::approve("ops"),
             store,
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     assert!(matches!(

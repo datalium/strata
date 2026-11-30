@@ -67,7 +67,7 @@ impl StdioServer {
     /// Whether the server inherits Strata's environment (the default). With
     /// `false` it gets only the variables given, plus `PATH` (and on
     /// Windows `SystemRoot`), which starting a process needs.
-    pub fn inherit_env(mut self, inherit: bool) -> Self {
+    pub fn with_inherit_env(mut self, inherit: bool) -> Self {
         self.inherit_env = inherit;
         self
     }
@@ -79,7 +79,7 @@ impl StdioServer {
 
     /// How long closing waits for the server to exit once its stdin is
     /// closed, before it and its processes are stopped. 5 s by default.
-    pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
+    pub fn with_shutdown_timeout(mut self, timeout: Duration) -> Self {
         self.shutdown_timeout = timeout;
         self
     }

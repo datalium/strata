@@ -172,13 +172,13 @@ impl Memory {
         let tenant = self.tenant(options.tenant.as_deref(), ctx);
         validate_scope(namespace, &tenant)?;
         let mut search = MemorySearch::new(namespace, Embedding::new(label, Vec::new()))
-            .tenant(tenant)
-            .limit(options.limit);
+            .with_tenant(tenant)
+            .with_limit(options.limit);
         if let Some(min) = options.min_similarity {
-            search = search.min_similarity(min);
+            search = search.with_min_similarity(min);
         }
         for id in options.exclude {
-            search = search.exclude(id);
+            search = search.with_exclude(id);
         }
         search.metadata = options.metadata;
         search.validate_filters()?;
@@ -321,25 +321,49 @@ impl RecallOptions {
         Self::default()
     }
 
-    pub fn tenant(mut self, tenant: impl Into<String>) -> Self {
+    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
         self.tenant = Some(tenant.into());
         self
     }
 
-    pub fn limit(mut self, limit: usize) -> Self {
+    /// [`Self::with_tenant`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    pub fn tenant(self, tenant: impl Into<String>) -> Self {
+        self.with_tenant(tenant)
+    }
+
+    pub fn with_limit(mut self, limit: usize) -> Self {
         self.limit = limit;
         self
     }
 
-    pub fn min_similarity(mut self, min_similarity: f64) -> Self {
+    /// [`Self::with_limit`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    pub fn limit(self, limit: usize) -> Self {
+        self.with_limit(limit)
+    }
+
+    pub fn with_min_similarity(mut self, min_similarity: f64) -> Self {
         self.min_similarity = Some(min_similarity);
         self
     }
 
+    /// [`Self::with_min_similarity`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_min_similarity`")]
+    pub fn min_similarity(self, min_similarity: f64) -> Self {
+        self.with_min_similarity(min_similarity)
+    }
+
     /// Never returns the record `id`; call again for each id.
-    pub fn exclude(mut self, id: impl Into<String>) -> Self {
+    pub fn with_exclude(mut self, id: impl Into<String>) -> Self {
         self.exclude.push(id.into());
         self
+    }
+
+    /// [`Self::with_exclude`]'s name before 1.0.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_exclude`")]
+    pub fn exclude(self, id: impl Into<String>) -> Self {
+        self.with_exclude(id)
     }
 
     pub fn with_metadata(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {

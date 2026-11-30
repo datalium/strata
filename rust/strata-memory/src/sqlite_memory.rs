@@ -60,8 +60,10 @@ use crate::schema_versions;
 use crate::support::{Clock, blocking, system_clock};
 
 /// The table a store uses unless [`SqliteMemoryOptions::with_table`] names
-/// another.
-pub const DEFAULT_TABLE: &str = "memory_records";
+/// another: [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE), under the
+/// name it had here before 1.0.
+#[deprecated(since = "1.0.0-rc.1", note = "use `DEFAULT_MEMORY_TABLE`")]
+pub const DEFAULT_TABLE: &str = crate::DEFAULT_MEMORY_TABLE;
 
 /// The table that records each memory table's dimensions. Identical to the
 /// .NET `SqliteMemoryStore`'s; pinned by
@@ -94,11 +96,11 @@ impl std::fmt::Debug for SqliteMemoryOptions {
 
 impl SqliteMemoryOptions {
     /// A store of vectors of `dimensions` (1 to [`MAX_DIMENSIONS`]), on
-    /// [`DEFAULT_TABLE`].
+    /// [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE).
     pub fn new(dimensions: usize) -> Self {
         Self {
             dimensions,
-            table: DEFAULT_TABLE.to_string(),
+            table: crate::DEFAULT_MEMORY_TABLE.to_string(),
             clock: system_clock(),
         }
     }

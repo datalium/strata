@@ -486,6 +486,8 @@ Built 2026-10-06 in both engines, every store adapter and the CLI, in one change
   - Resuming a timeout with no route instead of ending the thread fails 3 in each.
   - Not copying `wake_at` to the SQLite head table fails 4 in each.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** `WakeOptions::with_config` is `with_run`, as .NET's `WakeOptions.Run`, and `ThreadQuery::due_by` is `with_due_by`, as every other setter of `ThreadQuery` is named; the old names are deprecated forwards.
+
 ## Not built (deliberately out of scope)
 
 - **Buffered signals:** a signal that arrives before the thread reaches its wait is refused, not kept for later.

@@ -1,14 +1,14 @@
 //! Value offload (`design/41-Checkpoint-Efficiency.md`, "Offload"): a store
-//! with [`Offload`] stores each top-level value of a level's state whose JSON
-//! is at least [`Offload::with_threshold`] bytes once, in a [`BlobStore`], and
+//! with [`OffloadOptions`] stores each top-level value of a level's state whose JSON
+//! is at least [`OffloadOptions::with_threshold`] bytes once, in a [`CheckpointBlobStore`], and
 //! refers to it from the row. Mirrors the .NET `OffloadOptions`,
 //! `ICheckpointBlobStore`, `InMemoryCheckpointBlobStore` and
 //! `FileSystemCheckpointBlobStore`.
 //!
 //! The blob port lives here, not in the engine: the engine never calls it. A
 //! store's own database is the default place for blobs (a `checkpoint_blobs`
-//! table in SQL, a hash per thread in Redis); [`InMemoryBlobStore`] and
-//! [`FileSystemBlobStore`] are the others built in, and S3 and the like are an
+//! table in SQL, a hash per thread in Redis); [`InMemoryCheckpointBlobStore`] and
+//! [`FileSystemCheckpointBlobStore`] are the others built in, and S3 and the like are an
 //! application's, through the trait.
 
 use std::collections::HashMap;
@@ -23,14 +23,18 @@ use crate::support::poisoned;
 
 /// How a store offloads values. The default offloads a value of 64 KiB or
 /// more to the checkpoint store's own database. Mirrors the .NET
-/// `OffloadOptions`.
+/// `OffloadOptions`; named `Offload` before 1.0.
 #[derive(Clone)]
-pub struct Offload {
+pub struct OffloadOptions {
     threshold: usize,
-    blobs: Option<Arc<dyn BlobStore>>,
+    blobs: Option<Arc<dyn CheckpointBlobStore>>,
 }
 
-impl Default for Offload {
+/// The name [`OffloadOptions`] had before 1.0, kept for code written against it.
+#[deprecated(since = "1.0.0-rc.1", note = "renamed to `OffloadOptions`")]
+pub type Offload = OffloadOptions;
+
+impl Default for OffloadOptions {
     fn default() -> Self {
         Self {
             threshold: 64 * 1024,
@@ -39,16 +43,16 @@ impl Default for Offload {
     }
 }
 
-impl std::fmt::Debug for Offload {
+impl std::fmt::Debug for OffloadOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Offload")
+        f.debug_struct("OffloadOptions")
             .field("threshold", &self.threshold)
-            .field("blobs", &self.blobs.as_ref().map(|_| "BlobStore"))
+            .field("blobs", &self.blobs.as_ref().map(|_| "CheckpointBlobStore"))
             .finish()
     }
 }
 
-impl Offload {
+impl OffloadOptions {
     pub fn new() -> Self {
         Self::default()
     }
@@ -61,7 +65,7 @@ impl Offload {
 
     /// Where offloaded values go, and where the store reads them from,
     /// instead of the checkpoint store's own database.
-    pub fn with_blobs(mut self, blobs: Arc<dyn BlobStore>) -> Self {
+    pub fn with_blobs(mut self, blobs: Arc<dyn CheckpointBlobStore>) -> Self {
         self.blobs = Some(blobs);
         self
     }
@@ -72,7 +76,7 @@ impl Offload {
 
     /// The blob store values go to, when it isn't the checkpoint store's own
     /// database.
-    pub fn blobs(&self) -> Option<&Arc<dyn BlobStore>> {
+    pub fn blobs(&self) -> Option<&Arc<dyn CheckpointBlobStore>> {
         self.blobs.as_ref()
     }
 
@@ -88,8 +92,9 @@ impl Offload {
 
 /// Where offloaded values live: content addressed within a thread, by
 /// `sha256:` and the lowercase hex SHA-256 of the content. A checkpoint store
-/// calls it; the engine never does. Mirrors the .NET `ICheckpointBlobStore`.
-pub trait BlobStore: Send + Sync {
+/// calls it; the engine never does. Mirrors the .NET `ICheckpointBlobStore`;
+/// named `BlobStore` before 1.0.
+pub trait CheckpointBlobStore: Send + Sync {
     /// Stores `content` under (`thread_id`, `hash`). Storing what is already
     /// there is a no-op.
     fn put<'a>(
@@ -122,13 +127,26 @@ pub trait BlobStore: Send + Sync {
     }
 }
 
-/// Blobs in a map: for tests, and for a store in memory.
+// The name `CheckpointBlobStore` had before 1.0, kept for code written against
+// it. A `use` can't be deprecated, so it is hidden instead.
+#[doc(hidden)]
+pub use CheckpointBlobStore as BlobStore;
+
+/// Blobs in a map: for tests, and for a store in memory. Named
+/// `InMemoryBlobStore` before 1.0.
 #[derive(Default)]
-pub struct InMemoryBlobStore {
+pub struct InMemoryCheckpointBlobStore {
     threads: Mutex<HashMap<String, HashMap<String, Vec<u8>>>>,
 }
 
-impl InMemoryBlobStore {
+/// The name [`InMemoryCheckpointBlobStore`] had before 1.0, kept for code written against it.
+#[deprecated(
+    since = "1.0.0-rc.1",
+    note = "renamed to `InMemoryCheckpointBlobStore`"
+)]
+pub type InMemoryBlobStore = InMemoryCheckpointBlobStore;
+
+impl InMemoryCheckpointBlobStore {
     pub fn new() -> Self {
         Self::default()
     }
@@ -141,7 +159,7 @@ impl InMemoryBlobStore {
     }
 }
 
-impl BlobStore for InMemoryBlobStore {
+impl CheckpointBlobStore for InMemoryCheckpointBlobStore {
     fn put<'a>(
         &'a self,
         thread_id: &'a str,
@@ -194,13 +212,20 @@ impl BlobStore for InMemoryBlobStore {
 /// the hash>`, the hash's hex digest without its `sha256:`. A file is written
 /// under a temporary name and renamed into place, so a reader never sees half
 /// of one. The work runs on tokio's blocking pool. Mirrors the .NET
-/// `FileSystemCheckpointBlobStore`.
+/// `FileSystemCheckpointBlobStore`; named `FileSystemBlobStore` before 1.0.
 #[derive(Debug, Clone)]
-pub struct FileSystemBlobStore {
+pub struct FileSystemCheckpointBlobStore {
     root: PathBuf,
 }
 
-impl FileSystemBlobStore {
+/// The name [`FileSystemCheckpointBlobStore`] had before 1.0, kept for code written against it.
+#[deprecated(
+    since = "1.0.0-rc.1",
+    note = "renamed to `FileSystemCheckpointBlobStore`"
+)]
+pub type FileSystemBlobStore = FileSystemCheckpointBlobStore;
+
+impl FileSystemCheckpointBlobStore {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
@@ -243,7 +268,7 @@ async fn on_disk<R: Send + 'static>(
     .await
 }
 
-impl BlobStore for FileSystemBlobStore {
+impl CheckpointBlobStore for FileSystemCheckpointBlobStore {
     fn put<'a>(
         &'a self,
         thread_id: &'a str,
@@ -356,7 +381,7 @@ pub(crate) struct Blob {
 
 /// The contents `hashes` name in `store`, those it has.
 pub(crate) async fn read(
-    store: &dyn BlobStore,
+    store: &dyn CheckpointBlobStore,
     thread_id: &str,
     hashes: &[String],
 ) -> Result<HashMap<String, Vec<u8>>, CheckpointStoreError> {
@@ -371,7 +396,7 @@ pub(crate) async fn read(
 
 /// Writes `blobs` to `store`, before the row that refers to them.
 pub(crate) async fn put_all(
-    store: &dyn BlobStore,
+    store: &dyn CheckpointBlobStore,
     thread_id: &str,
     blobs: &[Blob],
 ) -> Result<(), CheckpointStoreError> {
@@ -390,7 +415,7 @@ mod tests {
     #[tokio::test]
     async fn the_filesystem_store_keeps_a_blob_per_thread_and_hash_and_deletes_a_thread() {
         let root = std::env::temp_dir().join(format!("strata-blobs-{}", std::process::id()));
-        let store = FileSystemBlobStore::new(&root);
+        let store = FileSystemCheckpointBlobStore::new(&root);
         let content = br#"{"a":1}"#.to_vec();
         let hash = hash_name(&Sha256::digest(&content));
         store.put("t/1", &hash, content.clone()).await.unwrap();
@@ -415,7 +440,7 @@ mod tests {
 
     #[test]
     fn a_threshold_of_zero_is_refused() {
-        assert!(Offload::new().with_threshold(0).check().is_err());
-        assert_eq!(Offload::new().threshold(), 65536);
+        assert!(OffloadOptions::new().with_threshold(0).check().is_err());
+        assert_eq!(OffloadOptions::new().threshold(), 65536);
     }
 }

@@ -342,6 +342,8 @@ Built 2026-10-04 in both engines, the CLI, the schema and the fixtures, in one c
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 3, 2026-11-29):** the compiled graph's routing view is no longer public. Rust `CompiledGraph::definition` is `pub(crate)` and .NET `CompiledGraph<T>.Topology` `internal`; `to_definition()` / `ToTopology()` are the accessors.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** the definition's parts are named as the whole and .NET's records are: `GraphNodeDefinition`, `GraphEdgeDefinition`, `GraphJoinDefinition`, `GraphWaitDefinition`, `GraphInterruptDefinition` and `GraphBranchDefinition`. The `*Def` names above are deprecated aliases of them. The wire format is unchanged.
+
 ## Not built (deliberately out of scope)
 
 - **Branches as graph nodes**, with their own edges, recovery policies or interrupt boundaries (`design/14`).

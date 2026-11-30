@@ -12,13 +12,13 @@
 //! `ClassifyTicket` is an async node (`design/17-Async-Execution.md`): it
 //! awaits the tool dispatch and the stream directly, and reaches history
 //! through its [`NodeContext`], which carries the store passed in
-//! [`RunConfig::with_history`]. `ResolveTicket` is an ordinary sync node; the
+//! [`RunOptions::with_history`]. `ResolveTicket` is an ordinary sync node; the
 //! two mix freely.
 
 use std::sync::Arc;
 
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::prelude::*;
@@ -139,7 +139,7 @@ pub async fn run_demo() -> (TicketState, Vec<ChatMessage>) {
 
     // ---- Run to the interrupt boundary (Phase 4: Freeze/Flush) ----
     let checkpoint_store = Arc::new(InMemoryCheckpointStore::new());
-    let config = RunConfig::new().with_history(Arc::clone(&history_store));
+    let config = RunOptions::new().with_history(Arc::clone(&history_store));
     let initial = TicketState {
         ticket_id: ticket_id.to_string(),
         subject: "My invoice total looks wrong this month".to_string(),

@@ -14,6 +14,12 @@ namespace Datalium.Strata.Observability;
 /// <see cref="Completed"/> records the outcome once; disposing stops the activity. Started without a node
 /// (<see langword="null"/>), it records no run event. Internal: engine-to-AI plumbing, for <c>Datalium.Strata.AI</c>
 /// (<c>design/52-API-Review-1.0.md</c>, R5). An application's own model client uses <see cref="ModelCallScope"/>.
+/// <para>
+/// An internal contract with <c>Datalium.Strata.AI</c> that only grows in 1.x: a member is added, never changed or
+/// removed. NuGet resolves the AI package's dependency on the engine as a minimum version, so an application may run
+/// an older AI package on a newer engine, and the AI package's calls here must keep binding
+/// (<c>design/36-Packaging-And-Versioning.md</c>, "What the promise covers").
+/// </para>
 /// </remarks>
 internal sealed class ModelRouteScope : IDisposable
 {

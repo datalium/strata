@@ -11,7 +11,7 @@ use datalium_strata::store::CheckpointStore;
 // docs:begin guides/graphs/parallel-execution/branches
 use datalium_strata::parallel::ParallelBranches;
 // docs:hide ...
-use datalium_strata::parallel::{BranchOutcomes, BranchStatus, Join, ParallelGroupOptions};
+use datalium_strata::parallel::{BranchOutcomes, BranchStatus, JoinPolicy, ParallelGroupOptions};
 use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -282,20 +282,20 @@ async fn race_branches_with_a_join() -> Result<(), StrataError> {
                     .and_then(|r| r.state.clone())
                     .unwrap_or_else(|| entry.clone())
             },
-            ParallelGroupOptions::new().with_join(Join::first_success()),
+            ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
         )
         .compile()?;
 
     // The other joins:
     let first_sunny = ParallelGroupOptions::new().with_join(
-        Join::first_matching(|t: &Trip| {
+        JoinPolicy::first_matching(|t: &Trip| {
             t.forecast
                 .as_deref()
                 .is_some_and(|f| f.starts_with("sunny"))
         })
         .described("a sunny forecast"),
     );
-    let two_answers = ParallelGroupOptions::new().with_join(Join::quorum(2));
+    let two_answers = ParallelGroupOptions::new().with_join(JoinPolicy::quorum(2));
     // docs:end guides/graphs/parallel-execution/race
 
     // The first answer wins, and the other branch is cancelled.

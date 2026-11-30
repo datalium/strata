@@ -48,17 +48,19 @@ pub struct CloudDecision {
 }
 
 /// A page of the decision feed. `next_cursor` is `None` on the last page.
+/// Mirrors .NET's `CloudDecisionPage`; named `DecisionPage` before 1.0.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
-pub struct DecisionPage {
+pub struct CloudDecisionPage {
     pub items: Vec<CloudDecision>,
     pub next_cursor: Option<String>,
 }
 
-/// What [`Decisions::get`] asks for.
+/// What [`StrataCloudDecisions::get`] asks for. .NET passes the same as
+/// `GetAsync`'s parameters; named `DecisionQuery` before 1.0.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
-pub struct DecisionQuery {
+pub struct CloudDecisionQuery {
     /// Only this thread (prefer it when you know the thread).
     pub thread_id: Option<String>,
     /// At most this many; `None` for Cloud's default (25).
@@ -70,7 +72,7 @@ pub struct DecisionQuery {
     pub wait: Duration,
 }
 
-impl DecisionQuery {
+impl CloudDecisionQuery {
     pub fn new() -> Self {
         Self::default()
     }
@@ -100,12 +102,13 @@ impl DecisionQuery {
 /// oldest first, until something is saved to its thread: the resume's own
 /// save is the acknowledgement. Most hosts run a
 /// [`DecisionWorker`](crate::DecisionWorker) over it rather than calling it
-/// themselves.
-pub struct Decisions {
+/// themselves. Mirrors .NET's `StrataCloudDecisions`; named `Decisions`
+/// before 1.0.
+pub struct StrataCloudDecisions {
     transport: Transport,
 }
 
-impl Decisions {
+impl StrataCloudDecisions {
     pub fn new(options: StrataCloudOptions) -> Result<Self, CloudError> {
         Ok(Self {
             transport: Transport::new(options)?,
@@ -123,7 +126,7 @@ impl Decisions {
     /// Not retried: a `429`, a `5xx`, a network error or a timeout is
     /// [`CloudError::Unavailable`], with `retry_after` when Cloud said how
     /// long to wait.
-    pub async fn get(&self, query: &DecisionQuery) -> Result<DecisionPage, CloudError> {
+    pub async fn get(&self, query: &CloudDecisionQuery) -> Result<CloudDecisionPage, CloudError> {
         let wait_seconds = wait_seconds(query.wait);
         let mut params = Vec::new();
         if let Some(thread_id) = &query.thread_id {
@@ -247,7 +250,7 @@ struct WireSignal {
     overrides: Option<HashMap<String, Value>>,
 }
 
-fn parse(body: &[u8]) -> Result<DecisionPage, String> {
+fn parse(body: &[u8]) -> Result<CloudDecisionPage, String> {
     let page: WirePage = serde_json::from_slice(body).map_err(|err| err.to_string())?;
     let items = page
         .items
@@ -276,7 +279,7 @@ fn parse(body: &[u8]) -> Result<DecisionPage, String> {
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(DecisionPage {
+    Ok(CloudDecisionPage {
         items,
         next_cursor: page.next_cursor,
     })

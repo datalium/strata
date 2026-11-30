@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{CheckpointStoreError, LeaseOptions};
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::history::HistoryStoreError;
 use datalium_strata::memory::{InMemoryMemoryStore, MAX_DIMENSIONS, MemoryStoreError};
-use datalium_strata::scheduler::{RunScheduler, SchedulerOptions};
+use datalium_strata::scheduler::{RunScheduler, RunSchedulerOptions};
 use datalium_strata_memory::checkpoint::SqliteCheckpointStore;
 use datalium_strata_memory::history::SqliteHistoryStore;
 use datalium_strata_memory::postgres_store::{
@@ -24,9 +24,10 @@ use datalium_strata_memory::redis_store::{
     DEFAULT_PREFIX, RedisCheckpointStore, RedisHistoryStore,
 };
 use datalium_strata_memory::{
-    Deltas, FileSystemBlobStore, GroupCommit, MemoryIndex, Offload, PostgresMemoryOptions,
-    PostgresMemoryStore, PostgresStoreOptions, RedisMemoryOptions, RedisMemoryStore,
-    RedisStoreOptions, SqliteMemoryOptions, SqliteMemoryStore, SqliteStoreOptions, StoreRetry,
+    DeltaOptions, FileSystemCheckpointBlobStore, GroupCommitOptions, MemoryIndex, OffloadOptions,
+    PostgresMemoryOptions, PostgresMemoryStore, PostgresStoreOptions, RedisMemoryOptions,
+    RedisMemoryStore, RedisStoreOptions, SqliteMemoryOptions, SqliteMemoryStore,
+    SqliteStoreOptions, StoreRetryPolicy,
 };
 use serde::Deserialize;
 
@@ -57,7 +58,7 @@ pub struct StrataSettings {
 
 /// How a Postgres or Redis store repeats a call that failed for a transient
 /// reason (`design/34-Storage-Hardening.md`, "Retries"). The defaults are
-/// [`StoreRetry`]'s.
+/// [`StoreRetryPolicy`]'s.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -74,7 +75,7 @@ pub struct RetrySettings {
 
 impl Default for RetrySettings {
     fn default() -> Self {
-        let policy = StoreRetry::new();
+        let policy = StoreRetryPolicy::new();
         Self {
             max_attempts: policy.max_attempts(),
             initial_delay: policy.initial_delay(),
@@ -84,8 +85,8 @@ impl Default for RetrySettings {
 }
 
 impl RetrySettings {
-    pub fn policy(&self) -> StoreRetry {
-        StoreRetry::new()
+    pub fn policy(&self) -> StoreRetryPolicy {
+        StoreRetryPolicy::new()
             .with_max_attempts(self.max_attempts)
             .with_initial_delay(self.initial_delay)
             .with_max_delay(self.max_delay)
@@ -93,7 +94,7 @@ impl RetrySettings {
 }
 
 /// Group commit as settings say it (`design/41-Checkpoint-Efficiency.md`):
-/// off unless `enabled`; the other defaults are [`GroupCommit`]'s.
+/// off unless `enabled`; the other defaults are [`GroupCommitOptions`]'s.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -108,7 +109,7 @@ pub struct GroupCommitSettings {
 
 impl Default for GroupCommitSettings {
     fn default() -> Self {
-        let defaults = GroupCommit::new();
+        let defaults = GroupCommitOptions::new();
         Self {
             enabled: false,
             max_batch: defaults.max_batch(),
@@ -119,9 +120,9 @@ impl Default for GroupCommitSettings {
 
 impl GroupCommitSettings {
     /// The group commit to run, or `None` when it is off.
-    pub fn group_commit(&self) -> Option<GroupCommit> {
+    pub fn group_commit(&self) -> Option<GroupCommitOptions> {
         self.enabled.then(|| {
-            GroupCommit::new()
+            GroupCommitOptions::new()
                 .with_max_batch(self.max_batch)
                 .with_max_concurrent_flushes(self.max_concurrent_flushes)
         })
@@ -130,7 +131,7 @@ impl GroupCommitSettings {
 
 /// Delta checkpoints as settings say them
 /// (`design/41-Checkpoint-Efficiency.md`, "Deltas"): off unless `enabled`;
-/// the other defaults are [`Deltas`]'.
+/// the other defaults are [`DeltaOptions`]'s.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -146,7 +147,7 @@ pub struct DeltaSettings {
 
 impl Default for DeltaSettings {
     fn default() -> Self {
-        let defaults = Deltas::new();
+        let defaults = DeltaOptions::new();
         Self {
             enabled: false,
             full_every: defaults.full_every(),
@@ -157,9 +158,9 @@ impl Default for DeltaSettings {
 
 impl DeltaSettings {
     /// The deltas to write, or `None` when they are off.
-    pub fn deltas(&self) -> Option<Deltas> {
+    pub fn deltas(&self) -> Option<DeltaOptions> {
         self.enabled.then(|| {
-            Deltas::new()
+            DeltaOptions::new()
                 .with_full_every(self.full_every)
                 .with_cached_threads(self.cached_threads)
         })
@@ -168,7 +169,7 @@ impl DeltaSettings {
 
 /// Value offload as settings say it (`design/41-Checkpoint-Efficiency.md`,
 /// "Offload"): off unless `enabled`; the blobs go to a
-/// [`FileSystemBlobStore`] at `path`, or to the store's own database. Another
+/// [`FileSystemCheckpointBlobStore`] at `path`, or to the store's own database. Another
 /// blob store is given in code, with the store's options.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
@@ -188,7 +189,7 @@ impl Default for OffloadSettings {
     fn default() -> Self {
         Self {
             enabled: false,
-            threshold: Offload::new().threshold(),
+            threshold: OffloadOptions::new().threshold(),
             path: None,
         }
     }
@@ -196,11 +197,13 @@ impl Default for OffloadSettings {
 
 impl OffloadSettings {
     /// The offload to do, or `None` when it is off.
-    pub fn offload(&self) -> Option<Offload> {
+    pub fn offload(&self) -> Option<OffloadOptions> {
         self.enabled.then(|| {
-            let offload = Offload::new().with_threshold(self.threshold);
+            let offload = OffloadOptions::new().with_threshold(self.threshold);
             match &self.path {
-                Some(path) => offload.with_blobs(Arc::new(FileSystemBlobStore::new(path))),
+                Some(path) => {
+                    offload.with_blobs(Arc::new(FileSystemCheckpointBlobStore::new(path)))
+                }
                 None => offload,
             }
         })
@@ -571,24 +574,24 @@ pub struct RunSettings {
 impl RunSettings {
     /// A run config with these defaults: the lease, when it has a ttl. Add
     /// services, an observer and metadata to it as the application needs.
-    pub fn config(&self) -> RunConfig {
+    pub fn config(&self) -> RunOptions {
         match self.lease.ttl {
             Some(ttl) => {
-                RunConfig::new().with_lease(LeaseOptions::new(self.lease.owner.clone(), ttl))
+                RunOptions::new().with_lease(LeaseOptions::new(self.lease.owner.clone(), ttl))
             }
-            None => RunConfig::new(),
+            None => RunOptions::new(),
         }
     }
 
     /// [`Self::config`], with every run waiting for a slot of `scheduler`
     /// (`design/40-Run-Scheduler.md`).
-    pub fn config_with(&self, scheduler: &RunScheduler) -> RunConfig {
+    pub fn config_with(&self, scheduler: &RunScheduler) -> RunOptions {
         self.config().with_scheduler(scheduler.clone())
     }
 }
 
 /// The run scheduler's settings (`design/40-Run-Scheduler.md`, "Hosting"):
-/// [`SchedulerOptions`] as settings can say them. The defaults are its.
+/// [`RunSchedulerOptions`] as settings can say them. The defaults are its.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -624,7 +627,7 @@ pub struct ReservationSettings {
 
 impl Default for SchedulerSettings {
     fn default() -> Self {
-        let options = SchedulerOptions::default();
+        let options = RunSchedulerOptions::default();
         Self {
             name: options.name().to_string(),
             max_concurrent: options.max_concurrent(),
@@ -640,8 +643,8 @@ impl Default for SchedulerSettings {
 }
 
 impl SchedulerSettings {
-    pub fn options(&self) -> SchedulerOptions {
-        let mut options = SchedulerOptions::new(self.max_concurrent)
+    pub fn options(&self) -> RunSchedulerOptions {
+        let mut options = RunSchedulerOptions::new(self.max_concurrent)
             .with_name(&self.name)
             .with_max_queued(self.max_queued)
             .with_tenant_key(&self.tenant_key);

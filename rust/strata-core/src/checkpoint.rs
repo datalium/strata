@@ -35,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
 use crate::StrataError;
-use crate::context::{LevelScope, Progress, RootScope, RunConfig, RunScope};
+use crate::context::{LevelScope, Progress, RootScope, RunOptions, RunScope};
 use crate::graph::{CompiledGraph, NodeError, NodeFailure, jitter_sample};
 use crate::node::ResumeCheck;
 use crate::node::{AttemptInputs, BoxFuture, EdgePlan, NodeEntry, NodeKind};
@@ -640,15 +640,15 @@ impl<S> GraphExecutionResult<S> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CancelReason {
-    /// The token passed in [`RunConfig::with_cancellation`] was cancelled.
+    /// The token passed in [`RunOptions::with_cancellation`] was cancelled.
     Requested,
-    /// The deadline passed in [`RunConfig::with_deadline`] passed.
+    /// The deadline passed in [`RunOptions::with_deadline`] passed.
     Deadline,
     /// The thread was ended by [`CompiledGraph::end`]
     /// (`design/28-Ending-A-Thread.md`): its latest checkpoint is
     /// [`CheckpointStatus::Ended`], and it can't be resumed.
     Ended,
-    /// The run lost its thread's lease ([`RunConfig::with_lease`],
+    /// The run lost its thread's lease ([`RunOptions::with_lease`],
     /// `design/32-Thread-Leases.md`): another owner acquired the thread, or no
     /// renewal succeeded for a whole ttl. The run stopped and wrote nothing
     /// more, not even a `cancelled` checkpoint: the thread is the new owner's.
@@ -911,7 +911,7 @@ async fn save_checkpoint_if_latest(
 }
 
 /// Takes the thread's lease for a run that has one
-/// ([`RunConfig::with_lease`], `design/32-Thread-Leases.md`), before its first
+/// ([`RunOptions::with_lease`], `design/32-Thread-Leases.md`), before its first
 /// save. Returns the refusal when another owner holds the thread (or the store
 /// has no leases), `None` when the run may go on: it holds the lease now, or
 /// runs without one. Only the outermost level saves, so only it acquires.
@@ -1246,7 +1246,7 @@ where
         initial_state: S,
         store: Arc<dyn CheckpointStore>,
     ) -> GraphExecutionResult<S> {
-        self.run_with(thread_id, initial_state, store, RunConfig::default())
+        self.run_with(thread_id, initial_state, store, RunOptions::default())
             .await
     }
 
@@ -1261,7 +1261,7 @@ where
         thread_id: impl Into<String>,
         initial_state: S,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> GraphExecutionResult<S> {
         let thread_id = thread_id.into();
         if let Err(message) = config.validate() {
@@ -1347,7 +1347,7 @@ where
         signal: impl Into<LevelSignals>,
         store: Arc<dyn CheckpointStore>,
     ) -> GraphExecutionResult<S> {
-        self.resume_with(thread_id, signal, store, RunConfig::default())
+        self.resume_with(thread_id, signal, store, RunOptions::default())
             .await
     }
 
@@ -1357,7 +1357,7 @@ where
         thread_id: impl Into<String>,
         signal: impl Into<LevelSignals>,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> GraphExecutionResult<S> {
         let thread_id = thread_id.into();
         let signals = signal.into();
@@ -1400,7 +1400,7 @@ where
         signal: impl Into<LevelSignals>,
         store: Arc<dyn CheckpointStore>,
     ) -> StreamingRun<S> {
-        self.resume_streaming_with(thread_id, signal, store, RunConfig::default())
+        self.resume_streaming_with(thread_id, signal, store, RunOptions::default())
     }
 
     /// [`Self::resume_streaming`] with run-level inputs, as [`Self::run_with`].
@@ -1409,7 +1409,7 @@ where
         thread_id: impl Into<String>,
         signal: impl Into<LevelSignals>,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> StreamingRun<S> {
         let thread_id = thread_id.into();
         let signals = signal.into();
@@ -2124,7 +2124,7 @@ where
         initial_state: S,
         store: Arc<dyn CheckpointStore>,
     ) -> StreamingRun<S> {
-        self.run_streaming_with(thread_id, initial_state, store, RunConfig::default())
+        self.run_streaming_with(thread_id, initial_state, store, RunOptions::default())
     }
 
     /// [`Self::run_streaming`] with run-level inputs, as [`Self::run_with`].
@@ -2133,7 +2133,7 @@ where
         thread_id: impl Into<String>,
         initial_state: S,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> StreamingRun<S> {
         let thread_id = thread_id.into();
         let entry = self.definition.entry_point.clone();
@@ -3146,7 +3146,7 @@ where
         thread_id: impl Into<String>,
         store: Arc<dyn CheckpointStore>,
     ) -> GraphExecutionResult<S> {
-        self.end_with(thread_id, ThreadEnd::new(), store, RunConfig::default())
+        self.end_with(thread_id, ThreadEnd::new(), store, RunOptions::default())
             .await
     }
 
@@ -3159,7 +3159,7 @@ where
         thread_id: impl Into<String>,
         end: ThreadEnd,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> GraphExecutionResult<S> {
         let thread_id = thread_id.into();
         if let Err(message) = config.validate() {
@@ -3313,7 +3313,7 @@ where
         thread_id: impl Into<String>,
         store: Arc<dyn CheckpointStore>,
     ) -> GraphExecutionResult<S> {
-        self.recover_with(thread_id, store, RunConfig::default())
+        self.recover_with(thread_id, store, RunOptions::default())
             .await
     }
 
@@ -3322,7 +3322,7 @@ where
         &self,
         thread_id: impl Into<String>,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> GraphExecutionResult<S> {
         let thread_id = thread_id.into();
         if let Err(message) = config.validate() {
@@ -3354,7 +3354,7 @@ where
         thread_id: impl Into<String>,
         store: Arc<dyn CheckpointStore>,
     ) -> StreamingRun<S> {
-        self.recover_streaming_with(thread_id, store, RunConfig::default())
+        self.recover_streaming_with(thread_id, store, RunOptions::default())
     }
 
     /// [`Self::recover_streaming`] with run-level inputs, as [`Self::run_with`].
@@ -3362,7 +3362,7 @@ where
         self: Arc<Self>,
         thread_id: impl Into<String>,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> StreamingRun<S> {
         let thread_id = thread_id.into();
         let (ctx, receiver) = StreamContext::channel(thread_id.clone());
@@ -3453,7 +3453,7 @@ where
     /// (`design/33-Durable-Execution.md`, "Who is dead"): each `running`
     /// thread that no live lease holds and whose latest checkpoint is older
     /// than [`RecoverOptions::with_stale_after`], as [`Self::recover`] does,
-    /// one at a time, with [`RecoverOptions::with_config`]'s config (whose
+    /// one at a time, with [`RecoverOptions::with_run`]'s options (whose
     /// token is also checked between threads), until
     /// [`RecoverOptions::with_limit`] threads have been recovered. `now` is
     /// the caller's clock, as for [`Self::wake_due`].
@@ -3750,7 +3750,7 @@ where
         signal: EventSignal,
         store: Arc<dyn CheckpointStore>,
     ) -> GraphExecutionResult<S> {
-        self.signal_with(thread_id, signal, store, RunConfig::default())
+        self.signal_with(thread_id, signal, store, RunOptions::default())
             .await
     }
 
@@ -3760,7 +3760,7 @@ where
         thread_id: impl Into<String>,
         signal: EventSignal,
         store: Arc<dyn CheckpointStore>,
-        config: RunConfig,
+        config: RunOptions,
     ) -> GraphExecutionResult<S> {
         let thread_id = thread_id.into();
         if let Err(message) = config.validate() {
@@ -3825,7 +3825,7 @@ where
     /// [`Self::wake_due`] with `options`: only threads whose metadata has
     /// every pair of [`WakeOptions::with_metadata`] (a store holds many graphs'
     /// threads), at most [`WakeOptions::with_limit`] of them, each run with
-    /// [`WakeOptions::with_config`]'s config (whose token is also checked
+    /// [`WakeOptions::with_run`]'s options (whose token is also checked
     /// between threads). An invalid limit or config refuses the call with
     /// [`StrataError::InvalidOptions`] (an `ArgumentException` in .NET).
     pub async fn wake_due_with<T>(
@@ -3860,7 +3860,9 @@ where
         };
         let mut cursor = None;
         loop {
-            let mut query = ThreadQuery::default().due_by(now).with_limit(options.limit);
+            let mut query = ThreadQuery::default()
+                .with_due_by(now)
+                .with_limit(options.limit);
             query.metadata = options.metadata.clone();
             // Only this graph's threads, when it has an identity
             // (design/31-Graph-Identity.md); any version it may migrate.

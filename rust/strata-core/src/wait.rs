@@ -20,8 +20,8 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::checkpoint::GraphExecutionResult;
-use crate::context::RunConfig;
-use crate::schema::{CheckpointWait, GraphWaitDef, WaitKind};
+use crate::context::RunOptions;
+use crate::schema::{CheckpointWait, GraphWaitDefinition, WaitKind};
 use crate::store::{DEFAULT_PAGE_SIZE, timestamp_text};
 
 /// What woke a waiting thread (`design/29-Event-Waits-And-Timers.md`): the
@@ -203,8 +203,8 @@ impl<S> WaitSpec<S> {
     }
 
     /// This wait as the exported definition describes it.
-    pub(crate) fn exported(&self) -> GraphWaitDef {
-        GraphWaitDef {
+    pub(crate) fn exported(&self) -> GraphWaitDefinition {
+        GraphWaitDefinition {
             kind: self.kind,
             event_type: self.event_type.clone(),
             delay_ms: self.delay.map(|delay| delay.as_millis() as u64),
@@ -232,7 +232,7 @@ pub(crate) fn wake_text(time: DateTime<Utc>) -> String {
 pub struct WakeOptions {
     pub(crate) metadata: BTreeMap<String, String>,
     pub(crate) limit: usize,
-    pub(crate) config: RunConfig,
+    pub(crate) config: RunOptions,
     pub(crate) match_graph: bool,
     pub(crate) stop: Option<CancellationToken>,
 }
@@ -242,7 +242,7 @@ impl Default for WakeOptions {
         Self {
             metadata: BTreeMap::new(),
             limit: DEFAULT_PAGE_SIZE,
-            config: RunConfig::default(),
+            config: RunOptions::default(),
             match_graph: true,
             stop: None,
         }
@@ -271,11 +271,17 @@ impl WakeOptions {
         self
     }
 
-    /// The config of every run the call starts (metadata, observer, history,
+    /// The options of every run the call starts (metadata, observer, history,
     /// services, hop limit, cancellation).
-    pub fn with_config(mut self, config: RunConfig) -> Self {
-        self.config = config;
+    pub fn with_run(mut self, run: RunOptions) -> Self {
+        self.config = run;
         self
+    }
+
+    /// [`Self::with_run`]'s name before 1.0, which .NET calls `Run`.
+    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    pub fn with_config(self, config: RunOptions) -> Self {
+        self.with_run(config)
     }
 
     /// Whether a graph with an identity lists only the threads it wrote

@@ -13,7 +13,7 @@ use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::{
     CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, NodeError, StateGraph};
 use datalium_strata::observability::{RunEventChannel, RunEventKind};
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
@@ -193,7 +193,7 @@ async fn a_cancellation_during_a_boundary_save_lets_the_save_finish() {
                     "t",
                     doc(),
                     store,
-                    RunConfig::default().with_cancellation(token),
+                    RunOptions::default().with_cancellation(token),
                 )
                 .await
         })
@@ -229,7 +229,7 @@ async fn a_run_started_cancelled_still_persists_its_cancelled_checkpoint() {
             "t",
             doc(),
             store.clone(),
-            RunConfig::default().with_cancellation(token),
+            RunOptions::default().with_cancellation(token),
         )
         .await;
 
@@ -254,7 +254,7 @@ async fn a_store_that_panics_still_ends_the_run_before_the_panic_propagates() {
                 "t",
                 doc(),
                 store,
-                RunConfig::default().with_observer(observer),
+                RunOptions::default().with_observer(observer),
             )
             .await
     })

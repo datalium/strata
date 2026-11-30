@@ -56,6 +56,26 @@ pub fn derive_strata_schema(input: TokenStream) -> TokenStream {
 /// silent runtime schema/argument mismatch) and whose `execute()` deserializes
 /// raw JSON arguments and calls the original function directly — no
 /// reflection, just a static call.
+///
+/// # Errors
+///
+/// The function's error is what the caller of the tool gets, and what an
+/// agent's model reads after `tool '<name>' failed: `:
+///
+/// - a `StrataError` is returned as it is, so a tool can refuse a call with
+///   `StrataError::ToolCallDenied` or say a failure is worth retrying with
+///   `StrataError::tool_call_failed_transient`;
+/// - an error that implements `Display` becomes
+///   `StrataError::ToolCallFailed` with its `Display` text, as .NET passes an
+///   exception's message. **What your error's `Display` says, the model
+///   reads:** keep secrets and internal detail out of it;
+/// - any other error becomes `StrataError::ToolExecutionFailure` with the
+///   tool's name, and says nothing more.
+///
+/// Arguments that don't deserialize are `StrataError::ToolArgumentParseFailure`.
+///
+/// The generated code names everything by its absolute path, so a tool
+/// compiles beside a `type Result<T> = …` or a `Box` of the module's own.
 #[proc_macro_attribute]
 pub fn strata_tool(attr: TokenStream, item: TokenStream) -> TokenStream {
     let parser = Punctuated::<MetaNameValue, Token![,]>::parse_terminated;
@@ -157,9 +177,12 @@ pub fn strata_tool(attr: TokenStream, item: TokenStream) -> TokenStream {
     let call = if takes_context {
         quote! { #fn_ident(parsed_args, ctx) }
     } else {
-        quote! { { drop(ctx); #fn_ident(parsed_args) } }
+        quote! { { ::core::mem::drop(ctx); #fn_ident(parsed_args) } }
     };
 
+    // Everything the generated code names is spelled by its absolute path,
+    // the prelude's items included, so a tool compiles in a module that
+    // declares its own `Result`, `Ok`, `Box` or `String` (AR-DM-12).
     let expanded = quote! {
         #input_fn
 
@@ -183,17 +206,21 @@ pub fn strata_tool(attr: TokenStream, item: TokenStream) -> TokenStream {
             fn execute<'a>(
                 &'a self,
                 raw_args: &'a str,
-            ) -> ::std::pin::Pin<
+            ) -> ::core::pin::Pin<
                 ::std::boxed::Box<
-                    dyn ::std::future::Future<Output = Result<String, ::datalium_strata::StrataError>>
-                        + Send
+                    dyn ::core::future::Future<
+                            Output = ::core::result::Result<
+                                ::std::string::String,
+                                ::datalium_strata::StrataError,
+                            >,
+                        > + ::core::marker::Send
                         + 'a,
                 >,
             > {
                 ::datalium_strata::tools::StrataTool::execute_with(
                     self,
                     raw_args,
-                    ::datalium_strata::tools::ToolCallContext::default(),
+                    <::datalium_strata::tools::ToolCallContext as ::core::default::Default>::default(),
                 )
             }
 
@@ -201,31 +228,56 @@ pub fn strata_tool(attr: TokenStream, item: TokenStream) -> TokenStream {
                 &'a self,
                 raw_args: &'a str,
                 ctx: ::datalium_strata::tools::ToolCallContext,
-            ) -> ::std::pin::Pin<
+            ) -> ::core::pin::Pin<
                 ::std::boxed::Box<
-                    dyn ::std::future::Future<Output = Result<String, ::datalium_strata::StrataError>>
-                        + Send
+                    dyn ::core::future::Future<
+                            Output = ::core::result::Result<
+                                ::std::string::String,
+                                ::datalium_strata::StrataError,
+                            >,
+                        > + ::core::marker::Send
                         + 'a,
                 >,
             > {
-                Box::pin(async move {
+                ::std::boxed::Box::pin(async move {
                     // Arguments that don't fit are the caller's mistake: said
                     // in the words both engines use, or serde's when those
                     // explain nothing (design/20).
-                    let parsed_args: #arg_type = ::datalium_strata::serde_json::from_str(raw_args)
-                        .map_err(|e| {
-                            ::datalium_strata::StrataError::ToolArgumentParseFailure(
-                                ::datalium_strata::tools::argument_problems(
-                                    raw_args,
-                                    &<#arg_type as ::datalium_strata::tools::StrataSchema>::json_schema(),
-                                )
-                                .unwrap_or_else(|| e.to_string()),
+                    let parsed_args: #arg_type =
+                        match ::datalium_strata::serde_json::from_str(raw_args) {
+                            ::core::result::Result::Ok(parsed) => parsed,
+                            ::core::result::Result::Err(error) => {
+                                return ::core::result::Result::Err(
+                                    ::datalium_strata::StrataError::ToolArgumentParseFailure(
+                                        ::core::option::Option::unwrap_or_else(
+                                            ::datalium_strata::tools::argument_problems(
+                                                raw_args,
+                                                &<#arg_type as ::datalium_strata::tools::StrataSchema>::json_schema(),
+                                            ),
+                                            || ::std::string::ToString::to_string(&error),
+                                        ),
+                                    ),
+                                );
+                            }
+                        };
+                    // The function's own error reaches the caller, and an
+                    // agent's model, as `tools::__tool` maps it: a
+                    // `StrataError` as it is, a `Display` error as
+                    // `ToolCallFailed` with its text, anything else as
+                    // `ToolExecutionFailure` (design/20).
+                    match #call.await {
+                        ::core::result::Result::Ok(output) => ::core::result::Result::Ok(output),
+                        ::core::result::Result::Err(error) => {
+                            #[allow(unused_imports)]
+                            use ::datalium_strata::tools::__tool::{
+                                ViaDisplay as _, ViaFallback as _, ViaStrataError as _,
+                            };
+                            ::core::result::Result::Err(
+                                (&&&::datalium_strata::tools::__tool::Probe::of(&error))
+                                    .tool_error(#tool_name, error),
                             )
-                        })?;
-                    let output = #call.await.map_err(|_| {
-                        ::datalium_strata::StrataError::ToolExecutionFailure(#tool_name.to_string())
-                    })?;
-                    Ok(output)
+                        }
+                    }
                 })
             }
         }

@@ -406,6 +406,8 @@ Built 2026-10-05 in both engines, in one change, as specified above. The review 
   - Ignoring the hint fails 3 in each.
   - Not capping the hint at `max` fails 1 in each.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `Backoff` is `RetryBackoff` and `Jitter` is `BackoffJitter`, .NET's names; the old names are deprecated aliases.
+
 ## Not built (deliberately out of scope)
 
 - **`LastFailure` across a freeze or cancellation.** If the run stops between the failure and the fallback's completion (the fallback is cancelled, or is a subgraph whose child freezes), a resume re-enters the fallback without it. Keeping it needs a checkpoint field.

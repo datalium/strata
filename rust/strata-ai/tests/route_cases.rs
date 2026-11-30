@@ -144,7 +144,7 @@ fn route(case: &Value, routed: Arc<Mutex<Option<ModelRouteResult>>>) -> (ModelRo
     let health = ModelHealth::new(health_options);
     let mut route = ModelRoute::new("r")
         .with_health(health.clone())
-        .on_routed(move |result| *routed.lock().unwrap() = Some(result.clone()));
+        .with_on_routed(move |result| *routed.lock().unwrap() = Some(result.clone()));
     if let Some(after) = case.get("hedge_after_ms") {
         route = route.with_hedge_after(ms(after));
     }
@@ -175,7 +175,7 @@ fn route(case: &Value, routed: Arc<Mutex<Option<ModelRouteResult>>>) -> (ModelRo
             let reason = reason.to_string();
             candidate = candidate.with_eligible(move |_, _| Err(reason.clone()));
         }
-        route = route.candidate(candidate);
+        route = route.with_candidate(candidate);
     }
     (route, health)
 }

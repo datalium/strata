@@ -18,7 +18,7 @@ use datalium_strata::checkpoint::{
     CancelReason, CheckpointQuery, CheckpointStore, GraphExecutionResult, LeaseAttempt,
     LeaseOptions, LevelSignals, ThreadQuery, ThreadState, ThreadSummary,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::recovery::RecoverOptions;
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
@@ -80,8 +80,8 @@ fn timer_graph() -> Arc<CompiledGraph<Transfer>> {
     )
 }
 
-fn leased(owner: &str) -> RunConfig {
-    RunConfig::new().with_lease(LeaseOptions::new(owner, Duration::from_secs(60)))
+fn leased(owner: &str) -> RunOptions {
+    RunOptions::new().with_lease(LeaseOptions::new(owner, Duration::from_secs(60)))
 }
 
 fn store_of(cloud: &EmulatedCloud) -> Arc<StrataCloudCheckpointStore> {
@@ -244,7 +244,7 @@ async fn a_due_timer_wakes_through_a_resume_on_cloud() {
             "timer-4",
             LevelSignals::due(),
             store.clone(),
-            RunConfig::new(),
+            RunOptions::new(),
         )
         .await;
     assert!(matches!(early, GraphExecutionResult::Failed { .. }));
@@ -294,7 +294,7 @@ async fn recover_stale_leaves_a_held_running_thread_and_recovers_it_once_let_go(
         store.save_under_lease(dead, &lease, None).await.unwrap()
     );
 
-    let options = || RecoverOptions::new().with_config(leased("worker-1"));
+    let options = || RecoverOptions::new().with_run(leased("worker-1"));
     let held = graph
         .recover_stale(store.clone(), Utc::now(), options())
         .await

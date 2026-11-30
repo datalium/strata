@@ -37,7 +37,7 @@ public sealed class McpFixtureTests
     public void A_Result_Becomes_The_Text_Both_Engines_Return(string name)
     {
         var @case = Case("tool-results.json", name);
-        var text = McpResults.Read(Element(@case["result"])).ToText();
+        var text = McpResults.Read(Element(@case["result"])).ToToolText();
         var expected = @case["text"]!.GetValue<string>();
         if (@case["json"]?.GetValue<bool>() == true)
         {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use datalium_strata::checkpoint::{GraphExecutionResult, HumanSignal};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::StateGraph;
 use datalium_strata::history::{ChatMessage, HistoryStore, MessageRole};
 use datalium_strata::prelude::*;

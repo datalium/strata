@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
-use datalium_strata::graph::{Backoff, CompiledGraph, Jitter};
+use datalium_strata::context::RunOptions;
+use datalium_strata::graph::{BackoffJitter, CompiledGraph, RetryBackoff};
 use datalium_strata::schema::Checkpoint;
 use datalium_strata::store::{
     CheckpointStore, CheckpointStoreError, LatestCheckpoint, LeaseAttempt, LeasedSave, ThreadLease,
@@ -19,7 +19,7 @@ use datalium_strata::{BoxFuture, CancellationToken, StrataError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::decisions::{CloudDecision, DecisionQuery, Decisions};
+use crate::decisions::{CloudDecision, CloudDecisionQuery, StrataCloudDecisions};
 use crate::error::{self, CloudError};
 use crate::options::backoff_delay;
 
@@ -68,7 +68,7 @@ impl<S> fmt::Debug for HandledDecision<S> {
 }
 
 type OwnsFn = Arc<dyn Fn(&CloudDecision) -> BoxFuture<'static, bool> + Send + Sync>;
-type RunConfigFn = Arc<dyn Fn(&CloudDecision) -> RunConfig + Send + Sync>;
+type RunConfigFn = Arc<dyn Fn(&CloudDecision) -> RunOptions + Send + Sync>;
 type OnHandledFn<S> = Arc<dyn Fn(&HandledDecision<S>) + Send + Sync>;
 
 /// Resumes the threads a reviewer decided in the Strata Cloud console. A
@@ -90,7 +90,7 @@ type OnHandledFn<S> = Arc<dyn Fn(&HandledDecision<S>) + Send + Sync>;
 pub struct DecisionWorker<S> {
     graph: Arc<CompiledGraph<S>>,
     store: Arc<dyn CheckpointStore>,
-    decisions: Decisions,
+    decisions: StrataCloudDecisions,
     thread_id: Option<String>,
     thread_id_prefix: Option<String>,
     owns: Option<OwnsFn>,
@@ -99,7 +99,7 @@ pub struct DecisionWorker<S> {
     wait: Duration,
     limit: Option<u32>,
     idle_delay: Duration,
-    error_backoff: Backoff,
+    error_backoff: RetryBackoff,
     seen: HashSet<String>,
     seen_order: VecDeque<String>,
     last_round_stale: bool,
@@ -115,7 +115,7 @@ where
     pub fn new(
         graph: Arc<CompiledGraph<S>>,
         store: Arc<dyn CheckpointStore>,
-        decisions: Decisions,
+        decisions: StrataCloudDecisions,
     ) -> Self {
         Self {
             graph,
@@ -129,10 +129,10 @@ where
             wait: Duration::from_secs(25),
             limit: None,
             idle_delay: Duration::from_secs(2),
-            error_backoff: Backoff::new(
+            error_backoff: RetryBackoff::new(
                 Duration::from_secs(1),
                 Duration::from_secs(30),
-                Jitter::Full,
+                BackoffJitter::Full,
             ),
             seen: HashSet::new(),
             seen_order: VecDeque::new(),
@@ -181,7 +181,7 @@ where
     /// in progress.
     pub fn with_run_config(
         mut self,
-        config: impl Fn(&CloudDecision) -> RunConfig + Send + Sync + 'static,
+        config: impl Fn(&CloudDecision) -> RunOptions + Send + Sync + 'static,
     ) -> Self {
         self.run_config = Some(Arc::new(config));
         self
@@ -219,7 +219,7 @@ where
 
     /// The wait after the feed or the store was unavailable. Default 1 s
     /// doubling to 30 s, full jitter.
-    pub fn with_error_backoff(mut self, backoff: Backoff) -> Self {
+    pub fn with_error_backoff(mut self, backoff: RetryBackoff) -> Self {
         self.error_backoff = backoff;
         self
     }
@@ -229,7 +229,7 @@ where
     /// the error backoff), and returns a failure no wait can fix: a `401`,
     /// any other refusal of the feed. Cancelling stops a long-poll or a wait
     /// at once; a resume in progress runs to its end (bound it with
-    /// `RunConfig::with_deadline`).
+    /// `RunOptions::with_deadline`).
     pub async fn run(&mut self, shutdown: CancellationToken) -> Result<(), CloudError> {
         let sleep = self.decisions.options().sleep.clone();
         let mut failures = 0;
@@ -282,7 +282,7 @@ where
         let mut saw_items = false;
         let mut cursor: Option<String> = None;
         loop {
-            let query = DecisionQuery {
+            let query = CloudDecisionQuery {
                 thread_id: self.thread_id.clone(),
                 limit: self.limit,
                 cursor: cursor.clone(),
@@ -517,7 +517,7 @@ impl CheckpointStore for PinnedStore {
         self.inner.save_if_latest(checkpoint, expected_sequence)
     }
 
-    // A resume given `RunConfig::with_lease` holds the thread through the
+    // A resume given `RunOptions::with_lease` holds the thread through the
     // store (design/32-Thread-Leases.md).
     fn try_acquire_lease<'a>(
         &'a self,

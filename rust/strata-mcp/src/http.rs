@@ -29,7 +29,6 @@ pub struct HttpServer {
     endpoint: Url,
     headers: Vec<(String, String)>,
     access_token: Option<AccessTokenHook>,
-    client: Option<reqwest::Client>,
 }
 
 impl HttpServer {
@@ -45,12 +44,11 @@ impl HttpServer {
             endpoint,
             headers: Vec::new(),
             access_token: None,
-            client: None,
         })
     }
 
     /// A header sent on every request, after `Authorization`.
-    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+    pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.push((name.into(), value.into()));
         self
     }
@@ -58,7 +56,7 @@ impl HttpServer {
     /// Called before each request for the bearer token, so a token that
     /// expires is refreshed by the code that owns it. An error fails the
     /// request.
-    pub fn access_token<F, Fut, E>(mut self, hook: F) -> Self
+    pub fn with_access_token<F, Fut, E>(mut self, hook: F) -> Self
     where
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Option<String>, E>> + Send + 'static,
@@ -68,13 +66,6 @@ impl HttpServer {
             let token = hook();
             Box::pin(async move { token.await.map_err(|error| error.to_string()) })
         }));
-        self
-    }
-
-    /// The client to send with (its own redirect policy applies), else one
-    /// of the client's own, which follows no redirects.
-    pub fn client(mut self, client: reqwest::Client) -> Self {
-        self.client = Some(client);
         self
     }
 
@@ -145,10 +136,7 @@ impl HttpLink {
                 }
             }
         }
-        let client = match &server.client {
-            Some(client) => client.clone(),
-            None => own_client()?,
-        };
+        let client = own_client()?;
         Ok(Self {
             inner: Arc::new(Inner {
                 client,

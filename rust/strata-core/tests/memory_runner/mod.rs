@@ -12,9 +12,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
+use datalium_strata::Clock;
 use datalium_strata::memory::{
-    Embedding, MemoryClock, MemoryKey, MemoryPurge, MemoryQuery, MemoryRecord, MemoryRetention,
-    MemorySearch, MemoryStore, MemoryStoreError,
+    Embedding, MemoryKey, MemoryPurge, MemoryQuery, MemoryRecord, MemoryRetention, MemorySearch,
+    MemoryStore, MemoryStoreError,
 };
 use datalium_strata::store::timestamp_text;
 use serde_json::{Map, Value};
@@ -40,7 +41,7 @@ pub fn cases() -> Value {
 /// clock the steps set.
 pub async fn run_cases<F, Fut>(open: F)
 where
-    F: Fn(usize, MemoryClock) -> Fut,
+    F: Fn(usize, Clock) -> Fut,
     Fut: Future<Output = Opened>,
 {
     let cases = cases();
@@ -50,7 +51,7 @@ where
         let name = case["name"].as_str().unwrap();
         let dimensions = case["dimensions"].as_u64().unwrap() as usize;
         let now = Arc::new(Mutex::new(Utc::now()));
-        let clock: MemoryClock = {
+        let clock: Clock = {
             let now = now.clone();
             Arc::new(move || *now.lock().unwrap())
         };
@@ -134,12 +135,12 @@ fn search(value: &Value) -> MemorySearch {
         text(value, "namespace", ""),
         Embedding::new(text(value, "model", ""), vector(&value["vector"])),
     )
-    .tenant(text(value, "tenant", ""));
+    .with_tenant(text(value, "tenant", ""));
     if let Some(limit) = value.get("limit") {
-        search = search.limit(limit.as_u64().unwrap() as usize);
+        search = search.with_limit(limit.as_u64().unwrap() as usize);
     }
     if let Some(min) = value.get("min_similarity") {
-        search = search.min_similarity(min.as_f64().unwrap());
+        search = search.with_min_similarity(min.as_f64().unwrap());
     }
     for id in value
         .get("exclude")
@@ -147,7 +148,7 @@ fn search(value: &Value) -> MemorySearch {
         .into_iter()
         .flatten()
     {
-        search = search.exclude(id.as_str().unwrap());
+        search = search.with_exclude(id.as_str().unwrap());
     }
     for (key, value) in pairs(value.get("metadata")) {
         search = search.with_metadata(key, value);
@@ -157,9 +158,9 @@ fn search(value: &Value) -> MemorySearch {
 
 fn query(value: &Value) -> MemoryQuery {
     let mut query =
-        MemoryQuery::new(text(value, "namespace", "")).tenant(text(value, "tenant", ""));
+        MemoryQuery::new(text(value, "namespace", "")).with_tenant(text(value, "tenant", ""));
     if let Some(limit) = value.get("limit") {
-        query = query.limit(limit.as_u64().unwrap() as usize);
+        query = query.with_limit(limit.as_u64().unwrap() as usize);
     }
     for (key, value) in pairs(value.get("metadata")) {
         query = query.with_metadata(key, value);
@@ -170,13 +171,13 @@ fn query(value: &Value) -> MemoryQuery {
 fn purge(value: &Value) -> MemoryPurge {
     let mut purge = MemoryPurge::new(time_of(&value["older_than"]));
     if let Some(namespace) = value.get("namespace").and_then(Value::as_str) {
-        purge = purge.namespace(namespace);
+        purge = purge.with_namespace(namespace);
     }
     if let Some(tenant) = value.get("tenant").and_then(Value::as_str) {
-        purge = purge.tenant(tenant);
+        purge = purge.with_tenant(tenant);
     }
     if let Some(limit) = value.get("limit") {
-        purge = purge.limit(limit.as_u64().unwrap() as usize);
+        purge = purge.with_limit(limit.as_u64().unwrap() as usize);
     }
     purge
 }
@@ -289,7 +290,7 @@ async fn list_all(
         let page = store.list(&query).await?;
         pages.push(page.records.iter().map(|r| r.id.clone()).collect());
         match page.next_cursor {
-            Some(cursor) => query = query.cursor(cursor),
+            Some(cursor) => query = query.with_cursor(cursor),
             None => return Ok(pages),
         }
         assert!(pages.len() < 100, "a listing that never ends");

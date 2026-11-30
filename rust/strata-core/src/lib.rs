@@ -126,7 +126,13 @@ pub mod wait;
 /// (`design/19-Async-Queryable-Store.md`).
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
-/// Re-exported so callers can cancel a run (`context::RunConfig::with_cancellation`)
+/// A clock: what a store or a host reads the time from, the system clock
+/// (`Arc::new(chrono::Utc::now)`) unless a test gives it another. One type
+/// for every `with_clock` in Strata (`design/52-API-Review-1.0.md`, R7): the
+/// in-memory memory store's, the checkpoint stores' leases, the host's.
+pub type Clock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
+
+/// Re-exported so callers can cancel a run (`context::RunOptions::with_cancellation`)
 /// without depending on `tokio-util` themselves.
 pub use tokio_util::sync::CancellationToken;
 
@@ -139,9 +145,7 @@ pub use tokio_util::sync::CancellationToken;
 pub mod prelude {
     pub use crate::StrataError;
     pub use crate::checkpoint::{GraphExecutionResult, HumanSignal};
-    // `RunConfig` is renamed `RunOptions` before 1.0 (design/52, R7), which
-    // then takes its place here.
-    pub use crate::context::{NodeContext, RunConfig};
+    pub use crate::context::{NodeContext, RunOptions};
     pub use crate::graph::{CompileOptions, CompiledGraph, NodeError, RecoveryPolicy, StateGraph};
     pub use crate::store::CheckpointStore;
     pub use crate::tools::{StrataSchema, StrataTool, ToolCallContext, ToolRegistry};
@@ -226,7 +230,7 @@ pub enum StrataError {
     /// `CheckpointStatus::Failed` checkpoint at `node`, with `error_kind`
     /// `hop_limit` and the last committed state, was persisted before this was
     /// returned; resuming it trips again unless the resume raises the limit
-    /// (`RunConfig::with_max_node_hops`). No recovery policy sees it.
+    /// (`RunOptions::with_max_node_hops`). No recovery policy sees it.
     HopLimitExceeded {
         node: String,
         /// The hops the level had made.
@@ -234,7 +238,7 @@ pub enum StrataError {
         /// The limit in effect.
         limit: u32,
     },
-    /// The run's scheduler (`RunConfig::with_scheduler`) gave it no slot
+    /// The run's scheduler (`RunOptions::with_scheduler`) gave it no slot
     /// (`design/40-Run-Scheduler.md`): `reason` says why, after `waited`. The
     /// run never started: nothing was loaded or written and no run event or
     /// span was made, so the thread is as it was and the call can be made

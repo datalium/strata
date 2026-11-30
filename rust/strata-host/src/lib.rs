@@ -19,12 +19,12 @@
 //!   [`Host::status`] how each driver stands.
 //!
 //! What .NET has and this crate doesn't, because Rust needs neither: a
-//! container to register in ([`RunConfig::with_service`] already carries
+//! container to register in ([`RunOptions::with_service`] already carries
 //! services to nodes), and an instrumentation call (`tracing` and `metrics`
 //! are global facades: install a subscriber and a recorder and Strata's spans
 //! and metrics arrive).
 //!
-//! [`RunConfig::with_service`]: datalium_strata::context::RunConfig::with_service
+//! [`RunOptions::with_service`]: datalium_strata::context::RunOptions::with_service
 
 mod duration;
 mod health;

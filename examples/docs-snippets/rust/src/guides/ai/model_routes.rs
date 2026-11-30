@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use datalium_strata::checkpoint::GraphExecutionResult;
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
 use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind};
 use datalium_strata::prelude::*;
@@ -92,10 +92,10 @@ async fn fail_over_and_see_which_candidate_answered() {
 
     // docs:show
     let triage = ModelRoute::new("triage")
-        .candidate(ModelCandidate::new("primary", northwind).with_model("nw-large"))
-        .candidate(ModelCandidate::new("careful", contoso).with_model("ct-guarded"))
-        .candidate(ModelCandidate::new("terse", fabrikam).with_model("fb-mini"))
-        .candidate(ModelCandidate::new("local", local).with_model("llama-local"))
+        .with_candidate(ModelCandidate::new("primary", northwind).with_model("nw-large"))
+        .with_candidate(ModelCandidate::new("careful", contoso).with_model("ct-guarded"))
+        .with_candidate(ModelCandidate::new("terse", fabrikam).with_model("fb-mini"))
+        .with_candidate(ModelCandidate::new("local", local).with_model("llama-local"))
         // Your rule for a usable answer: here, it must give a reason.
         .with_accept(|response| {
             if response.text().to_lowercase().contains("because") {
@@ -114,7 +114,7 @@ async fn fail_over_and_see_which_candidate_answered() {
             r#"{"cause":"deploy 412","action":"roll it back"}"#,
         )],
     );
-    let route = ModelRoute::new("rca").candidate(ModelCandidate::new("local", analyst));
+    let route = ModelRoute::new("rca").with_candidate(ModelCandidate::new("local", analyst));
     let registry = Arc::new(ToolRegistry::new());
 
     // docs:begin guides/ai/model-routes/use-route
@@ -178,7 +178,7 @@ async fn fail_over_and_see_which_candidate_answered() {
             thread,
             ticket,
             store,
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
 
@@ -244,8 +244,8 @@ async fn hedge_a_slow_candidate() {
 
     // docs:begin guides/ai/model-routes/hedge
     let hedged = ModelRoute::new("hedged")
-        .candidate(ModelCandidate::new("primary", northwind).with_model("nw-large"))
-        .candidate(ModelCandidate::new("local", local).with_model("llama-local"))
+        .with_candidate(ModelCandidate::new("primary", northwind).with_model("nw-large"))
+        .with_candidate(ModelCandidate::new("local", local).with_model("llama-local"))
         .with_hedge_after(Duration::from_secs(2));
     // docs:end guides/ai/model-routes/hedge
 
@@ -274,7 +274,7 @@ async fn choose_candidates_per_request() {
 
     // docs:begin guides/ai/model-routes/eligible
     let plans = ModelRoute::new("plans")
-        .candidate(
+        .with_candidate(
             ModelCandidate::new("frontier", northwind)
                 .with_model("nw-large")
                 // A tenant rule: the run's metadata says the customer's plan.
@@ -287,7 +287,7 @@ async fn choose_candidates_per_request() {
                     }
                 }),
         )
-        .candidate(
+        .with_candidate(
             ModelCandidate::new("local", local)
                 .with_model("llama-local")
                 // A context-size rule: the local model takes short prompts only.
@@ -402,12 +402,12 @@ async fn share_health_between_routes() {
         ModelHealth::new(ModelHealthOptions::new().with_breaker(2, Duration::from_secs(60)));
 
     let diagnose = ModelRoute::new("diagnose")
-        .candidate(ModelCandidate::new("large", large))
-        .candidate(ModelCandidate::new("steady", steady.clone()))
+        .with_candidate(ModelCandidate::new("large", large))
+        .with_candidate(ModelCandidate::new("steady", steady.clone()))
         .with_health(health.clone());
     let summarise = ModelRoute::new("summarise")
-        .candidate(ModelCandidate::new("small", small))
-        .candidate(ModelCandidate::new("steady", steady))
+        .with_candidate(ModelCandidate::new("small", small))
+        .with_candidate(ModelCandidate::new("steady", steady))
         .with_health(health.clone());
     // docs:end guides/ai/model-routes/health
 
@@ -501,9 +501,9 @@ async fn call_a_route_directly() {
     let routed: Arc<Mutex<Option<ModelRouteResult>>> = Arc::default();
     let seen = routed.clone();
     let route = ModelRoute::new("triage")
-        .candidate(ModelCandidate::new("primary", primary))
-        .candidate(ModelCandidate::new("backup", backup))
-        .on_routed(move |result| *seen.lock().unwrap() = Some(result.clone()));
+        .with_candidate(ModelCandidate::new("primary", primary))
+        .with_candidate(ModelCandidate::new("backup", backup))
+        .with_on_routed(move |result| *seen.lock().unwrap() = Some(result.clone()));
 
     let response = route
         .complete(ChatRequest::new(vec![Message::user(
@@ -552,7 +552,7 @@ async fn run(
     metadata: &[(&str, &str)],
 ) -> (GraphExecutionResult<Ticket>, Vec<RunEvent>) {
     let (observer, mut receiver) = RunEventChannel::new();
-    let mut config = RunConfig::new().with_observer(observer);
+    let mut config = RunOptions::new().with_observer(observer);
     for (key, value) in metadata {
         config = config.with_metadata(*key, *value);
     }

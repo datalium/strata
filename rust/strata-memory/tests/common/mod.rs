@@ -240,13 +240,13 @@ pub fn thread_query(json: &Value) -> ThreadQuery {
         }
     }
     if let Some(after) = json["updated_after"].as_str() {
-        query = query.updated_after(parse_timestamp(after).unwrap());
+        query = query.with_updated_after(parse_timestamp(after).unwrap());
     }
     if let Some(before) = json["updated_before"].as_str() {
-        query = query.updated_before(parse_timestamp(before).unwrap());
+        query = query.with_updated_before(parse_timestamp(before).unwrap());
     }
     if let Some(due) = json["due_by"].as_str() {
-        query = query.due_by(parse_timestamp(due).unwrap());
+        query = query.with_due_by(parse_timestamp(due).unwrap());
     }
     if let Some(id) = json["graph_id"].as_str() {
         query = query.with_graph(id);

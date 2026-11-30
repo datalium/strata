@@ -16,7 +16,7 @@ use datalium_strata_memory::InMemoryCheckpointStore;
 use serde::{Deserialize, Serialize};
 
 // docs:begin guides/ai/call-a-model/model-node
-use datalium_strata::graph::{CompiledGraph, Jitter, RecoveryPolicy, StateGraph};
+use datalium_strata::graph::{BackoffJitter, CompiledGraph, RecoveryPolicy, StateGraph};
 use datalium_strata_ai::{ChatClient, Message, ModelNodeOptions, StateGraphAiExt};
 
 fn build_graph(client: Arc<dyn ChatClient>) -> Arc<CompiledGraph<LlmStreamState>> {
@@ -43,7 +43,7 @@ fn build_graph(client: Arc<dyn ChatClient>) -> Arc<CompiledGraph<LlmStreamState>
             RecoveryPolicy::retry(2).with_backoff(
                 Duration::from_secs(1),
                 Duration::from_secs(10),
-                Jitter::Full,
+                BackoffJitter::Full,
             ),
         )
         .add_node("SummarizeAnswer", |state: LlmStreamState| LlmStreamState {

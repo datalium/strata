@@ -16,7 +16,7 @@ use datalium_strata::checkpoint::{
     EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, ThreadEnd, ThreadPage,
     ThreadQuery,
 };
-use datalium_strata::context::RunConfig;
+use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{
     CheckpointPolicy, CompileOptions, CompiledGraph, NodeError, StateGraph,
 };
@@ -24,7 +24,7 @@ use datalium_strata::observability::{RunEvent, RunEventChannel, RunEventKind, Ru
 use datalium_strata::parallel::ParallelBranches;
 use datalium_strata::recovery::RecoverOptions;
 use datalium_strata::scheduler::{
-    AdmissionRequest, NotAdmittedReason, RunScheduler, RunSlot, SchedulerOptions,
+    AdmissionRequest, NotAdmittedReason, RunScheduler, RunSchedulerOptions, RunSlot,
 };
 use datalium_strata::schema::{Checkpoint, CheckpointStatus};
 use datalium_strata::wait::WakeOptions;
@@ -70,7 +70,7 @@ fn approval(options: CompileOptions) -> Arc<CompiledGraph<Work>> {
 }
 
 fn scheduler(max_concurrent: u32, max_queued: u32) -> RunScheduler {
-    RunScheduler::new(SchedulerOptions::new(max_concurrent).with_max_queued(max_queued)).unwrap()
+    RunScheduler::new(RunSchedulerOptions::new(max_concurrent).with_max_queued(max_queued)).unwrap()
 }
 
 /// Takes a slot the way a run elsewhere in the process would.
@@ -192,7 +192,7 @@ async fn a_run_and_a_resume_wait_for_a_slot_before_they_touch_the_store() {
     let scheduler = scheduler(1, 1024);
     let store = Watched::new();
     let graph = approval(CompileOptions::new());
-    let config = RunConfig::new().with_scheduler(scheduler.clone());
+    let config = RunOptions::new().with_scheduler(scheduler.clone());
 
     let holder = hold(&scheduler, None).await;
     let run = {
@@ -242,7 +242,7 @@ async fn every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_beh
     let graph = approval(CompileOptions::new().with_checkpointing(CheckpointPolicy::EveryNode));
     graph.run("waiting", work(&[]), store.inner.clone()).await;
     let events = Arc::new(Events::default());
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_scheduler(scheduler.clone())
         .with_observer(events.clone());
     let _holder = hold(&scheduler, None).await;
@@ -306,7 +306,7 @@ async fn every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_beh
 #[tokio::test]
 async fn every_way_a_run_ends_gives_its_slot_back() {
     let scheduler = scheduler(1, 0);
-    let config = RunConfig::new().with_scheduler(scheduler.clone());
+    let config = RunOptions::new().with_scheduler(scheduler.clone());
     let store: Arc<dyn CheckpointStore> = LeaseStore::new();
     let first = |w: &Work| w.items.first().cloned().unwrap_or_default();
     let graph = Arc::new(
@@ -327,7 +327,7 @@ async fn every_way_a_run_ends_gives_its_slot_back() {
             .unwrap(),
     );
 
-    let run = |id: &'static str, items: &'static [&'static str], config: RunConfig| {
+    let run = |id: &'static str, items: &'static [&'static str], config: RunOptions| {
         let (graph, store) = (graph.clone(), store.clone());
         async move { graph.run_with(id, work(items), store, config).await }
     };
@@ -408,7 +408,7 @@ async fn a_subgraph_a_group_and_a_map_run_in_their_runs_one_slot() {
             "t",
             work(&["x", "y", "z"]),
             LeaseStore::new(),
-            RunConfig::new().with_scheduler(scheduler),
+            RunOptions::new().with_scheduler(scheduler),
         )
         .await;
 
@@ -433,7 +433,7 @@ async fn ending_a_thread_takes_no_slot() {
             "t",
             ThreadEnd::by("alice"),
             store,
-            RunConfig::new().with_scheduler(scheduler),
+            RunOptions::new().with_scheduler(scheduler),
         )
         .await;
 
@@ -456,7 +456,7 @@ async fn a_token_or_a_deadline_ends_a_wait_with_nothing_written() {
     let token = CancellationToken::new();
     let cancelled = {
         let (graph, store) = (graph.clone(), store.clone());
-        let config = RunConfig::new()
+        let config = RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_cancellation(token.clone());
         tokio::spawn(async move { graph.run_with("a", work(&[]), store, config).await })
@@ -471,7 +471,7 @@ async fn a_token_or_a_deadline_ends_a_wait_with_nothing_written() {
     let deadline = (tokio::time::Instant::now() + Duration::from_secs(5)).into_std();
     let late = {
         let (graph, store) = (graph.clone(), store.clone());
-        let config = RunConfig::new()
+        let config = RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_deadline(deadline);
         tokio::spawn(async move { graph.run_with("b", work(&[]), store, config).await })
@@ -487,13 +487,13 @@ async fn a_token_or_a_deadline_ends_a_wait_with_nothing_written() {
 
 #[tokio::test]
 async fn the_tenant_is_the_runs_metadata_and_a_full_tenant_holds_back_only_its_own() {
-    let scheduler = RunScheduler::new(SchedulerOptions::new(4).with_tenant_limit(1)).unwrap();
+    let scheduler = RunScheduler::new(RunSchedulerOptions::new(4).with_tenant_limit(1)).unwrap();
     let store: Arc<dyn CheckpointStore> = LeaseStore::new();
     let graph = approval(CompileOptions::new());
     let holder = hold(&scheduler, Some("acme")).await;
     let spawn = |thread: &'static str, tenant: &'static str| {
         let (graph, store) = (graph.clone(), store.clone());
-        let config = RunConfig::new()
+        let config = RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_metadata("tenant", tenant);
         tokio::spawn(async move { graph.run_with(thread, work(&[]), store, config).await })
@@ -533,7 +533,7 @@ async fn a_higher_priority_run_starts_first() {
     let holder = hold(&scheduler, None).await;
     let spawn = |thread: &'static str, priority: i32| {
         let (graph, store) = (graph.clone(), store.clone());
-        let config = RunConfig::new()
+        let config = RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_priority(priority);
         tokio::spawn(async move { graph.run_with(thread, work(&[thread]), store, config).await })
@@ -560,7 +560,7 @@ async fn the_run_says_how_long_it_queued_on_its_first_event() {
 
     let run = {
         let (graph, store) = (graph.clone(), store.clone());
-        let config = RunConfig::new()
+        let config = RunOptions::new()
             .with_scheduler(scheduler.clone())
             .with_priority(2)
             .with_observer(events);
@@ -586,7 +586,7 @@ async fn the_run_says_how_long_it_queued_on_its_first_event() {
             "plain",
             work(&[]),
             store,
-            RunConfig::new().with_observer(events),
+            RunOptions::new().with_observer(events),
         )
         .await;
     match received.recv().await.unwrap().kind {
@@ -612,7 +612,7 @@ async fn due_timer(store: &Arc<LeaseStore>) -> Arc<CompiledGraph<Work>> {
             "t",
             work(&[]),
             store.clone(),
-            RunConfig::new().with_metadata("tenant", "acme"),
+            RunOptions::new().with_metadata("tenant", "acme"),
         )
         .await;
     graph
@@ -625,7 +625,7 @@ async fn the_wake_driver_skips_a_thread_not_admitted_and_wakes_it_next_round() {
     let graph = due_timer(&store).await;
     let later = chrono::Utc::now() + chrono::Duration::minutes(2);
     let options =
-        || WakeOptions::new().with_config(RunConfig::new().with_scheduler(scheduler.clone()));
+        || WakeOptions::new().with_run(RunOptions::new().with_scheduler(scheduler.clone()));
 
     let holder = hold(&scheduler, None).await;
     let report = graph
@@ -665,7 +665,7 @@ async fn a_drivers_stop_token_ends_its_wait_for_a_slot() {
     let round = {
         let (graph, store) = (graph.clone(), store.clone());
         let options = WakeOptions::new()
-            .with_config(RunConfig::new().with_scheduler(scheduler.clone()))
+            .with_run(RunOptions::new().with_scheduler(scheduler.clone()))
             .with_stop(stop.clone());
         tokio::spawn(async move { graph.wake_due_with(store, later, options).await })
     };
@@ -707,7 +707,7 @@ async fn the_recovery_driver_skips_a_thread_not_admitted() {
             RecoverOptions::new()
                 .with_stale_after(Duration::from_secs(1))
                 .with_match_graph(false)
-                .with_config(RunConfig::new().with_scheduler(scheduler.clone())),
+                .with_run(RunOptions::new().with_scheduler(scheduler.clone())),
         )
         .await
         .unwrap();
@@ -741,14 +741,14 @@ async fn admissions_and_waits_are_counted_by_outcome() {
     std::sync::LazyLock::force(&SNAPSHOTTER);
 
     let scheduler = RunScheduler::new(
-        SchedulerOptions::new(1)
+        RunSchedulerOptions::new(1)
             .with_max_queued(0)
             .with_name("metrics-scheduler"),
     )
     .unwrap();
     let graph = approval(CompileOptions::new());
     let store: Arc<dyn CheckpointStore> = LeaseStore::new();
-    let config = || RunConfig::new().with_scheduler(scheduler.clone());
+    let config = || RunOptions::new().with_scheduler(scheduler.clone());
     graph
         .run_with("a", work(&[]), store.clone(), config())
         .await;

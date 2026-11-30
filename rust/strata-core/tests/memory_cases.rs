@@ -64,7 +64,10 @@ async fn a_match_carries_the_whole_record() {
     store.upsert(record.clone()).await.unwrap();
 
     let matches = store
-        .search(&MemorySearch::new("incidents", Embedding::new("m", vec![2.0, 2.0])).tenant("acme"))
+        .search(
+            &MemorySearch::new("incidents", Embedding::new("m", vec![2.0, 2.0]))
+                .with_tenant("acme"),
+        )
         .await
         .unwrap();
     assert_eq!(matches.len(), 1);

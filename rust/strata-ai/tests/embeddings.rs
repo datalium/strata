@@ -14,7 +14,7 @@ use std::time::Duration;
 use common::{Answer, RawServer, ScriptedEmbedder};
 use datalium_strata::StrataError;
 use datalium_strata::checkpoint::{CheckpointStore, GraphExecutionResult};
-use datalium_strata::context::{NodeContext, RunConfig};
+use datalium_strata::context::{NodeContext, RunOptions};
 use datalium_strata::graph::{NodeError, StateGraph};
 use datalium_strata::memory::{InMemoryMemoryStore, MemoryKey, MemoryStore};
 use datalium_strata::observability::{ModelCallResult, RunEvent, RunEventChannel, RunEventKind};
@@ -114,7 +114,7 @@ async fn embed_in_a_run(
             "embed",
             true,
             store(),
-            RunConfig::new().with_observer(observer),
+            RunOptions::new().with_observer(observer),
         )
         .await;
     let events = drain(events).await;
@@ -278,7 +278,7 @@ async fn a_cancelled_run_records_the_call_cancelled() {
     };
     let (observer, events) = RunEventChannel::new();
     let token = datalium_strata::CancellationToken::new();
-    let config = RunConfig::new()
+    let config = RunOptions::new()
         .with_observer(observer)
         .with_cancellation(token.clone());
 

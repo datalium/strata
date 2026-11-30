@@ -268,6 +268,8 @@ Recommendations are in bold; the build will follow each unless review changes it
 - **Not built:** the live opt-in route tests listed under "Tests". Neither engine has a dedicated test of the `strata.model.breaker.transitions` and `strata.route.hedges` metrics. The breaker's states are covered by the shared cases through `Snapshot()`.
 - **The package smoke app's model node** goes through a two-candidate route whose first candidate refuses the connection.
 
+**The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** `ModelRoute::candidate` and `on_routed` are `with_candidate` and `with_on_routed`, as every other setter of the route is named, and `ModelCallInfo::with_route_candidate` is `with_candidate` (.NET's `Candidate`); the old names are deprecated forwards.
+
 ---
 
 ## Not built (deliberately out of scope)

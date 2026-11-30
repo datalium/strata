@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use datalium_strata::graph::{CheckpointPolicy, CompileOptions, CompiledGraph, StateGraph};
 use datalium_strata::store::{CheckpointQuery, ThreadQuery, ThreadState};
 use datalium_strata_host::StrataSettings;
-use datalium_strata_memory::{GroupCommit, SqliteCheckpointStore, SqliteStoreOptions};
+use datalium_strata_memory::{GroupCommitOptions, SqliteCheckpointStore, SqliteStoreOptions};
 use serde::{Deserialize, Serialize};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -22,7 +22,7 @@ async fn open() -> TestResult {
     use std::sync::Arc;
 
     use datalium_strata_memory::{
-        GroupCommit, SqliteCheckpointStore, SqliteHistoryStore, SqliteStoreOptions,
+        GroupCommitOptions, SqliteCheckpointStore, SqliteHistoryStore, SqliteStoreOptions,
     };
 
     let path = "strata.db";
@@ -31,7 +31,7 @@ async fn open() -> TestResult {
     // docs:show
     let checkpoints = Arc::new(SqliteCheckpointStore::open_with(
         path,
-        SqliteStoreOptions::new().with_group_commit(GroupCommit::new()),
+        SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
     )?);
     let history = SqliteHistoryStore::open(path)?;
     // docs:end guides/persistence/sqlite/open
@@ -85,7 +85,7 @@ async fn many_threads() -> TestResult {
     let file = TempFile::new();
     let checkpoints = Arc::new(SqliteCheckpointStore::open_with(
         file.path(),
-        SqliteStoreOptions::new().with_group_commit(GroupCommit::new()),
+        SqliteStoreOptions::new().with_group_commit(GroupCommitOptions::new()),
     )?);
     let graph = Arc::new(build());
 
@@ -179,7 +179,7 @@ async fn read_only() -> TestResult {
     use std::sync::Arc;
 
     use datalium_strata_memory::{
-        FileSystemBlobStore, Offload, SqliteCheckpointStore, SqliteStoreOptions,
+        FileSystemCheckpointBlobStore, OffloadOptions, SqliteCheckpointStore, SqliteStoreOptions,
     };
 
     let path = "strata.db";
@@ -189,8 +189,9 @@ async fn read_only() -> TestResult {
     let blobs = blobs_dir.to_str().unwrap_or(blobs);
     // docs:show
     // Where the application puts offloaded values. The write options have no effect here.
-    let options = SqliteStoreOptions::new()
-        .with_offload(Offload::new().with_blobs(Arc::new(FileSystemBlobStore::new(blobs))));
+    let options = SqliteStoreOptions::new().with_offload(
+        OffloadOptions::new().with_blobs(Arc::new(FileSystemCheckpointBlobStore::new(blobs))),
+    );
     let store = SqliteCheckpointStore::open_read_only(path, options)?;
     // docs:end guides/persistence/sqlite/read-only
 
@@ -208,8 +209,10 @@ async fn read_only() -> TestResult {
     let no_blobs = blobs_dir.join("missing");
     let refused = SqliteCheckpointStore::open_read_only(
         path,
-        SqliteStoreOptions::new()
-            .with_offload(Offload::new().with_blobs(Arc::new(FileSystemBlobStore::new(&no_blobs)))),
+        SqliteStoreOptions::new().with_offload(
+            OffloadOptions::new()
+                .with_blobs(Arc::new(FileSystemCheckpointBlobStore::new(&no_blobs))),
+        ),
     )
     .err()
     .expect("a missing blob directory is refused");
