@@ -4505,14 +4505,52 @@ mod tests {
             .unwrap();
 
         let store = Arc::new(TestStore::default());
-        match graph.run("thread", 1, store.clone()).await {
-            GraphExecutionResult::Failed {
-                error: StrataError::NoMatchingEdge(node),
-                ..
-            } => {
-                assert_eq!(node, "A");
+        let GraphExecutionResult::Failed { error, .. } =
+            graph.run("thread", 1, store.clone()).await
+        else {
+            panic!("expected Failed(NoMatchingEdge)");
+        };
+        assert!(
+            matches!(&error, StrataError::NoMatchingEdge(node) if node == "A"),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "no outgoing edge condition matched for node 'A'"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_routing_gap_at_a_boundary_or_a_wait_fails_before_anything_is_frozen() {
+        // STRATA-SPEC-006, section 5, rule 4: a boundary or a wait routes when
+        // it freezes, and no match fails the run with nothing frozen.
+        for wait in [false, true] {
+            let graph = if wait {
+                StateGraph::<i32>::new().add_wait_for_event("A", "approved")
+            } else {
+                StateGraph::<i32>::new()
+                    .add_node("A", |s: i32| s)
+                    .add_interrupt_boundary("A")
             }
-            _ => panic!("expected Failed(NoMatchingEdge)"),
+            .add_node("B", |s: i32| s)
+            .add_conditional_edge("A", "B", |_: &i32| false)
+            .compile()
+            .unwrap();
+
+            let store = Arc::new(TestStore::default());
+            let GraphExecutionResult::Failed { error, .. } = graph.run("t", 1, store.clone()).await
+            else {
+                panic!("expected Failed(NoMatchingEdge)");
+            };
+            assert!(
+                matches!(&error, StrataError::NoMatchingEdge(node) if node == "A"),
+                "{error:?}"
+            );
+            assert_eq!(
+                error.to_string(),
+                "no outgoing edge condition matched for node 'A'"
+            );
+            assert!(store.load("t").unwrap().is_none(), "nothing was frozen");
         }
     }
 

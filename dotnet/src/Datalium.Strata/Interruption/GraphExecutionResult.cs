@@ -5,8 +5,9 @@ namespace Datalium.Strata.Interruption;
 /// <summary>
 /// Mirrors <c>rust/strata-core/src/checkpoint.rs</c>'s <c>GraphExecutionResult&lt;S&gt;</c> enum
 /// as a closed record hierarchy (the private constructor prevents external subclassing, so a
-/// <c>switch</c> over the nested records is exhaustive in practice). <see cref="NodeFailed"/>
-/// refines <see cref="Failed"/>, so code that only matches <see cref="Failed"/> still catches it.
+/// <c>switch</c> over the nested records is exhaustive in practice). <see cref="NodeFailed"/>,
+/// <see cref="NoMatchingEdge"/>, <see cref="HopLimitExceeded"/> and <see cref="NotAdmitted"/> refine
+/// <see cref="Failed"/>, so code that only matches <see cref="Failed"/> still catches them.
 /// </summary>
 public abstract record GraphExecutionResult<TState>
 {
@@ -46,6 +47,16 @@ public abstract record GraphExecutionResult<TState>
     /// <paramref name="Attempts"/> counts every attempt including the first.
     /// </summary>
     public sealed record NodeFailed(string Node, int Attempts, string Message) : Failed(Message);
+
+    /// <summary>
+    /// <paramref name="Node"/> committed, it has outgoing edges, and none of them matched its state: a routing
+    /// gap, which compiling can't catch because it depends on the state (FR-SG-02). Also returned when a boundary
+    /// or a wait node finds no edge as it freezes, before anything is frozen. Nothing records it in a run that
+    /// isn't durable; a durable run saves a <c>failed</c> checkpoint in place of its last <c>running</c> one, so a
+    /// resume runs the node again. Rust's <c>StrataError::NoMatchingEdge</c>.
+    /// </summary>
+    public sealed record NoMatchingEdge(string Node)
+        : Failed($"no outgoing edge condition matched for node '{Node}'");
 
     /// <summary>
     /// The loop circuit breaker tripped (<c>design/24-Loop-Circuit-Breaker.md</c>): the graph was about to
