@@ -7,6 +7,7 @@
 //! the two in step.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -541,6 +542,106 @@ async fn a_race_inside_a_subgraph_reports_under_the_subgraph() {
     let lines = ends(&events);
     assert!(lines.contains(&"decided Rca/Race first_success met [openai]".to_string()));
     assert!(lines.contains(&"completed Rca/Race/local Cancelled LostRace".to_string()));
+}
+
+// The predicate (STRATA-SPEC-006, section 8, rule 4).
+
+/// Answers with `confidence` as soon as it is started, without waiting.
+fn answers_now(name: &'static str, confidence: i32) -> Handler {
+    Box::new(move |mut job, _ctx| {
+        job.n = confidence;
+        job.trail.push(name.to_string());
+        Box::pin(std::future::ready(Ok(job)))
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_predicate_is_asked_once_per_success_until_the_join_is_decided_and_never_after() {
+    let tokens = Tokens::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = asked.clone();
+    // Three answers are ready before the group looks: `low` doesn't match,
+    // `high` decides, and `higher` has settled by the time the group gives up.
+    let graph = race(
+        branches(vec![
+            ("low", answers_now("low", 50)),
+            ("high", answers_now("high", 95)),
+            ("higher", answers_now("higher", 99)),
+            ("slow", hangs("slow", &tokens)),
+        ]),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(move |j: &Job| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            j.n >= 90
+        })),
+        seen.clone(),
+    );
+
+    let (result, events) = run(&graph, Arc::default()).await;
+
+    assert_eq!(completed(result).trail, ["high"]);
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        statuses(&seen.lock().unwrap()[0]),
+        [
+            BranchStatus::Succeeded,
+            BranchStatus::Succeeded,
+            BranchStatus::Succeeded,
+            BranchStatus::Cancelled
+        ]
+    );
+    assert_eq!(
+        ends(&events),
+        [
+            "completed Race/low Succeeded",
+            "completed Race/high Succeeded",
+            "decided Race first_matching met [high]",
+            "completed Race/higher Succeeded",
+            "completed Race/slow Cancelled LostRace",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_predicate_that_fails_as_a_bug_propagates_after_every_branch_completes() {
+    let tokens = Tokens::default();
+    let graph = race(
+        branches(vec![
+            ("first", answers_now("first", 50)),
+            ("second", hangs("second", &tokens)),
+            ("third", hangs("third", &tokens)),
+        ]),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(|_: &Job| -> bool {
+            panic!("the predicate has a bug")
+        })),
+        Arc::default(),
+    );
+    let (observer, events) = RunEventChannel::new();
+
+    let run = tokio::spawn(async move {
+        graph
+            .run_with(
+                "t",
+                job(),
+                Arc::new(TestStore::default()),
+                RunOptions::new().with_observer(observer),
+            )
+            .await
+    });
+
+    let bug = run.await.unwrap_err().into_panic();
+    assert_eq!(bug.downcast_ref::<&str>(), Some(&"the predicate has a bug"));
+    assert_eq!(
+        story(&drain(events).await),
+        [
+            "started Race/first",
+            "started Race/second",
+            "started Race/third",
+            "completed Race/first Succeeded",
+            "completed Race/second Cancelled",
+            "completed Race/third Cancelled",
+        ]
+    );
 }
 
 // The join in the definition.

@@ -880,11 +880,16 @@ where
                 if let Some(scope) = scope {
                     scope.completed(BranchResult::Succeeded, None, None);
                 }
-                let counts = match &self.settings.join.predicate {
-                    Some(predicate) => predicate(&state),
-                    None => true,
-                };
-                if !self.decided && counts {
+                // The predicate is asked only until the join is decided: a
+                // success after that counts for nothing.
+                if !self.decided
+                    && self
+                        .settings
+                        .join
+                        .predicate
+                        .as_ref()
+                        .is_none_or(|predicate| predicate(&state))
+                {
                     self.counted += 1;
                     self.deciding.push(index);
                 }

@@ -271,7 +271,7 @@ internal static class FanOutRunner
             {
                 case BranchStatus.Succeeded:
                     scopes[index]!.Completed(BranchResult.Succeeded, error: null);
-                    if (!decided && (join.Predicate is not { } predicate || predicate(settled.State!)))
+                    if (!decided && Counts(settled.State!))
                     {
                         counted++;
                         deciding.Add(index);
@@ -287,6 +287,28 @@ internal static class FanOutRunner
                 default:
                     scopes[index]!.Completed(BranchResult.Cancelled, error: null);
                     break;
+            }
+        }
+
+        // Whether a success counts towards the join: asked only until the join is decided. A predicate that
+        // throws ends the fan-out: every branch that started is completed first, then the exception propagates,
+        // a NodeException as the fan-out's failure and anything else as the bug it is.
+        bool Counts(TResult state)
+        {
+            if (join.Predicate is not { } predicate)
+            {
+                return true;
+            }
+
+            try
+            {
+                return predicate(state);
+            }
+            catch
+            {
+                decided = true;
+                GiveUp(reason: null);
+                throw;
             }
         }
 

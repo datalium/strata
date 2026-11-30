@@ -324,6 +324,97 @@ public class GroupJoinTests
         Assert.Contains("completed Rca/Race/local Cancelled LostRace", story);
     }
 
+    // The predicate (STRATA-SPEC-006, section 8, rule 4).
+
+    [Fact]
+    public async Task The_Predicate_Is_Asked_Once_Per_Success_Until_The_Join_Is_Decided_And_Never_After()
+    {
+        var cancelled = new ConcurrentQueue<string>();
+        var seen = new ConcurrentQueue<BranchOutcomes<Job>>();
+        var asked = 0;
+
+        // Three answers are ready before the group looks: `low` doesn't match, `high` decides, and `higher` has
+        // settled by the time the group gives up.
+        var graph = Race(
+            new ParallelBranches<Job>()
+                .Branch("low", Answers("low", 50))
+                .Branch("high", Answers("high", 95))
+                .Branch("higher", Answers("higher", 99))
+                .Branch("slow", Hangs("slow", cancelled)),
+            new ParallelGroupOptions<Job>
+            {
+                Join = JoinPolicy<Job>.FirstMatching(j =>
+                {
+                    Interlocked.Increment(ref asked);
+                    return j.N >= 90;
+                }),
+            },
+            seen);
+
+        var (result, events) = await Run(graph);
+
+        Assert.Equal(["high"], Completed(result).Trail);
+        Assert.Equal(2, asked);
+        Assert.Equal(
+            [BranchStatus.Succeeded, BranchStatus.Succeeded, BranchStatus.Succeeded, BranchStatus.Cancelled],
+            Assert.Single(seen).Select(o => o.Status));
+        Assert.Equal(
+            [
+                "completed Race/low Succeeded",
+                "completed Race/high Succeeded",
+                "decided Race first_matching met [high]",
+                "completed Race/higher Succeeded",
+                "completed Race/slow Cancelled LostRace",
+            ],
+            Story(events).Where(line => !line.StartsWith("started", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_Predicate_That_Fails_As_A_Bug_Propagates_After_Every_Branch_Completes()
+    {
+        var cancelled = new ConcurrentQueue<string>();
+        var graph = Race(
+            new ParallelBranches<Job>()
+                .Branch("first", Answers("first", 50))
+                .Branch("second", Hangs("second", cancelled))
+                .Branch("third", Hangs("third", cancelled)),
+            new ParallelGroupOptions<Job>
+            {
+                Join = JoinPolicy<Job>.FirstMatching(_ => throw new InvalidOperationException("the predicate has a bug")),
+            },
+            new ConcurrentQueue<BranchOutcomes<Job>>());
+
+        var (bug, events) = await RunToBug(graph);
+
+        Assert.Equal("the predicate has a bug", Assert.IsType<InvalidOperationException>(bug).Message);
+        Assert.Equal(
+            [
+                "started Race/first",
+                "started Race/second",
+                "started Race/third",
+                "completed Race/first Succeeded",
+                "completed Race/second Cancelled",
+                "completed Race/third Cancelled",
+            ],
+            Story(events));
+    }
+
+    /// <summary>Runs <paramref name="graph"/>, which must throw: the exception, and the run's events.</summary>
+    private static async Task<(Exception Bug, List<RunEvent> Events)> RunToBug(CompiledGraph<Job> graph)
+    {
+        var channel = new RunEventChannel();
+        var bug = await Record.ExceptionAsync(() =>
+            graph.RunAsync("t", NewJob(), new InMemoryCheckpointStore(), new RunOptions { Observer = channel }).WaitAsync(Patience));
+        Assert.NotNull(bug);
+        var events = new List<RunEvent>();
+        await foreach (var e in channel.Reader.ReadAllAsync().WithCancellation(new CancellationTokenSource(Patience).Token))
+        {
+            events.Add(e);
+        }
+
+        return (bug, events);
+    }
+
     // The join in the definition.
     private static string Fixtures(string folder, [CallerFilePath] string sourceFilePath = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(sourceFilePath)!, "..", "..", "..", "schema", "fixtures", folder));
