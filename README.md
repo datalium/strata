@@ -39,7 +39,7 @@ dotnet add package Datalium.Strata.Hosting --version 0.9.0
 cargo add datalium-strata@0.9.0 datalium-strata-memory@0.9.0
 ```
 
-**The `strata` CLI:** download the binary for your platform from the [latest release](https://github.com/datalium/strata/releases) (`strata-linux-x64`, `strata-macos-x64` or `strata-windows-x64.exe`) and check it against `SHA256SUMS.txt`. There is no ARM64 build yet.
+**The `strata` CLI:** download the binary for your platform from the [latest release](https://github.com/datalium/strata/releases) (`strata-linux-x64`, `strata-linux-arm64`, `strata-macos-x64`, `strata-macos-arm64` or `strata-windows-x64.exe`) and check it against `SHA256SUMS.txt`. Each is one statically linked file with nothing to install beside it: the Linux binaries are built with musl and need no glibc, so they run on any distribution, Alpine included; the Windows binary needs no Visual C++ runtime; the macOS binaries link only the system's own libraries.
 
 The [Installation](https://strata.datalium.dev/start-here/installation/) page lists every package and crate.
 
