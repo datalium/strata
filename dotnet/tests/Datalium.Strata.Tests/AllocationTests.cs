@@ -1,6 +1,8 @@
+using Datalium.Strata.Benchmarks;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Storage;
+using Datalium.Strata.Tools;
 using Xunit.Abstractions;
 
 namespace Datalium.Strata.Tests;
@@ -103,4 +105,48 @@ public sealed class AllocationTests(ITestOutputHelper output)
     private const double NodeLimit = 760;
 
     private const double BranchLimit = 740;
+
+    /// <summary>The bytes one <paramref name="call"/> allocates once the process is warm: the fewest of five.</summary>
+    private static async Task<long> Allocated(Func<Task<string>> call)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            await call();
+        }
+
+        var fewest = long.MaxValue;
+        for (var i = 0; i < 5; i++)
+        {
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            var result = await call();
+            fewest = Math.Min(fewest, GC.GetTotalAllocatedBytes(precise: true) - before);
+            Assert.NotNull(result);
+        }
+
+        return fewest;
+    }
+
+    [Fact]
+    public async Task A_Tool_Call_Allocates_Only_What_It_Uses()
+    {
+        // add through its generated dispatch, and through a registry (design/37-Benchmarks.md, "Tool dispatch").
+        // The tool completes at once, so the call stays on the test's thread. Nothing listens: no
+        // ActivityListener, no MeterListener.
+        IStrataToolProvider tools = new BenchTools();
+        var registry = BenchTools.Registry();
+        var generated = await Allocated(() => tools.DispatchToolAsync("add", BenchTools.AddJson));
+        var dispatched = await Allocated(() => registry.DispatchToolAsync("add", BenchTools.AddJson));
+        output.WriteLine($"add: {generated} bytes generated, {dispatched} bytes through a registry");
+
+        Assert.True(generated <= GeneratedLimit, $"a generated call of add allocated {generated} bytes; the limit is {GeneratedLimit}");
+        Assert.True(dispatched <= RegistryLimit, $"a registry dispatch of add allocated {dispatched} bytes; the limit is {RegistryLimit}");
+    }
+
+    // On .NET 10 a generated call of add allocates 456 bytes (its state machine and task, the arguments record, the
+    // result and its {"result":…} text) and a registry dispatch 1,000 (the generated call, a call id, the context
+    // copies, the call and its chain). The limits leave room for the runtime to change by a few dozen bytes, not for
+    // another copy of the context (72 bytes or more) or a string built for nobody.
+    private const long GeneratedLimit = 480;
+
+    private const long RegistryLimit = 1040;
 }

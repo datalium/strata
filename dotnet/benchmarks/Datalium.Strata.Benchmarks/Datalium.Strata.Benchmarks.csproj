@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Datalium.Strata\Datalium.Strata.csproj" />
     <ProjectReference Include="..\..\src\Datalium.Strata.Storage\Datalium.Strata.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Datalium.Strata.SourceGenerators\Datalium.Strata.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

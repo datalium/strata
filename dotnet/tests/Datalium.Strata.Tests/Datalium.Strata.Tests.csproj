@@ -40,6 +40,7 @@
          tests that check them need neither that project nor BenchmarkDotNet. -->
     <Compile Include="..\..\benchmarks\Datalium.Strata.Benchmarks\Scenarios.cs" Link="Benchmarks\Scenarios.cs" />
     <Compile Include="..\..\benchmarks\Datalium.Strata.Benchmarks\Stats.cs" Link="Benchmarks\Stats.cs" />
+    <Compile Include="..\..\benchmarks\Datalium.Strata.Benchmarks\BenchTools.cs" Link="Benchmarks\BenchTools.cs" />
     <!-- The MCP fixture server's script, run in memory and behind Kestrel by the MCP tests (design/50-MCP-Client.md). -->
     <Compile Include="..\Datalium.Strata.McpFixtureServer\FixtureServer.cs" Link="Mcp\FixtureServer.cs" />
   </ItemGroup>

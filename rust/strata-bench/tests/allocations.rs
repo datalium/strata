@@ -7,15 +7,21 @@
 //!
 //!   cargo test -p strata-bench --test allocations -- --nocapture   # prints the counts
 //!
-//! One test in a binary of its own: the counter is the process's allocator.
+//! A binary of its own, whose tests take turns: the counter is the process's
+//! allocator.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use datalium_strata::graph::{CompileOptions, CompiledGraph};
 use datalium_strata::store::CheckpointStore;
+use datalium_strata::tools::StrataTool;
+use strata_bench::tools::{ADD_JSON, AddTool, registry};
 use strata_bench::{Handler, LatestOnlyStore, Work, completed, group, linear, work};
+
+/// Held by each test while it counts, so the other doesn't add to its count.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 struct Counting;
 
@@ -73,6 +79,7 @@ async fn allocations_of(graph: &CompiledGraph<Work>, store: &Arc<dyn CheckpointS
 
 #[test]
 fn a_node_allocates_almost_nothing() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -139,3 +146,69 @@ fn a_node_allocates_almost_nothing() {
 /// outcome. The limit leaves room for a dependency to change by one, not for
 /// a token, a second box or another copy of its name per branch.
 const PER_BRANCH_LIMIT: f64 = 8.0;
+
+/// The allocations one call `call` makes once the process is warm: the fewest
+/// of five.
+async fn allocations_of_call<F, Fut>(call: F) -> u64
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = String>,
+{
+    for _ in 0..50 {
+        call().await;
+    }
+    let mut fewest = u64::MAX;
+    for _ in 0..5 {
+        ALLOCATIONS.store(0, Ordering::SeqCst);
+        COUNTING.store(true, Ordering::SeqCst);
+        let result = call().await;
+        COUNTING.store(false, Ordering::SeqCst);
+        drop(result);
+        fewest = fewest.min(ALLOCATIONS.load(Ordering::SeqCst));
+    }
+    fewest
+}
+
+#[test]
+fn a_tool_call_allocates_only_what_it_uses() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let registry = registry();
+
+    // `add` through its `#[strata_tool]` handle, and through a registry
+    // (design/37-Benchmarks.md, "Tool dispatch"). Nothing listens: no tracing
+    // subscriber, no metrics recorder.
+    let (generated, dispatched) = runtime.block_on(async {
+        (
+            allocations_of_call(|| async { AddTool.execute(ADD_JSON).await.unwrap() }).await,
+            allocations_of_call(|| async { registry.dispatch("add", ADD_JSON).await.unwrap() })
+                .await,
+        )
+    });
+    println!("add: {generated} allocations generated, {dispatched} through a registry");
+    assert!(
+        generated <= GENERATED_LIMIT,
+        "a generated call of add made {generated} allocations; the limit is {GENERATED_LIMIT}"
+    );
+    assert!(
+        dispatched <= REGISTRY_LIMIT,
+        "a registry dispatch of add made {dispatched} allocations; the limit is {REGISTRY_LIMIT}"
+    );
+}
+
+/// The allocations a call of `add` through its generated handle may make. It
+/// makes 5: its boxed future, the empty context's two maps and its token, and
+/// the result. The limit leaves room for a dependency to change by one, not
+/// for a string per call.
+const GENERATED_LIMIT: u64 = 6;
+
+/// The allocations a registry dispatch of `add` may make. It makes 16: the
+/// generated call's 5, the call id (a `String`, then an `Arc<str>` in the
+/// context and another in the call's scope), copies of the name for the scope,
+/// the call and two metric labels, the call's arguments, the two metric keys'
+/// label lists, and the chain's boxed future. The limit leaves room for a
+/// dependency to change by one.
+const REGISTRY_LIMIT: u64 = 17;

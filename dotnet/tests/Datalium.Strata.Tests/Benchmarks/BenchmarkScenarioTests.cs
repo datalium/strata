@@ -1,17 +1,19 @@
+using System.Text.Json;
 using Datalium.Strata.Benchmarks;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Streaming;
+using Datalium.Strata.Tools;
 using CheckpointStatus = Datalium.Strata.Interruption.CheckpointStatus;
 
 namespace Datalium.Strata.Tests.Benchmarks;
 
 /// <summary>
-/// Mirrors the tests in <c>rust/strata-bench/src/lib.rs</c> and <c>stats.rs</c>
+/// Mirrors the tests in <c>rust/strata-bench/src/lib.rs</c>, <c>stats.rs</c> and <c>tools.rs</c>
 /// (<c>design/37-Benchmarks.md</c>, SG-27): each benchmark scenario does what a number about it claims. The
 /// scenarios are compiled into this project from <c>dotnet/benchmarks/Datalium.Strata.Benchmarks</c>
-/// (<c>Scenarios.cs</c>, <c>Stats.cs</c>), so the tests don't depend on BenchmarkDotNet. Keep the two in
-/// step.
+/// (<c>Scenarios.cs</c>, <c>Stats.cs</c>, <c>BenchTools.cs</c>), so the tests don't depend on BenchmarkDotNet.
+/// Keep the two in step.
 /// </summary>
 public class BenchmarkScenarioTests
 {
@@ -119,6 +121,42 @@ public class BenchmarkScenarioTests
         Assert.Equal(CheckpointStatus.Interrupted, checkpoint.Status);
         Assert.Equal("approve", checkpoint.SuspendedNode);
         Assert.True(checkpoint.ToWireJson().ToJsonString().Length > Scenarios.PayloadBytes);
+    }
+
+    [Fact]
+    public async Task Every_level_of_tool_dispatch_gives_the_direct_calls_answer()
+    {
+        var (tools, plain, layered) = (new BenchTools(), BenchTools.Registry(), BenchTools.RegistryWithMiddleware());
+        Assert.Equal("6.75", await Direct("add", BenchTools.AddJson));
+        Assert.Equal("52.5", await Direct("quote", BenchTools.QuoteJson));
+        var bound = JsonSerializer.Deserialize<QuoteArguments>(BenchTools.QuoteJson, BenchTools.ArgumentOptions)!;
+        Assert.Equal(12.5, bound.unitPrice);
+        Assert.Equal("leave it at the back door", bound.note);
+
+        foreach (var (name, json) in BenchTools.Shapes)
+        {
+            var expected = await Direct(name, json);
+
+            // The generated code returns {"result":…}; the Rust tool returns the text itself.
+            Assert.Equal(expected, Unwrapped(await ((IStrataToolProvider)tools).DispatchToolAsync(name, json)));
+            Assert.Equal(expected, Unwrapped(await plain.DispatchToolAsync(name, json)));
+            Assert.Equal(expected, Unwrapped(await layered.DispatchToolAsync(name, json)));
+        }
+
+        static Task<string> Direct(string name, string json)
+        {
+            if (name == "add")
+            {
+                var add = JsonSerializer.Deserialize<AddArguments>(json, BenchTools.ArgumentOptions)!;
+                return BenchTools.AddAsync(add.a, add.b);
+            }
+
+            var quote = JsonSerializer.Deserialize<QuoteArguments>(json, BenchTools.ArgumentOptions)!;
+            return BenchTools.QuoteAsync(quote.customer, quote.sku, quote.quantity, quote.unitPrice, quote.express, quote.note);
+        }
+
+        static string Unwrapped(string result) =>
+            JsonDocument.Parse(result).RootElement.GetProperty("result").GetString()!;
     }
 
     [Fact]
