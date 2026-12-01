@@ -7,7 +7,7 @@ Strata `0.9.0` is a stable release (see the [README](README.md#what-090-means)).
 ## What you need
 
 - The **.NET 10 SDK**.
-- **Rust** 1.88 or later, with `rustfmt` and `clippy` (`rustup component add rustfmt clippy`).
+- **Rust** 1.88 or later, with `rustfmt` and `clippy` (`rustup component add rustfmt clippy`). `rust/` picks each dependency's newest version, which can need a newer Rust than 1.88. On an older Rust, set `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback` before Cargo first resolves `rust/` (or delete `rust/Cargo.lock` and build again), and Cargo picks versions your Rust supports. CI checks every crate and the CLI on 1.88 this way.
 - **Docker**, only if you want to run the Postgres and Redis store tests.
 
 ## Build and test

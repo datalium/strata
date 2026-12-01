@@ -75,7 +75,7 @@ A thread outlives a deployment: a checkpoint written today may be resumed by nex
 | | Supported | Notes |
 |:--|:--|:--|
 | **.NET** | .NET 10 | 1.x keeps .NET 10 for as long as Microsoft supports it. A later 1.x may also target a newer .NET. |
-| **Rust** | 1.88 or later (edition 2024) | With Cargo's Rust-version-aware resolver (`resolver = "3"`, the default for an edition 2024 project), which picks dependency versions your Rust supports. With an older resolver, a dependency's newest version may need a newer Rust. A minor version may raise the minimum Rust version, with a note in the changelog. A patch version never does. |
+| **Rust** | 1.88 or later (edition 2024) | With Cargo's Rust-version-aware resolver (`resolver = "3"`, the default for an edition 2024 project), which picks dependency versions your Rust supports. With an older resolver, a dependency's newest version may need a newer Rust. CI compiles every crate and the CLI with the minimum version on every change. A minor version may raise the minimum Rust version, with a note in the changelog. A patch version never does. |
 | **PostgreSQL** | 16 | The version CI tests against. The memory store needs the `pgvector` extension. |
 | **Redis** | 8 | The version CI tests against. The memory store needs Redis's query engine. |
 | **SQLite** | Bundled | Both engines ship their own SQLite, so nothing needs installing. |

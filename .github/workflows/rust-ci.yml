@@ -197,6 +197,51 @@ jobs:
                       echo "::warning::The crates break their public API against $baseline. Each break must be in CHANGELOG.md's \"Upgrading\" section. See the job summary."
                   fi
 
+    # STABILITY.md promises the crates and the CLI build on the minimum Rust version their manifests declare
+    # (`rust-version`). The other jobs use the latest stable Rust, which can't see an API or a dependency
+    # that needs a newer version than the minimum. This job compiles every target and feature of rust/ and
+    # cli/ with the declared version itself, read from the manifests, so raising it is one edit there.
+    #
+    # rust/ has no lockfile and uses resolver 2, which picks each dependency's newest version even when it
+    # needs a newer Rust. A user's edition 2024 project uses resolver 3, which picks versions their Rust
+    # supports; CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback gives rust/ the same resolution here.
+    # cli/ is checked with its committed lockfile, the one the release binaries are built from.
+    msrv:
+        name: Builds on the Minimum Rust Version
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Read the Minimum Rust Version
+              id: msrv
+              run: |
+                  read_version() { sed -n 's/^rust-version = "\(.*\)"$/\1/p' "$1"; }
+                  version=$(read_version rust/Cargo.toml)
+                  cli_version=$(read_version cli/Cargo.toml)
+                  [ -n "$version" ] || { echo "::error::rust/Cargo.toml declares no rust-version."; exit 1; }
+                  [ "$version" = "$cli_version" ] \
+                      || { echo "::error::rust/Cargo.toml says rust-version $version, cli/Cargo.toml $cli_version."; exit 1; }
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "Minimum Rust version: $version"
+
+            - name: Install Rust ${{ steps.msrv.outputs.version }}
+              run: rustup toolchain install "${{ steps.msrv.outputs.version }}" --profile minimal
+
+            - name: Check the Crates
+              working-directory: rust
+              env:
+                  RUST: ${{ steps.msrv.outputs.version }}
+                  CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+              run: |
+                  cargo "+$RUST" generate-lockfile
+                  cargo "+$RUST" check --all-targets --all-features --locked
+
+            - name: Check the CLI
+              working-directory: cli
+              env:
+                  RUST: ${{ steps.msrv.outputs.version }}
+              run: cargo "+$RUST" check --all-targets --all-features --locked
+
     # Whether this run builds the CLI binaries: on a v* tag (which publishes them), by hand
     # (workflow_dispatch), and on a pull request that changes what they are built from (cli/, rust/, or
     # this workflow), so a target that no longer builds or links is found before a tag. Not on a push to
@@ -244,7 +289,7 @@ jobs:
     build-cli-artifacts:
         name: Build Cross-Platform CLI
         # The API check gates a release once STRATA_API_BREAKS is "fail"; until then it always passes.
-        needs: [quality-and-test, api-compatibility, cli-changes]
+        needs: [quality-and-test, api-compatibility, msrv, cli-changes]
         if: needs.cli-changes.outputs.build == 'true'
         runs-on: ${{ matrix.os }}
         env:
