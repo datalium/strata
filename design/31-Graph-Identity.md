@@ -350,7 +350,7 @@ Built 2026-10-09 in both engines, every store adapter, both decision workers and
 
 - **Refusals follow each engine's habit.** .NET's `Compile` throws `ArgumentException` (`GraphId must not be blank`, `GraphVersion needs a GraphId`, `Migrate needs a GraphId`); Rust's `compile_with` returns `CompilationFailed` with the snake_case names (`graph_id must not be blank`, `a migration needs a graph_id`). A `ThreadQuery` with a version and no id is refused by `Validate()` / `validate()`, so every store refuses it the same way (.NET `ArgumentException`, Rust a `CheckpointStoreError`).
 - **The checks that come first stay first.** A resume still refuses an unsupported version, an ended or completed thread and an already-resumed one before it looks at identity, so those messages are unchanged for any graph; identity is checked next, then the rest of the preflight on the migrated checkpoint. An end checks identity after its own refusals the same way.
-- **`RunStarted.Node` is the stored checkpoint's next node,** as before: the event comes before the preflight, so after a migration that renames the node a thread resumes at, the event names the old one and the run starts at the new one.
+- **`RunStarted.Node` is the stored checkpoint's next node,** as before: the event comes before the preflight, so after a migration that renames the node a thread resumes at, the event names the old one and the run starts at the new one. The drivers are the exception: `WakeDueAsync` and, since 2026-11-30, `RecoverStaleAsync` migrate a thread to decide it, and hand the run the migrated checkpoint, so their `RunStarted` names the migrated level's node, with its metadata (STRATA-SPEC-006, D6).
 - **The .NET interop type is `Storage.Schema.Identity`,** not `GraphIdentity` (the engine's type) or `Graph` (which would shadow the `Datalium.Strata.Graph` namespace inside `Datalium.Strata.Storage`). It serves both the checkpoint's `graph` and the definition's `identity`.
 - **The decision worker's load** is inside the worker's own error handling: a transient or unauthorized Cloud error still fails the round (the decision is tried again), and any other load failure is reported `Failed`, as the resume's own load failure was.
 - **The run span's tags are tested in Rust's `telemetry.rs`,** which owns that test binary's process-wide subscriber; .NET checks them in `GraphIdentityTests` with an `ActivityListener`.
@@ -384,6 +384,8 @@ Built 2026-10-09 in both engines, every store adapter, both decision workers and
   - Comparing only ids (not checking the version) fails 5 in each.
   - Checking only the outermost level fails 2 in each.
   - Not copying `graph_id` to the SQLite head table fails 4 in each.
+
+**Changed 2026-11-30, for `1.0.0-rc.1` (STRATA-SPEC-006, D6 and T10):** .NET's `RecoverStaleAsync` migrated a thread to decide it, then handed the recovery the stored checkpoint, which migrated it again. It now hands over the migrated one, with the sequence it loaded, as Rust's `recover_stale` and both engines' wake drivers do: one migration per thread. New twin tests in `durable_execution.rs` / `DurableExecutionTests.cs`: a migration through `recover_stale` runs once and the recovery starts at the migrated level; a migration through `recover` and through `end` runs once and writes the new identity; a durable graph with an id writes it on its `running`, `completed` and claim checkpoints. With .NET passing the stored checkpoint again, 1 .NET test fails; with Rust's `recover_stale` doing so, 1 Rust test fails.
 
 ## Not built (deliberately out of scope)
 

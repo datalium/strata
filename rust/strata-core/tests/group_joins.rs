@@ -7,6 +7,7 @@
 //! the two in step.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -541,6 +542,214 @@ async fn a_race_inside_a_subgraph_reports_under_the_subgraph() {
     let lines = ends(&events);
     assert!(lines.contains(&"decided Rca/Race first_success met [openai]".to_string()));
     assert!(lines.contains(&"completed Rca/Race/local Cancelled LostRace".to_string()));
+}
+
+// The predicate (STRATA-SPEC-006, section 8, rule 4).
+
+/// Answers with `confidence` as soon as it is started, without waiting.
+fn answers_now(name: &'static str, confidence: i32) -> Handler {
+    Box::new(move |mut job, _ctx| {
+        job.n = confidence;
+        job.trail.push(name.to_string());
+        Box::pin(std::future::ready(Ok(job)))
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_predicate_is_asked_once_per_success_until_the_join_is_decided_and_never_after() {
+    let tokens = Tokens::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = asked.clone();
+    // Three answers are ready before the group looks: `low` doesn't match,
+    // `high` decides, and `higher` has settled by the time the group gives up.
+    let graph = race(
+        branches(vec![
+            ("low", answers_now("low", 50)),
+            ("high", answers_now("high", 95)),
+            ("higher", answers_now("higher", 99)),
+            ("slow", hangs("slow", &tokens)),
+        ]),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(move |j: &Job| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            j.n >= 90
+        })),
+        seen.clone(),
+    );
+
+    let (result, events) = run(&graph, Arc::default()).await;
+
+    assert_eq!(completed(result).trail, ["high"]);
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        statuses(&seen.lock().unwrap()[0]),
+        [
+            BranchStatus::Succeeded,
+            BranchStatus::Succeeded,
+            BranchStatus::Succeeded,
+            BranchStatus::Cancelled
+        ]
+    );
+    assert_eq!(
+        ends(&events),
+        [
+            "completed Race/low Succeeded",
+            "completed Race/high Succeeded",
+            "decided Race first_matching met [high]",
+            "completed Race/higher Succeeded",
+            "completed Race/slow Cancelled LostRace",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_predicate_that_fails_as_a_bug_propagates_after_every_branch_completes() {
+    let tokens = Tokens::default();
+    let graph = race(
+        branches(vec![
+            ("first", answers_now("first", 50)),
+            ("second", hangs("second", &tokens)),
+            ("third", hangs("third", &tokens)),
+        ]),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(|_: &Job| -> bool {
+            panic!("the predicate has a bug")
+        })),
+        Arc::default(),
+    );
+    let (observer, events) = RunEventChannel::new();
+
+    let run = tokio::spawn(async move {
+        graph
+            .run_with(
+                "t",
+                job(),
+                Arc::new(TestStore::default()),
+                RunOptions::new().with_observer(observer),
+            )
+            .await
+    });
+
+    let bug = run.await.unwrap_err().into_panic();
+    assert_eq!(bug.downcast_ref::<&str>(), Some(&"the predicate has a bug"));
+    assert_eq!(
+        story(&drain(events).await),
+        [
+            "started Race/first",
+            "started Race/second",
+            "started Race/third",
+            "completed Race/first Succeeded",
+            "completed Race/second Cancelled",
+            "completed Race/third Cancelled",
+        ]
+    );
+}
+
+// Branches that had settled when the group gave up (STRATA-SPEC-006, section
+// 8, rules 9 and 11).
+
+#[tokio::test(start_paused = true)]
+async fn a_bug_in_a_branch_that_settled_as_the_group_gave_up_propagates_after_every_branch_completes()
+ {
+    let tokens = Tokens::default();
+    let bug: Handler = Box::new(|_job, _ctx| Box::pin(async { panic!("the branch has a bug") }));
+    // `first` and `second` have both settled when the group looks: it sees
+    // `first`, whose success decides the join, and gives up with `second`'s
+    // panic among the branches that had settled.
+    let graph = race(
+        branches(vec![
+            ("first", answers_now("first", 80)),
+            ("second", bug),
+            ("third", hangs("third", &tokens)),
+        ]),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_success()),
+        Arc::default(),
+    );
+    let (observer, events) = RunEventChannel::new();
+
+    let run = tokio::spawn(async move {
+        graph
+            .run_with(
+                "t",
+                job(),
+                Arc::new(TestStore::default()),
+                RunOptions::new().with_observer(observer),
+            )
+            .await
+    });
+
+    let bug = run.await.unwrap_err().into_panic();
+    assert_eq!(bug.downcast_ref::<&str>(), Some(&"the branch has a bug"));
+    assert_eq!(
+        story(&drain(events).await),
+        [
+            "started Race/first",
+            "started Race/second",
+            "started Race/third",
+            "completed Race/first Succeeded",
+            "decided Race first_success met [first]",
+            "completed Race/second Failed",
+            "completed Race/third Cancelled",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn branches_that_settled_as_the_group_gave_up_are_reported_in_declaration_order() {
+    let gates: [Arc<tokio::sync::Notify>; 2] = Default::default();
+    let waits_then_fails = |name: &'static str, gate: &Arc<tokio::sync::Notify>| -> Handler {
+        let gate = gate.clone();
+        Box::new(move |_job, _ctx| {
+            let gate = gate.clone();
+            Box::pin(async move {
+                gate.notified().await;
+                Err(NodeError::Fatal(format!("{name} failed")))
+            })
+        })
+    };
+    // `c` lets `b` and then `a` go before it answers, so they settle in the
+    // reverse of their order, after `c` and before the group looks.
+    let (a, b) = (gates[0].clone(), gates[1].clone());
+    let c: Handler = Box::new(move |mut job, _ctx| {
+        let (a, b) = (a.clone(), b.clone());
+        Box::pin(async move {
+            b.notify_one();
+            a.notify_one();
+            job.n = 95;
+            job.trail.push("c".to_string());
+            Ok(job)
+        })
+    });
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let graph = race(
+        branches(vec![
+            ("a", waits_then_fails("a", &gates[0])),
+            ("b", waits_then_fails("b", &gates[1])),
+            ("c", c),
+        ]),
+        ParallelGroupOptions::new().with_join(JoinPolicy::first_matching(|j: &Job| j.n >= 90)),
+        seen.clone(),
+    );
+
+    let (result, events) = run(&graph, Arc::default()).await;
+
+    assert_eq!(completed(result).trail, ["c"]);
+    assert_eq!(
+        ends(&events),
+        [
+            "completed Race/c Succeeded",
+            "decided Race first_matching met [c]",
+            "completed Race/a Failed",
+            "completed Race/b Failed",
+        ]
+    );
+    assert_eq!(
+        statuses(&seen.lock().unwrap()[0]),
+        [
+            BranchStatus::Failed,
+            BranchStatus::Failed,
+            BranchStatus::Succeeded
+        ]
+    );
 }
 
 // The join in the definition.

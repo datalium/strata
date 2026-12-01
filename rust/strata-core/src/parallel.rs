@@ -610,8 +610,11 @@ enum Settled<S> {
     Panicked(Box<dyn Any + Send>),
 }
 
+/// A panic, as caught: re-raised with [`std::panic::resume_unwind`].
+type Panic = Box<dyn Any + Send>;
+
 /// What a branch's work resolves to: its result, or the panic it raised.
-type Finished<S> = Result<Result<S, NodeError>, Box<dyn Any + Send>>;
+type Finished<S> = Result<Result<S, NodeError>, Panic>;
 
 pin_project_lite::pin_project! {
     /// One branch's work, resolved to its result or the panic it raised. An
@@ -829,16 +832,24 @@ where
                     self.settings.noun.one,
                     timeout.as_millis()
                 );
+                let siblings = winds_down.then(|| self.siblings.clone());
                 self.set.spawn(async move {
                     let expiry = tokio::time::sleep(timeout);
-                    let settled = if winds_down {
+                    let settled = if let Some(siblings) = siblings {
                         tokio::select! {
                             biased;
                             result = &mut work => as_wound_down(result, &token),
                             _ = expiry => {
                                 token.cancel();
-                                let _ = work.await;
-                                Settled::TimedOut(NodeError::Transient(message))
+                                // A child that succeeded as its timeout fired
+                                // has done its work, and counts as succeeded.
+                                // One that stopped timed out, unless its
+                                // siblings were told to stop too.
+                                match work.await {
+                                    Ok(Ok(state)) => Settled::Succeeded(state),
+                                    _ if siblings.is_cancelled() => Settled::Cancelled,
+                                    _ => Settled::TimedOut(NodeError::Transient(message)),
+                                }
                             }
                         }
                     } else {
@@ -862,29 +873,23 @@ where
     }
 
     /// Counts a settled branch towards the join and ends its scope. A panic
-    /// is re-raised once the rest are told to stop.
+    /// is re-raised once every other branch that started is completed.
     fn record(&mut self, index: usize, settled: Settled<R>) {
         self.running[index] = false;
         self.in_flight -= 1;
         let name = self.names[index].clone();
-        let scope = self.scopes[index].as_ref();
         let outcome = match settled {
             Settled::Panicked(panic) => {
-                if let Some(scope) = scope {
+                if let Some(scope) = &self.scopes[index] {
                     scope.panicked(&*panic);
                 }
-                self.give_up_now(None);
-                std::panic::resume_unwind(panic);
+                self.raise(panic);
             }
             Settled::Succeeded(state) => {
-                if let Some(scope) = scope {
+                if let Some(scope) = &self.scopes[index] {
                     scope.completed(BranchResult::Succeeded, None, None);
                 }
-                let counts = match &self.settings.join.predicate {
-                    Some(predicate) => predicate(&state),
-                    None => true,
-                };
-                if !self.decided && counts {
+                if !self.decided && self.counts(&state) {
                     self.counted += 1;
                     self.deciding.push(index);
                 }
@@ -896,7 +901,7 @@ where
                 }
             }
             Settled::Failed(error) => {
-                if let Some(scope) = scope {
+                if let Some(scope) = &self.scopes[index] {
                     scope.completed(BranchResult::Failed, Some(&error), None);
                 }
                 BranchOutcome {
@@ -907,7 +912,7 @@ where
                 }
             }
             Settled::TimedOut(error) => {
-                if let Some(scope) = scope {
+                if let Some(scope) = &self.scopes[index] {
                     scope.completed(
                         BranchResult::Failed,
                         Some(&error),
@@ -922,13 +927,27 @@ where
                 }
             }
             Settled::Cancelled => {
-                if let Some(scope) = scope {
+                if let Some(scope) = &self.scopes[index] {
                     scope.completed(BranchResult::Cancelled, None, None);
                 }
                 BranchOutcome::cancelled(&name)
             }
         };
         self.outcomes[index] = Some(outcome);
+    }
+
+    /// Whether a success counts towards the join: asked only until the join
+    /// is decided, so a success after that counts for nothing. A predicate
+    /// that panics is a bug, re-raised as a branch's is.
+    fn counts(&mut self, state: &R) -> bool {
+        let settings = self.settings;
+        let Some(predicate) = &settings.join.predicate else {
+            return true;
+        };
+        match std::panic::catch_unwind(AssertUnwindSafe(|| predicate(state))) {
+            Ok(counts) => counts,
+            Err(panic) => self.raise(panic),
+        }
     }
 
     /// Reports the join's decision, for a join other than `All`.
@@ -962,7 +981,9 @@ where
     async fn give_up(&mut self, reason: Option<BranchEndReason>) {
         if self.settings.winds_down && self.in_flight > 0 {
             self.start_more = false;
-            self.record_settled();
+            if let Some(panic) = self.record_settled() {
+                self.raise_settled(panic);
+            }
             self.siblings.cancel();
             // Every task resolves once its branch has stopped; what it
             // resolved to no longer matters.
@@ -973,10 +994,39 @@ where
 
     /// [`Self::give_up`] without waiting. Their tasks are aborted; a sync
     /// branch can't be stopped, so it runs on detached and its result is
-    /// discarded.
+    /// discarded. A panic among the branches that had settled is re-raised
+    /// once every branch is completed.
     fn give_up_now(&mut self, reason: Option<BranchEndReason>) {
         self.start_more = false;
-        self.record_settled();
+        if let Some(panic) = self.record_settled() {
+            self.raise_settled(panic);
+        }
+        self.cancel_running(reason);
+    }
+
+    /// Ends the fan-out for a bug, `panic`: the branches that had settled
+    /// count as what they were, the rest are told to stop and reported
+    /// cancelled with no reason, and then `panic` is re-raised. The join's
+    /// predicate isn't asked again.
+    fn raise(&mut self, panic: Panic) -> ! {
+        self.decided = true;
+        self.start_more = false;
+        // A settled branch's panic is reported on its branch; this one is
+        // raised.
+        let _ = self.record_settled();
+        self.raise_settled(panic)
+    }
+
+    /// [`Self::raise`] once the settled branches are recorded.
+    fn raise_settled(&mut self, panic: Panic) -> ! {
+        self.decided = true;
+        self.cancel_running(None);
+        std::panic::resume_unwind(panic)
+    }
+
+    /// Tells the branches still running to stop, and reports each cancelled
+    /// for `reason`.
+    fn cancel_running(&mut self, reason: Option<BranchEndReason>) {
         self.siblings.cancel();
         for index in 0..self.names.len() {
             if self.running[index] {
@@ -991,23 +1041,36 @@ where
         self.set.abort_all();
     }
 
-    /// Records the branches that have settled but not been seen yet.
-    fn record_settled(&mut self) {
+    /// Records the branches that have settled but not been seen yet, in
+    /// declaration order whatever order they settled in. A branch that
+    /// panicked is reported as failed, and the first such panic in
+    /// declaration order is returned for the caller to re-raise once every
+    /// branch is completed.
+    fn record_settled(&mut self) -> Option<Panic> {
+        let mut settled = Vec::new();
         while let Some(joined) = self.set.try_join_next() {
             match joined {
-                Ok((index, Settled::Panicked(panic))) => {
-                    if let Some(scope) = &self.scopes[index] {
-                        scope.panicked(&*panic);
-                    }
-                    self.siblings.cancel();
-                    self.set.abort_all();
-                    std::panic::resume_unwind(panic);
-                }
-                Ok((index, settled)) => self.record(index, settled),
+                Ok(found) => settled.push(found),
                 Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
                 Err(_) => {}
             }
         }
+        settled.sort_by_key(|(index, _)| *index);
+        let mut bug = None;
+        for (index, settled) in settled {
+            match settled {
+                Settled::Panicked(panic) => {
+                    self.running[index] = false;
+                    self.in_flight -= 1;
+                    if let Some(scope) = &self.scopes[index] {
+                        scope.panicked(&*panic);
+                    }
+                    bug.get_or_insert(panic);
+                }
+                settled => self.record(index, settled),
+            }
+        }
+        bug
     }
 }
 
@@ -1109,8 +1172,9 @@ where
 /// The fan-out fails transiently if a retry could meet the join (each
 /// transient failure counting as a branch that might succeed), carrying the
 /// longest retry hint among its failures (`design/25-Retry-Backoff.md`); the
-/// message names each failure in declaration order. A panicking branch is
-/// re-raised as soon as it is seen.
+/// message names each failure in declaration order. A panicking branch (or
+/// join predicate) is re-raised as soon as it is seen, once every branch that
+/// started is completed, even if it had settled as the join was decided.
 ///
 /// Each branch that starts runs inside its own span and gets a
 /// `BranchStarted` / `BranchCompleted` pair (`design/18-Run-Observability.md`),

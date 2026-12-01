@@ -38,7 +38,8 @@ public sealed class MapOptions<TChild>
     /// <summary>
     /// Each item's own timeout, from when it starts, on the run's clock
     /// (<see cref="RunOptions.TimeProvider"/>): a transient failure of that item only, reported as
-    /// <see cref="BranchStatus.TimedOut"/>, its child wound down. <see langword="null"/> (the default): none.
+    /// <see cref="BranchStatus.TimedOut"/>, its child wound down. A child that completes as its timeout fires
+    /// has done its work, and its item counts as succeeded. <see langword="null"/> (the default): none.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Zero or negative.</exception>
     public TimeSpan? ItemTimeout

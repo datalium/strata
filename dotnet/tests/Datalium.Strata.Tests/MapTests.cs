@@ -426,6 +426,73 @@ public class MapTests
         Assert.Contains("decided Investigate first_success unmet []", Story(events));
     }
 
+    /// <summary>
+    /// An assess step that moves the run's clock to the item's 45 s timeout, which fires there and then, and
+    /// returns: it finishes as the timeout fires. <paramref name="told"/> says whether its token had fired.
+    /// </summary>
+    private static Func<Probe, NodeContext, CancellationToken, ValueTask<Probe>> DoneAsTheTimeoutFires(
+        FakeTimeProvider clock, StrongBox<bool> told) =>
+        (probe, _, ct) =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(45));
+            told.Value = ct.IsCancellationRequested;
+            return ValueTask.FromResult(Passed(probe, "assess"));
+        };
+
+    /// <summary>Runs <paramref name="graph"/> on <paramref name="clock"/>, which only its nodes move.</summary>
+    private static async Task<(GraphExecutionResult<Case> Result, List<RunEvent> Events)> RunOn(
+        FakeTimeProvider clock, CompiledGraph<Case> graph, Case start)
+    {
+        var channel = new RunEventChannel();
+        var result = await graph.RunAsync(
+                "t", start, new InMemoryCheckpointStore(), new RunOptions { Observer = channel, TimeProvider = clock })
+            .WaitAsync(Patience);
+        return (result, await Drain(channel));
+    }
+
+    [Fact]
+    public async Task An_Item_Whose_Child_Succeeds_As_Its_Timeout_Fires_Counts_As_Succeeded()
+    {
+        // STRATA-SPEC-006, section 8, rule 8: the child's last node finishes as the timeout fires, so the child
+        // completes and the work is in hand.
+        var clock = new FakeTimeProvider();
+        var told = new StrongBox<bool>();
+        var seen = new ConcurrentQueue<BranchOutcomes<Probe>>();
+        var last = new StateGraph<Probe>().AddFallibleNode("assess", DoneAsTheTimeoutFires(clock, told)).Compile();
+        var options = new MapOptions<Probe> { ItemTimeout = TimeSpan.FromSeconds(45) };
+
+        var (result, events) = await RunOn(clock, Mapping(last, options, seen).Compile(), NewCase("a"));
+
+        Assert.True(told.Value);
+        Assert.Equal(["a:assess"], Completed(result).Found);
+        var outcomes = Assert.Single(seen);
+        Assert.Equal((BranchStatus.Succeeded, null), (outcomes["a"]!.Status, outcomes["a"]!.Error));
+        Assert.True(outcomes.JoinMet);
+        Assert.Contains("item done Investigate/a Succeeded", Story(events));
+    }
+
+    [Fact]
+    public async Task An_Item_Whose_Child_Winds_Down_Cancelled_After_Its_Timeout_Times_Out()
+    {
+        // The same first node, but the child has a node after it, which it doesn't start once its token has
+        // fired: it stops cancelled.
+        var clock = new FakeTimeProvider();
+        var told = new StrongBox<bool>();
+        var options = new MapOptions<Probe> { ItemTimeout = TimeSpan.FromSeconds(45) };
+
+        var (result, events) = await RunOn(clock, Mapping(Child(DoneAsTheTimeoutFires(clock, told)), options).Compile(), NewCase("a"));
+
+        Assert.True(told.Value);
+        Assert.Equal(
+            "item 'a': item 'a' timed out after 45000 ms",
+            Assert.IsType<GraphExecutionResult<Case>.NodeFailed>(result).Message);
+        var story = Story(events);
+        Assert.True(
+            IndexOf(story, "node done Investigate/a/assess Committed") < IndexOf(story, "item done Investigate/a Failed TimedOut"),
+            string.Join('\n', story));
+        Assert.DoesNotContain("node Investigate/a/summarize", story);
+    }
+
     // --- Composition, streaming, retries, cancellation, hops ---------------------------------
 
     [Fact]
@@ -567,6 +634,200 @@ public class MapTests
         Assert.Equal(
             ("Investigate", 1, "item 'a': no outgoing edge condition matched for node 'assess'"),
             (failed.Node, failed.Attempts, failed.Message));
+    }
+
+    // --- A map as a node, at run time (STRATA-SPEC-006, section 8, rules 1 to 6) ---------------
+
+    /// <summary>An assess step that never finishes by itself: it stops when told.</summary>
+    private static async ValueTask<Probe> Hangs(Probe probe, NodeContext context, CancellationToken ct)
+    {
+        await Task.Delay(Timeout.Infinite, ct);
+        return probe;
+    }
+
+    [Fact]
+    public async Task A_Maps_Own_Timeout_Winds_Its_Items_Down_And_Fails_It_Transiently()
+    {
+        var clock = new FakeTimeProvider();
+        var store = new InMemoryCheckpointStore();
+        var graph = Mapping(Child(Hangs)).SetTimeout("Investigate", TimeSpan.FromSeconds(30)).Compile();
+
+        var (result, events) = await Run(graph, NewCase("a", "b"), clock, store);
+
+        var failed = Assert.IsType<GraphExecutionResult<Case>.NodeFailed>(result);
+        Assert.Equal(("Investigate", 1, "node 'Investigate' timed out after 30000 ms"), (failed.Node, failed.Attempts, failed.Message));
+        var checkpoint = store.Load("t")!;
+        Assert.Equal(CheckpointStatus.Failed, checkpoint.Status);
+        Assert.Null(checkpoint.Nested);
+        Assert.Equal("transient", checkpoint.Metadata!["error_kind"]);
+        var story = Story(events);
+        foreach (var item in new[] { "a", "b" })
+        {
+            var childStopped = IndexOf(story, $"node done Investigate/{item}/assess Cancelled");
+            var itemStopped = IndexOf(story, $"item done Investigate/{item} Cancelled");
+            Assert.True(childStopped < itemStopped, string.Join('\n', story));
+            Assert.True(itemStopped < IndexOf(story, "node done Investigate Failed"));
+        }
+    }
+
+    [Fact]
+    public async Task A_Map_That_Is_An_Interrupt_Boundary_Freezes_After_Its_Items_And_Resumes_Past_Them()
+    {
+        var store = new InMemoryCheckpointStore();
+        var runs = 0;
+        var child = Child((probe, _, _) =>
+        {
+            Interlocked.Increment(ref runs);
+            return Assessed(probe);
+        });
+        var graph = Mapping(child)
+            .AddNode("Report", c => c with { Found = [.. c.Found, "reported"] })
+            .AddEdge("Investigate", "Report")
+            .AddInterruptBoundary("Investigate")
+            .Compile();
+
+        var (result, _) = await Run(graph, NewCase("a", "b"), store: store);
+
+        var frozen = Assert.IsType<GraphExecutionResult<Case>.Interrupted>(result);
+        Assert.Equal(("Investigate", "Report"), (frozen.SuspendedNode, frozen.NextNode));
+        Assert.Equal(["a:assess+summarize", "b:assess+summarize"], frozen.FrozenState.Found);
+        var checkpoint = store.Load("t")!;
+        Assert.Equal((CheckpointStatus.Interrupted, "Investigate"), (checkpoint.Status, checkpoint.SuspendedNode));
+
+        var resumed = await graph.ResumeAsync("t", HumanSignal.Approve("alice"), store);
+
+        Assert.Equal(["a:assess+summarize", "b:assess+summarize", "reported"], Completed(resumed).Found);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public async Task A_Map_That_Fails_Goes_To_Its_Fallback_With_The_State_From_Before_It()
+    {
+        var failures = new ConcurrentQueue<(string, int, string, IReadOnlyList<string>)>();
+        var child = Child((probe, _, _) => probe.Item == "b"
+            ? ValueTask.FromException<Probe>(NodeException.Fatal("boom"))
+            : Assessed(probe));
+        var graph = Mapping(child)
+            .AddNode("Fallback", (c, context, _) =>
+            {
+                var failure = context.LastFailure!;
+                failures.Enqueue((failure.Node, failure.Attempts, failure.Message, c.Found));
+                return ValueTask.FromResult(c with { Found = [.. c.Found, "fallback"] });
+            })
+            .SetRecoveryPolicy("Investigate", RecoveryPolicy.Retry(2).WithFallback("Fallback"))
+            .Compile();
+
+        var (result, events) = await Run(graph, NewCase("a", "b"));
+
+        Assert.Equal(["fallback"], Completed(result).Found);
+        var (node, attempts, message, found) = Assert.Single(failures);
+        Assert.Equal(("Investigate", 1, "item 'b': failed at 'assess' after 1 attempt(s): boom"), (node, attempts, message));
+        Assert.Empty(found);
+        var story = Story(events);
+        Assert.True(IndexOf(story, "node done Investigate Failed") < IndexOf(story, "node Fallback"), string.Join('\n', story));
+    }
+
+    [Fact]
+    public async Task A_Quorum_Above_The_Item_Count_Is_Decided_Before_Any_Item_Starts()
+    {
+        // Fail the map: nothing starts, and the failure is fatal, so the policy doesn't retry it.
+        var graph = Mapping(Child(), new MapOptions<Probe> { Join = JoinPolicy<Probe>.Quorum(3) })
+            .SetRecoveryPolicy("Investigate", RecoveryPolicy.Retry(3))
+            .Compile();
+
+        var (result, events) = await Run(graph, NewCase("a", "b"));
+
+        var failed = Assert.IsType<GraphExecutionResult<Case>.NodeFailed>(result);
+        Assert.Equal(
+            ("Investigate", 1, "quorum of 3 not reached: 0 of 2 items succeeded"),
+            (failed.Node, failed.Attempts, failed.Message));
+        Assert.Equal(
+            [
+                "node Investigate",
+                "expanded Investigate [a, b]",
+                "decided Investigate quorum unmet []",
+                "node done Investigate Failed",
+            ],
+            Story(events));
+
+        // Keep what succeeded: every item runs, and the map reduces, unmet.
+        var seen = new ConcurrentQueue<BranchOutcomes<Probe>>();
+        var keep = Mapping(
+                Child(),
+                new MapOptions<Probe> { Join = JoinPolicy<Probe>.Quorum(3), Partial = PartialResults.KeepSucceeded },
+                seen)
+            .Compile();
+
+        var (kept, _) = await Run(keep, NewCase("a", "b"));
+
+        Assert.Equal(["a:assess+summarize", "b:assess+summarize"], Completed(kept).Found);
+        Assert.False(Assert.Single(seen).JoinMet);
+    }
+
+    [Fact]
+    public async Task First_Matching_On_A_Map_Is_Decided_By_The_First_Item_That_Matches_And_Winds_The_Rest_Down()
+    {
+        var seen = new ConcurrentQueue<BranchOutcomes<Probe>>();
+        var child = Child(async (probe, _, ct) =>
+        {
+            switch (probe.Item)
+            {
+                case "strong":
+                    await Task.Delay(10, ct);
+                    break;
+                case "slow":
+                    await Task.Delay(Timeout.Infinite, ct);
+                    break;
+            }
+
+            return Passed(probe, "assess");
+        });
+        var options = new MapOptions<Probe> { Join = JoinPolicy<Probe>.FirstMatching(p => p.Item == "strong") };
+
+        var (result, events) = await Run(Mapping(child, options, seen).Compile(), NewCase("weak", "strong", "slow"));
+
+        Assert.Equal(["weak:assess+summarize", "strong:assess+summarize"], Completed(result).Found);
+        var outcomes = Assert.Single(seen);
+        Assert.Equal(["strong"], outcomes.Deciding);
+        Assert.Equal(
+            [BranchStatus.Succeeded, BranchStatus.Succeeded, BranchStatus.Cancelled],
+            outcomes.Select(o => o.Status));
+        var story = Story(events);
+        var decided = IndexOf(story, "decided Investigate first_matching met [strong]");
+        Assert.True(IndexOf(story, "item done Investigate/weak Succeeded") < decided);
+        var childStopped = IndexOf(story, "node done Investigate/slow/assess Cancelled");
+        var loser = IndexOf(story, "item done Investigate/slow Cancelled LostRace");
+        Assert.True(decided < childStopped && childStopped < loser, string.Join('\n', story));
+    }
+
+    [Fact]
+    public async Task Without_Cancelling_Siblings_A_Failed_Map_Lets_Its_Running_Items_Finish_And_Starts_No_More()
+    {
+        var child = Child(async (probe, _, ct) =>
+        {
+            if (probe.Item == "bad")
+            {
+                await Task.Delay(10, ct);
+                throw NodeException.Fatal("boom");
+            }
+
+            await Task.Delay(50, ct);
+            return Passed(probe, "assess");
+        });
+        var options = new MapOptions<Probe> { MaxConcurrency = 2, CancelSiblingsOnFailure = false };
+
+        var (result, events) = await Run(Mapping(child, options).Compile(), NewCase("bad", "good", "later"));
+
+        Assert.Equal(
+            "item 'bad': failed at 'assess' after 1 attempt(s): boom",
+            Assert.IsType<GraphExecutionResult<Case>.NodeFailed>(result).Message);
+        var story = Story(events);
+        Assert.True(
+            IndexOf(story, "item done Investigate/bad Failed") < IndexOf(story, "item done Investigate/good Succeeded"),
+            string.Join('\n', story));
+        Assert.True(IndexOf(story, "item done Investigate/good Succeeded") < IndexOf(story, "node done Investigate Failed"));
+        Assert.DoesNotContain("item Investigate/later", story);
+        Assert.DoesNotContain(story, line => line.Contains("Cancelled", StringComparison.Ordinal));
     }
 
     // --- Compile-time checks ---------------------------------------------------------------

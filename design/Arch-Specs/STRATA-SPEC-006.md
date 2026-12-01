@@ -167,14 +167,15 @@ The rules are `design/14`, `design/26` and `design/27`; one runner in each engin
 1. **A group and a map are one fallible node to their graph:** ordinary edges, a recovery policy (a retry runs every branch or item again; a map reads its items again), a timeout, metadata, and they may be a boundary.
 2. **Every branch receives the state as it was when the group started,** never a sibling's.
 3. **Concurrency.** A group runs every branch at once unless `max_concurrency` / `MaxConcurrency` limits it; a map runs at most 8 items at once unless told otherwise. Waiting branches start in declaration order (list order for a map) as running ones settle. Once the join is decided, nothing more starts, and a branch that never started is reported `Cancelled`.
-4. **Joins** (`JoinPolicy`: `All`, `FirstSuccess`, `FirstMatching`, `Quorum(n)`; the default is `All`). The number of successes needed is every branch for `All`, `n` for `Quorum`, and 1 for the others. A success counts if the join has no predicate or its predicate is true. The join is met when the counted successes reach the number needed, and can't be met when the successes counted, the branches in flight and those not started can no longer reach it.
-5. **Once the join is met,** the branches still running are cancelled (reported `Cancelled`, reason `LostRace`) and the group reduces without waiting for them. A map waits for its items to wind down first.
+4. **Joins** (`JoinPolicy`: `All`, `FirstSuccess`, `FirstMatching`, `Quorum(n)`; the default is `All`). The number of successes needed is every branch for `All`, `n` for `Quorum`, and 1 for the others. A success counts if the join has no predicate or its predicate is true; the predicate is asked once per success, only until the join is decided, and never about a success after that. The join is met when the counted successes reach the number needed, and can't be met when the successes counted, the branches in flight and those not started can no longer reach it.
+5. **Once the join is met,** the branches still running are cancelled (reported `Cancelled`, reason `LostRace`) and the group reduces without waiting for them. A map waits for its items to wind down first. Whenever a group gives up (here, or under rule 6), the branches that had already settled but weren't yet seen count as what they were, and are recorded in declaration order whatever order they settled in.
 6. **Once it can't be met:** under `PartialResults::FailGroup` (the default) with `cancel_siblings_on_failure` / `CancelSiblingsOnFailure` true (the default), the group fails at once and cancels the rest (reason `SiblingFailed`); with it false, it starts nothing more and fails once the running ones settle. Under `KeepSucceeded`, every branch runs, and the group reduces if any succeeded.
 7. **The reducer** receives the states in declaration order (list order for a map), never completion order: the deciding branches' when the join was met (every branch for `All`), otherwise every succeeded branch's. The outcomes reducer (`*_with_outcomes` / `*WithOutcomes`) sees every branch's `BranchOutcome` (name, status, state, error), `JoinMet` and `Deciding`.
-8. **A per-branch timeout** (`with_branch_timeout` / `BranchTimeout`; for a map `with_item_timeout` / `ItemTimeout`) starts when the branch does and fails only that branch, transiently.
+8. **A per-branch timeout** (`with_branch_timeout` / `BranchTimeout`; for a map `with_item_timeout` / `ItemTimeout`) starts when the branch does and fails only that branch, transiently. A map item is waited for once its timeout fires: if its child completed, the item counts as succeeded and its state reaches the reducer; if it stopped any other way, it timed out (or was cancelled, if its siblings were told to stop too).
 9. **The group's failure** names each failed or timed-out branch in declaration order (`branch '<name>': <message>`, joined with `; `), after a prefix for an unmet `FirstMatching` or `Quorum`. It is fatal when the branches that didn't fail fatally can't meet the join, and transient otherwise, with the longest retry hint among the failures.
 10. **Maps.** The engine reads the items when the map starts, then must fail the map fatally, before any item starts, for more items than `max_items` / `MaxItems`, an empty key, a key containing `/`, or two items with one key. Then it records `MapExpanded` with the keys, and runs each item's child at a level of its own (its own hop count, no decision, node paths `<map>/<key>/<node>`). An item's child failure fails the item as a subgraph's failure fails its node (section 9).
 11. **Events.** Each branch that starts gets `BranchStarted` and exactly one `BranchCompleted`. A join other than `All` records `JoinDecided` once per attempt. A streaming branch's chunks are named `<group>/<branch>`.
+12. **A bug ends the group** (section 4.3, rule 5): a branch's, or the join predicate's (a Rust panic, a .NET exception that isn't a `NodeException`), including a branch that had settled as the group gave up after its join was decided. Before it propagates, every branch that started is completed: the ones that had settled as what they were (a bug's branch as failed), the rest as cancelled with no reason; the predicate isn't asked again. Of two bugs found at once, the first in declaration order propagates. A `NodeException` from a .NET predicate ends the group the same way, as the group's failure (section 17).
 
 ---
 
@@ -246,7 +247,7 @@ The rules are `design/32`, `33` and `43`, and STRATA-SPEC-005 section 10.
 1. **A run with a lease** (`RunOptions::with_lease(LeaseOptions)` / `RunOptions.Lease`) must take the thread's lease at the outermost level before its first save: a fresh run after `RunStarted`, a resume, recovery or end after every refusal and before its claim. A lease another owner holds refuses the run with `Failed`, `thread '<id>' is held by '<owner>' until <time>`, and nothing is written.
 2. **Every save is made under the lease,** which is renewed every third of its ttl. If another owner takes the thread, or no renewal succeeds for a whole ttl, the run's token is cancelled, nothing more is written, and the run ends `Cancelled` with `LeaseLost`.
 3. **The lease is released when the run returns,** however it ends.
-4. **Recovery** (`recover` / `RecoverAsync`, and `recover_stale` / `RecoverStaleAsync` for many threads) continues a durable thread whose run died. It must refuse a graph that isn't durable, a thread that isn't `running`, and a thread whose live lease another run holds. It claims the thread with the loaded checkpoint saved again, `strata.recoveries` one higher, only if the thread's latest sequence is still the one it loaded, and then runs the node in flight again (STRATA-SPEC-005, section 10.1).
+4. **Recovery** (`recover` / `RecoverAsync`, and `recover_stale` / `RecoverStaleAsync` for many threads) continues a durable thread whose run died. It must refuse a graph that isn't durable, a thread that isn't `running`, and a thread whose live lease another run holds. It claims the thread with the loaded checkpoint saved again, `strata.recoveries` one higher, only if the thread's latest sequence is still the one it loaded, and then runs the node in flight again (STRATA-SPEC-005, section 10.1). A thread another version wrote is migrated once (section 12): `recover_stale` hands the recovery the level as migrated, with the sequence it loaded, so the run starts at the migrated level's node with its metadata.
 
 ---
 
@@ -355,7 +356,10 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 | §6 The hop limit | `tests/hop_limit.rs` | `HopLimitTests.cs` | every test in both files, among them `without_a_limit_a_long_loop_completes_and_checkpoints_carry_no_hop_count`, `a_loop_that_never_exits_is_stopped_before_hop_n_plus_one`, `retries_are_not_hops`, `a_fallback_node_is_a_hop`, `a_parallel_group_and_a_subgraph_are_one_hop_each`, `a_per_run_limit_replaces_the_compiled_one_at_the_outermost_graph_only`, `cancellation_wins_and_a_cancelled_checkpoint_counts_the_hops_before_its_node`, `a_malformed_hop_count_refuses_the_resume_before_anything_is_stamped` |
 | §7 The checkpoint policy | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_durable_run_writes_a_checkpoint_before_each_node_and_completes`, `a_run_without_the_policy_writes_nothing_between_nodes`, `a_boundary_writes_an_interrupted_checkpoint_and_no_running_one_after_it`, `a_failed_node_a_cancellation_and_a_hop_limit_leave_their_own_checkpoint`, `fifteen_nodes_write_sixteen_rows_and_none_without_the_policy`, `a_durable_run_writes_what_the_shared_fixtures_hold`; fixtures `checkpoint-lifecycle/` |
 | §8 Groups and joins | `tests/parallel_groups.rs`, `tests/group_controls.rs`, `tests/group_joins.rs` | `ParallelGroupTests.cs`, `GroupControlsTests.cs`, `GroupJoinTests.cs` | every test in the three pairs, among them `first_success_reduces_as_soon_as_one_branch_succeeds_and_cancels_the_rest` |
+| §8 The predicate, and a bug ending a group | `tests/group_joins.rs` | `GroupJoinTests.cs` | `the_predicate_is_asked_once_per_success_until_the_join_is_decided_and_never_after`, `a_predicate_that_fails_as_a_bug_propagates_after_every_branch_completes`, `a_bug_in_a_branch_that_settled_as_the_group_gave_up_propagates_after_every_branch_completes`, `branches_that_settled_as_the_group_gave_up_are_reported_in_declaration_order` |
 | §8 Maps | `tests/map.rs` | `MapTests.cs` | every test in both files, among them `a_retried_map_reruns_every_item`, `the_default_concurrency_limit_is_eight`, `an_item_whose_child_fails_other_than_at_a_node_is_named_with_the_childs_message` |
+| §8 A map item's timeout | `tests/map.rs` | `MapTests.cs` | `an_item_timeout_times_out_only_that_item`, `an_item_whose_child_succeeds_as_its_timeout_fires_counts_as_succeeded`, `an_item_whose_child_winds_down_cancelled_after_its_timeout_times_out` |
+| §8 A map as a node | `tests/map.rs` | `MapTests.cs` | `a_maps_own_timeout_winds_its_items_down_and_fails_it_transiently`, `a_map_that_is_an_interrupt_boundary_freezes_after_its_items_and_resumes_past_them`, `a_map_that_fails_goes_to_its_fallback_with_the_state_from_before_it`, `a_quorum_above_the_item_count_is_decided_before_any_item_starts`, `first_matching_on_a_map_is_decided_by_the_first_item_that_matches_and_winds_the_rest_down`, `without_cancelling_siblings_a_failed_map_lets_its_running_items_finish_and_starts_no_more` |
 | §8 A group and a map are one checkpoint | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_parallel_group_and_a_map_are_one_checkpoint_each`, `a_crash_inside_a_group_or_a_map_runs_every_branch_and_item_again` |
 | §9 Subgraphs | `tests/subgraphs.rs`, `tests/nested_interrupts.rs`, `tests/subgraph_streaming.rs` | `SubgraphTests.cs`, `NestedInterruptTests.cs`, `SubgraphStreamingTests.cs` | every test in the first two pairs, among them `the_output_mapper_receives_the_state_the_node_started_with`, `a_transient_child_failure_is_transient_to_the_parent_and_a_retry_reruns_the_whole_child`, `a_child_routing_gap_is_a_fatal_failure`, `a_checkpoint_nesting_a_child_under_a_node_that_is_not_a_subgraph_is_refused`; and `a_resume_that_reaches_a_streaming_child_node_fails_there_like_a_flat_graph` (a child failure that isn't a node failure, in full) |
 | §9 A subgraph's timeout and cancellation | `tests/cancellation.rs` | `CancellationTests.cs` | `a_subgraph_nodes_timeout_fails_it_and_nests_where_the_child_stopped`, `cancelled_inside_a_subgraph_nests_the_childs_checkpoint_and_resumes_there` |
@@ -364,6 +368,7 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 | §11 Cancellation | `tests/cancellation.rs` | `CancellationTests.cs` | `cancelling_during_a_node_persists_a_cancelled_checkpoint_at_that_node`, `a_run_started_already_cancelled_runs_nothing`, `the_deadline_ends_the_run_as_cancelled_with_reason_deadline`, `a_cancelled_thread_resumes_once_at_the_node_it_stopped`; fixtures `checkpoint-lifecycle/cancelled*.json` |
 | §11 Ending a thread | `tests/end_thread.rs` | `EndThreadTests.cs` | every test in both files |
 | §12 Graph identity | `tests/graph_identity.rs` | `GraphIdentityTests.cs` | every test in both files |
+| §12, §13 Identity and migration on the durable paths | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_durable_graph_writes_its_identity_on_running_completed_and_claim_checkpoints`, `a_migration_through_recover_stale_runs_once_and_the_recovery_starts_at_the_migrated_level`, `a_migration_through_recover_or_end_runs_once_and_writes_the_new_identity` (.NET `A_Migration_Through_RecoverStaleAsync_…`, `A_Migration_Through_RecoverAsync_Or_EndAsync_…`) |
 | §13 Leases | `tests/thread_leases.rs` | `ThreadLeaseTests.cs` | every test in both files |
 | §13 Recovery | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_crash_mid_run_is_recovered_and_the_node_in_flight_runs_again_with_the_same_key`, `a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_for_no_thread`, `a_live_lease_refuses_a_recovery_with_or_without_a_lease_of_its_own`, `of_two_recoveries_one_runs`, `every_idempotency_key_fixture_holds` (.NET `An_Idempotency_Key_Fixture_Holds`); fixtures `idempotency-key/` |
 | §14 The scheduler | `tests/scheduler.rs`, `tests/scheduler_engine.rs` | `Scheduling/RunSchedulerTests.cs`, `Scheduling/SchedulerEngineTests.cs` | `every_shared_case` (.NET `Shared_case`), and every test in `scheduler_engine.rs`; fixtures `scheduler/` |
@@ -377,7 +382,7 @@ A rule changed in one engine must come with its twin test changed in the other, 
 
 ### 19. Differences Found, and the Decisions
 
-Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D10 and D11 are fixed. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
+Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D6, D7, D8, D9, D10 and D11 are fixed, and T7 and T10 are closed. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
 
 #### Behaviour that differs between the engines
 
@@ -422,6 +427,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - Options: (a) .NET passes the migrated checkpoint; (b) record it.
 - **Recommendation: (a).** A migration must be pure, so the outcome is the same today, but the events differ and the fix is one line. No test covers a migration through a recovery in either engine (T10).
 - **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): .NET's `RecoverStaleAsync` hands the recovery the migrated checkpoint with the sequence it loaded, so the migration runs once per thread and `RunStarted`'s node and the adopted metadata are the migrated level's; the claim is still conditional on that sequence (section 13, rule 4). Twin tests now cover a migration through `recover_stale`, `recover` and `end`, and the identity on `running`, `completed` and claim checkpoints.
 
 **D7. A `FirstMatching` join's predicate.**
 - Rust calls it for every success it records, also after the join is decided (`rust/strata-core/src/parallel.rs:883-890`); .NET only before (`dotnet/src/Datalium.Strata/Graph/FanOutRunner.cs:274`).
@@ -429,6 +435,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - Options: (a) both call the predicate only before the join is decided, and treat a throwing predicate as a bug that still completes every branch; (b) record it.
 - **Recommendation: (a)** for the call count and the events; the `NodeException` case can be recorded as .NET idiom.
 - **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): Rust asks the predicate only until the join is decided, as .NET did. A predicate that fails as a bug ends the group as a branch's bug does (section 8, rule 12): every branch that started is completed, then it propagates; in Rust the panic is caught and re-raised that way, in .NET the exception is rethrown. A `NodeException` from a .NET predicate still fails the group (section 17), now after completing every branch too.
 
 **D8. Branches that had already settled when a group gives up.**
 - A branch that panicked or threw a bug just before the give-up: Rust re-raises it (`parallel.rs:995-1006`), so the run panics although the join was met; .NET drops it, unreported, and that branch gets no `BranchCompleted` (`FanOutRunner.cs:341-364`, `:372`).
@@ -436,6 +443,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - Options: (a) both re-raise the bug and report in declaration order; (b) record it.
 - **Recommendation: (a).** A bug should never be swallowed, and event order is cheap to make the same.
 - **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): .NET reports such a branch as failed and rethrows its bug once every branch that started is completed, as Rust re-raised it; Rust records the settled branches in declaration order, as .NET did, so their `BranchCompleted` events come in the same order (section 8, rules 5 and 12).
 
 **D9. A map item that succeeds as its own `item_timeout` / `ItemTimeout` fires.**
 - Rust reports it `TimedOut` whatever its child returned (`parallel.rs:838-842`).
@@ -443,6 +451,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - Options: (a) Rust counts a success as a success; (b) record it.
 - **Recommendation: (a).** The work is done and its result is in hand.
 - **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Fixed** (this pull request): Rust counts an item whose child completed as its timeout fired as succeeded, and its state reaches the reducer; a child that stopped any other way is timed out, or cancelled if its siblings were told to stop too, as .NET decides it (section 8, rule 8).
 
 **D10. A blank node or branch name.**
 - .NET refuses a null, empty or whitespace name when it is added (`StateGraph.cs:90` and every `Add*`; `ParallelBranches.cs:60`).
@@ -472,10 +481,8 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - **T4. A timer's refusal text** is asserted in full only in .NET (`EventWaitTests.cs`, `The_Wrong_Answer_To_A_Wait_Is_Refused_And_Writes_Nothing`); Rust asserts its start (`event_waits.rs`).
 - **T5. Edge order** (section 5, rule 1) with two edges that both match, or an edge after an unconditional one: no test in either engine. The "else" is tested (`conditional_edge_routes_based_on_runtime_state`).
 - **T6. Routing at a freeze** (section 5, rule 4): a boundary whose conditional edge picks `next_node`. Neither engine tests it directly. A routing gap at a boundary or wait is tested in both (`a_routing_gap_at_a_boundary_or_a_wait_fails_before_anything_is_frozen`).
-- **T7. Maps at run time:** a map's own timeout, a map that is a boundary or has a fallback, a `Quorum(n)` above the item count, `FirstMatching`, and `cancel_siblings_on_failure` false. Neither engine tests them; the group versions are tested.
 - **T8. Ending:** three races lost in a row (`thread '<id>' kept changing while it was being ended`), and a timed-out end that loses its race. Neither engine.
 - **T9. Message texts no test pins** in either engine: `was already resumed` (both check only the result). A subgraph's generic child failure (D3) and the "no checkpoint" text (D2) are pinned in both now.
-- **T10. Identity and migration on the durable paths:** a `running`, `completed` or claim checkpoint of a graph with an identity (the lifecycle fixtures have no `graph`), and a migration through `recover`, `recover_stale` or `end` (D6). Neither engine.
 - **T11. Lease and scheduler edges:** a lease released after a run that fails; a `NotAdmitted` run making no span (both assert no events only); `recover_stale` refusing a graph that isn't durable, and `max_recoveries` / `MaxRecoveries` of 0. Neither engine.
 
 ---
@@ -528,5 +535,23 @@ Written after the build, from both engines' code at `0e592d6`. It changes no beh
 | D3 | Rust back to `subgraph '<name>' failed: <Debug>`; .NET changed to the same form | 3 | 3 |
 | D10 | The blank check removed from each validator | 2 | 1 |
 | D11 | Rust back to hash order; .NET back to dictionary order and the first duplicated name | 1 | 2 |
+
+**Changed 2026-11-30, for `1.0.0-rc.1`: D6, D7, D8 and D9 fixed, and the test gaps T7 and T10 closed,** in both engines, with twin tests (section 19). What changed:
+
+- **D6:** .NET's `RecoverStaleAsync` continues the migrated checkpoint: one migration per thread, and the run starts at the migrated level (section 13, rule 4).
+- **D7:** Rust asks a `FirstMatching` predicate only until the join is decided; a .NET predicate that throws completes every branch before its exception propagates (section 8, rules 4 and 12).
+- **D8:** .NET rethrows a bug from a branch that had settled as its group gave up, where it dropped it; Rust records such branches in declaration order (section 8, rules 5 and 12).
+- **D9:** a Rust map item whose child completed as its timeout fired counts as succeeded (section 8, rule 8).
+- **T7:** maps at run time (a map's own timeout, a boundary, a fallback, a quorum above the item count, `FirstMatching`, `cancel_siblings_on_failure` false). The engines agree on all six.
+- **T10:** identity and migration on the durable paths.
+
+The race tests (D7, D8, D9) settle their branches with gates and tokio's paused clock or a `FakeTimeProvider`, not sleeps; each ran 30 times in a loop in each engine with no failure.
+
+| Fix | Broken how | Rust | .NET |
+|:--|:--|:--|:--|
+| D6 | .NET passes the stored checkpoint again; Rust's `recover_stale` passes the stored one | 1 | 1 |
+| D7 | Each engine asks the predicate after the decision too; .NET's predicate exception no longer completes the branches; Rust's branch scopes don't complete when dropped | 1 + 1 | 1 + 1 |
+| D8 | Each engine's sort of the settled branches removed; the settled bug dropped | 1 + 1 | 1 + 1 |
+| D9 | Rust reports `TimedOut` again; .NET reports a success after its timer fired as stopped | 1 | 1 |
 
 **Not covered:** the CLI, which runs no graph (FR-CLI-10 and FR-CLI-11 are deprecated), the AI package's agents, and the hosting drivers, which call the entry points above.
