@@ -197,25 +197,86 @@ jobs:
                       echo "::warning::The crates break their public API against $baseline. Each break must be in CHANGELOG.md's \"Upgrading\" section. See the job summary."
                   fi
 
+    # Whether this run builds the CLI binaries: on a v* tag (which publishes them), by hand
+    # (workflow_dispatch), and on a pull request that changes what they are built from (cli/, rust/, or
+    # this workflow), so a target that no longer builds or links is found before a tag. Not on a push to
+    # main. A job of our own rather than a paths-filter action: it runs on every event, so the jobs after
+    # it are never skipped by a skipped dependency (a skipped job in `needs` would skip publish-rust on a
+    # tag too), and it trusts nothing outside this repository. The pull request's merge commit has the
+    # base branch as its first parent, so diffing the two gives exactly what the pull request changes.
+    cli-changes:
+        name: Decide Whether to Build the CLI
+        runs-on: ubuntu-latest
+        outputs:
+            build: ${{ steps.decide.outputs.build }}
+        steps:
+            - uses: actions/checkout@v4
+              if: github.event_name == 'pull_request'
+              with:
+                  fetch-depth: 2 # the merge commit and both its parents
+
+            - name: Decide
+              id: decide
+              shell: bash
+              run: |
+                  if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+                      changed=$(git diff --name-only HEAD^1 HEAD -- cli/ rust/ .github/workflows/rust-ci.yml)
+                      if [ -n "$changed" ]; then
+                          build=true
+                          echo "The pull request changes what the CLI is built from:"
+                          echo "$changed"
+                      else
+                          build=false
+                          echo "The pull request changes nothing the CLI is built from."
+                      fi
+                  elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+                      build=true
+                  else
+                      build=false
+                  fi
+                  echo "build=$build" >> "$GITHUB_OUTPUT"
+                  echo "Build the CLI binaries: $build"
+
+    # Five targets, each binary statically linked (design/05.Strata-CLI.md, "Implementation Status: release
+    # targets"). The static flags are in cli/.cargo/config.toml, so this job only passes --target. Each
+    # entry checks its binary on its own runner before uploading it: it runs, it reports this version, it
+    # links nothing it shouldn't, and it opens a SQLite file.
     build-cli-artifacts:
         name: Build Cross-Platform CLI
         # The API check gates a release once STRATA_API_BREAKS is "fail"; until then it always passes.
-        needs: [quality-and-test, api-compatibility]
-        if: startsWith(github.ref, 'refs/tags/v')
+        needs: [quality-and-test, api-compatibility, cli-changes]
+        if: needs.cli-changes.outputs.build == 'true'
         runs-on: ${{ matrix.os }}
+        env:
+            TARGET: ${{ matrix.target }}
+            BINARY: cli/target/${{ matrix.target }}/release/${{ matrix.binary_name }}
         strategy:
+            # Every target reports, so one that fails doesn't hide another's result.
+            fail-fast: false
             matrix:
                 # asset_name is the file's name on the GitHub release, and the docs' install page lists
-                # these three names. Each must be unique: release assets are matched by file name.
+                # these names. Each must be unique: release assets are matched by file name. The x64 names
+                # predate the ARM64 builds and other repositories' CI downloads them: never rename one.
                 include:
+                    # musl, linked statically: runs on any Linux, with no glibc.
                     - os: ubuntu-latest
-                      target: x86_64-unknown-linux-gnu
+                      target: x86_64-unknown-linux-musl
                       binary_name: strata
                       asset_name: strata-linux-x64
+                    - os: ubuntu-24.04-arm
+                      target: aarch64-unknown-linux-musl
+                      binary_name: strata
+                      asset_name: strata-linux-arm64
+                    - os: macos-latest
+                      target: aarch64-apple-darwin
+                      binary_name: strata
+                      asset_name: strata-macos-arm64
+                    # Cross-built on the ARM runner, and run there under Rosetta.
                     - os: macos-latest
                       target: x86_64-apple-darwin
                       binary_name: strata
                       asset_name: strata-macos-x64
+                    # The C runtime linked statically (+crt-static).
                     - os: windows-latest
                       target: x86_64-pc-windows-msvc
                       binary_name: strata.exe
@@ -228,15 +289,132 @@ jobs:
               with:
                   target: ${{ matrix.target }}
 
+            # The C the binary compiles in (aws-lc-sys, libsqlite3-sys's bundled SQLite, sqlite-vec) is built
+            # against musl with musl-dev's <arch>-linux-musl-gcc, which the cc crate finds on its own.
+            # aws-lc-sys uses its cc builder for these targets, so no CMake; with no Linux kernel headers in
+            # musl's include path it reads randomness with getentropy() rather than <linux/random.h>.
+            - name: Install the musl Toolchain
+              if: runner.os == 'Linux'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends musl-tools
+
             - name: Compile CLI Binary
               working-directory: cli
               run: cargo build --release --bin strata --target ${{ matrix.target }}
+
+            # Static: `file` says so, the ELF has no interpreter and needs no shared library, and ldd finds
+            # nothing to load ("not a dynamic executable" for a static binary, "statically linked" for the
+            # static-pie Rust builds for musl). Each output is read into a variable before grep looks at it:
+            # with pipefail, `readelf | grep -q` can fail on SIGPIPE when grep stops reading early.
+            - name: Check the Binary Is Static (Linux)
+              if: runner.os == 'Linux'
+              shell: bash
+              run: |
+                  file_output=$(file "$BINARY")
+                  echo "$file_output"
+                  [[ "$file_output" == *"statically linked"* || "$file_output" == *"static-pie linked"* ]] \
+                      || { echo "::error::$TARGET: file doesn't report a static binary."; exit 1; }
+                  headers=$(readelf --program-headers --wide "$BINARY")
+                  if grep -q 'INTERP' <<< "$headers"; then
+                      echo "::error::$TARGET: the binary names a dynamic loader."; exit 1
+                  fi
+                  dynamic=$(readelf --dynamic "$BINARY")
+                  if grep -q '(NEEDED)' <<< "$dynamic"; then
+                      grep '(NEEDED)' <<< "$dynamic"
+                      echo "::error::$TARGET: the binary needs shared libraries."; exit 1
+                  fi
+                  ldd_output=$(ldd "$BINARY" 2>&1 || true)
+                  echo "ldd: $ldd_output"
+                  grep -Eq 'not a dynamic executable|statically linked' <<< "$ldd_output" \
+                      || { echo "::error::$TARGET: ldd finds libraries to load."; exit 1; }
+
+            # macOS has no static C runtime, so a binary links libSystem and the system frameworks it asks
+            # for (Security and CoreFoundation for the trusted roots, and whatever else Apple's crates name).
+            # Allowed: a .dylib directly in /usr/lib, and a framework in /System/Library/Frameworks. Both are
+            # part of every macOS install, on the read-only system volume, so nothing has to be installed
+            # beside the binary. Anything else (Homebrew's /opt/homebrew, /usr/local, @rpath,
+            # @loader_path, @executable_path) fails. lipo checks the binary is the architecture it's named for.
+            - name: Check the Binary Links Only System Libraries (macOS)
+              if: runner.os == 'macOS'
+              shell: bash
+              run: |
+                  case "$TARGET" in
+                      aarch64-apple-darwin) arch=arm64 ;;
+                      x86_64-apple-darwin) arch=x86_64 ;;
+                  esac
+                  [ "$(lipo -archs "$BINARY")" = "$arch" ] \
+                      || { echo "::error::$TARGET: the binary is $(lipo -archs "$BINARY"), not $arch."; exit 1; }
+                  libraries=$(otool -L "$BINARY")
+                  echo "$libraries"
+                  outside=$(tail -n +2 <<< "$libraries" | awk '{ print $1 }' \
+                      | grep -Ev '^(/usr/lib/[^/]+\.dylib|/System/Library/Frameworks/[^/]+\.framework/.+)$' || true)
+                  if [ -n "$outside" ]; then
+                      echo "$outside"
+                      echo "::error::$TARGET: the binary links libraries outside macOS's own."; exit 1
+                  fi
+
+            # No Visual C++ runtime (VCRUNTIME*.dll, MSVCP*.dll) and no Universal CRT (ucrtbase.dll,
+            # api-ms-win-crt-*.dll): every import is a DLL in System32 or an api-ms-win-core-* API set,
+            # which Windows resolves itself.
+            - name: Check the Binary Links No C Runtime (Windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+                  $dumpbin = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+                      -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+                  if (-not $dumpbin) { Write-Output "::error::dumpbin.exe not found."; exit 1 }
+                  $output = & $dumpbin /nologo /dependents $env:BINARY
+                  if ($LASTEXITCODE -ne 0) { Write-Output "::error::dumpbin failed."; exit 1 }
+                  $output | Write-Output
+                  $dlls = @($output | Where-Object { $_ -match '^\s+\S+\.dll$' } | ForEach-Object { $_.Trim() })
+                  if ($dlls.Count -eq 0) { Write-Output "::error::dumpbin listed no DLLs: the check can't read its output."; exit 1 }
+                  $runtime = @($dlls | Where-Object { $_ -match '^(vcruntime|msvcp|ucrtbase|api-ms-win-crt-)' })
+                  $outside = @($dlls | Where-Object {
+                      $_ -notmatch '^api-ms-win-core-' -and -not (Test-Path (Join-Path $env:SystemRoot "System32\$_"))
+                  })
+                  if ($runtime.Count -gt 0) { Write-Output "::error::$env:TARGET links the C runtime: $($runtime -join ', ')."; exit 1 }
+                  if ($outside.Count -gt 0) { Write-Output "::error::$env:TARGET links DLLs Windows doesn't have: $($outside -join ', ')."; exit 1 }
+
+            # The ARM runners can run x86_64 binaries only through Rosetta 2. GitHub's macOS images have it;
+            # install it if one doesn't.
+            - name: Make Sure Rosetta Is Installed
+              if: matrix.target == 'x86_64-apple-darwin'
+              run: |
+                  if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+                      sudo softwareupdate --install-rosetta --agree-to-license
+                  fi
+                  /usr/bin/arch -x86_64 /usr/bin/true
+
+            # The binary runs and reports this version. Then it opens an empty file as a SQLite store: the
+            # bundled SQLite opens it read-only and reads its schema, finds no Strata log, and the CLI
+            # refuses it with exit code 2, leaving the file empty.
+            - name: Run the Binary
+              shell: bash
+              run: |
+                  run=("$BINARY")
+                  if [ "$TARGET" = x86_64-apple-darwin ]; then run=(/usr/bin/arch -x86_64 "$BINARY"); fi
+                  # The CLI's version from its manifest (versions.sh, in the first job, checks it is Strata's).
+                  # Not versions.sh itself: a Windows checkout may give it CRLF line endings.
+                  pkgid=$(cargo pkgid --manifest-path cli/Cargo.toml)
+                  expected="strata ${pkgid##*[#@]}"
+                  actual=$("${run[@]}" --version)
+                  echo "$actual"
+                  [ "$actual" = "$expected" ] \
+                      || { echo "::error::$TARGET: --version says '$actual', not '$expected'."; exit 1; }
+                  : > smoke-empty.db
+                  status=0
+                  output=$("${run[@]}" thread list --storage smoke-empty.db 2>&1) || status=$?
+                  echo "$output (exit code $status)"
+                  [ "$status" -eq 2 ] && [[ "$output" == *"has no Strata checkpoint log"* ]] && [ ! -s smoke-empty.db ] \
+                      || { echo "::error::$TARGET: the SQLite smoke test didn't refuse the empty file as expected."; exit 1; }
 
             - name: Name the Binary for the Release
               shell: bash
               run: |
                   mkdir -p dist
-                  cp "cli/target/${{ matrix.target }}/release/${{ matrix.binary_name }}" "dist/${{ matrix.asset_name }}"
+                  cp "$BINARY" "dist/${{ matrix.asset_name }}"
 
             - name: Upload Binary Artifact
               uses: actions/upload-artifact@v4
@@ -333,7 +511,7 @@ jobs:
               working-directory: cli-binaries
               run: |
                   count=$(ls strata-* | wc -l)
-                  [ "$count" -eq 3 ] || { echo "::error::Expected 3 CLI binaries, found $count."; ls -l; exit 1; }
+                  [ "$count" -eq 5 ] || { echo "::error::Expected 5 CLI binaries, found $count."; ls -l; exit 1; }
                   sha256sum strata-* > SHA256SUMS.txt
                   cat SHA256SUMS.txt
 

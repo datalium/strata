@@ -1,0 +1,35 @@
+# How the `strata` binary links, per release target (design/05.Strata-CLI.md, "Implementation Status:
+# release targets"). Every release binary is statically linked: on Linux it needs no glibc, on Windows no
+# Visual C++ runtime, and on macOS nothing beyond Apple's system libraries. The flags live here, not in
+# the workflow, so a local `cargo build --target <triple>` in cli/ builds what the release ships;
+# rust-ci.yml only passes `--target`. A RUSTFLAGS environment variable replaces these flags entirely,
+# so the release workflow doesn't set one.
+#
+# A `[target.<triple>]` section for the machine's own triple also applies to a plain `cargo build` or
+# `cargo test` there, build scripts and proc-macros included: on Windows, the tests link the C runtime
+# statically too.
+
+# Windows: the C runtime (and the C code of aws-lc-sys, libsqlite3-sys and sqlite-vec, which cc builds
+# with /MT once crt-static is on) is linked into the binary, so it needs no VCRUNTIME140.dll and no
+# Universal CRT DLLs.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Linux: musl is linked statically by default on these targets. Stated anyway, so the file says what the
+# release depends on.
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# macOS has no static C runtime and needs no flag: a binary links libSystem and the system frameworks
+# its crates ask for (Security and CoreFoundation, for the operating system's trusted roots), all part
+# of the operating system. Everything else is compiled in; rust-ci.yml checks that nothing outside
+# /usr/lib and /System/Library/Frameworks is linked.
+
+[env]
+# aws-lc-sys (the rustls crypto provider) builds AWS-LC from source and links it statically. Without
+# this it would first look for an AWS-LC installed on the machine (OPENSSL_DIR, pkg-config) and link
+# that instead.
+AWS_LC_SYS_USE_SYSTEM = "0"

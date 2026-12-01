@@ -184,7 +184,8 @@ Three workflows, in `.github/workflows/`. Each runs on a pull request to `main`,
 |:--|:--|:--|
 | Code Quality and Tests | `versions.sh`; `cargo fmt --check` and `clippy -D warnings` in the four Cargo projects; `cargo test` in each; each benchmark once; `cargo package` | Postgres (pgvector, pg16), Redis 8, and the TLS servers, with `STRATA_REQUIRE_BACKENDS=1` |
 | Rust API Compatibility | `cargo-semver-checks` against the baseline (above) | none |
-| Build Cross-Platform CLI | Tags only: the `strata` binary for Linux, macOS and Windows | none |
+| Decide Whether to Build the CLI | Whether this run builds the CLI: yes on a tag and by hand; on a pull request, only if it changes `cli/`, `rust/` or `rust-ci.yml` | none |
+| Build Cross-Platform CLI | On tags, by hand, and on pull requests that change `cli/`, `rust/` or `rust-ci.yml`: the statically linked `strata` binary for Linux x64 and ARM64 (musl), macOS x64 and ARM64, and Windows x64, each run (`--version`, and an empty SQLite file it must refuse) and checked for what it links on its own runner (`design/05.Strata-CLI.md`, "Implementation Status: release targets") | none |
 | Publish to Crates.io & GitHub Releases | Tags only: publishes the crates and the GitHub release | none |
 
 **`dotnet-ci.yml` (.NET)**

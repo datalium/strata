@@ -4,6 +4,8 @@ To ensure code quality and seamless delivery, your repository will use two indep
 
 > **Amended 2026-10-28, for the first public release:** this is the early design. The workflows in `.github/workflows/` are the source of truth and differ from it in several places: the .NET version, the packages and crates published, trusted publishing for nuget.org, and the order of the release steps. The CLI binaries below now have the names used on the GitHub release: `strata-linux-x64`, `strata-macos-x64` and `strata-windows-x64.exe`, with `SHA256SUMS.txt` beside them.
 
+> **Amended 2026-12-01, the CLI's release targets:** the CLI is now built for five targets, each binary statically linked: `strata-linux-x64` (now `x86_64-unknown-linux-musl`, not `-gnu`), `strata-linux-arm64` (`aarch64-unknown-linux-musl`), `strata-macos-x64`, `strata-macos-arm64` (`aarch64-apple-darwin`) and `strata-windows-x64.exe` (`+crt-static`), with `SHA256SUMS.txt` over all five. The build job also runs on `workflow_dispatch` and on pull requests that change `cli/`, `rust/` or `rust-ci.yml`, and checks each binary on its own runner; publishing is still for tags only. `design/05.Strata-CLI.md`, "Implementation Status: release targets", has the details. The matrix below is the early design's.
+
 ---
 
 ### 🦀 1. Rust and CLI Pipeline (`.github/workflows/rust-ci.yml`)
