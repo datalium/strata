@@ -1217,6 +1217,106 @@ async fn a_scheduled_run_records_its_wait_on_its_span() {
     // drain the histograms other tests in this binary are reading.
 }
 
+/// STRATA-SPEC-006, section 14, rule 1, and section 16, rule 5: a run the
+/// scheduler doesn't admit makes no span, in every run mode.
+#[tokio::test]
+async fn every_run_mode_not_admitted_makes_no_span() {
+    use datalium_strata::checkpoint::EventSignal;
+    use datalium_strata::scheduler::{AdmissionRequest, RunScheduler, RunSchedulerOptions};
+
+    init();
+    let scheduler = RunScheduler::new(
+        RunSchedulerOptions::new(1)
+            .with_max_queued(0)
+            .with_name("no-span-scheduler"),
+    )
+    .unwrap();
+    let graph = Arc::new(
+        StateGraph::<Job>::new()
+            .add_node("NoSpanAsk", |j: Job| j)
+            .add_node("NoSpanDone", |j: Job| j)
+            .add_edge("NoSpanAsk", "NoSpanDone")
+            .add_interrupt_boundary("NoSpanAsk")
+            .compile_with(CompileOptions::new().with_checkpointing(CheckpointPolicy::EveryNode))
+            .unwrap(),
+    );
+    let store: Arc<dyn CheckpointStore> = store();
+    let (fresh, waiting) = ("not-admitted-fresh", "not-admitted-waiting");
+    graph.run(waiting, Job { n: 1 }, store.clone()).await;
+    let run_spans = |thread_id: &str| {
+        CAPTURED
+            .lock()
+            .unwrap()
+            .spans
+            .iter()
+            .filter(|s| {
+                s.name == "strata.run"
+                    && s.fields.get("strata.thread_id").map(String::as_str) == Some(thread_id)
+            })
+            .count()
+    };
+    assert_eq!(run_spans(waiting), 1, "the run that froze it");
+    let config = || RunOptions::new().with_scheduler(scheduler.clone());
+    let _busy = scheduler.admit(AdmissionRequest::new()).await.unwrap();
+
+    let mut results = vec![
+        graph
+            .run_with(fresh, Job { n: 1 }, store.clone(), config())
+            .await,
+        graph
+            .resume_with(
+                waiting,
+                HumanSignal::approve("alice"),
+                store.clone(),
+                config(),
+            )
+            .await,
+        graph
+            .signal_with(
+                waiting,
+                EventSignal::new("payment"),
+                store.clone(),
+                config(),
+            )
+            .await,
+        graph.recover_with(waiting, store.clone(), config()).await,
+    ];
+    for mut run in [
+        graph
+            .clone()
+            .run_streaming_with(fresh, Job { n: 1 }, store.clone(), config()),
+        graph.clone().resume_streaming_with(
+            waiting,
+            HumanSignal::approve("alice"),
+            store.clone(),
+            config(),
+        ),
+        graph
+            .clone()
+            .recover_streaming_with(waiting, store.clone(), config()),
+    ] {
+        assert!(run.recv().await.is_none(), "a stream with no chunks");
+        results.push(run.result().await);
+    }
+
+    assert_eq!(results.len(), 7);
+    for result in &results {
+        assert!(
+            matches!(
+                result,
+                GraphExecutionResult::Failed {
+                    error: StrataError::NotAdmitted { .. },
+                    ..
+                }
+            ),
+            "{:?}",
+            result.error()
+        );
+    }
+    assert_eq!(run_spans(fresh), 0);
+    assert_eq!(run_spans(waiting), 1);
+}
+
 // --- Model calls (design/44-LLM-Integration.md, design/45-Long-Term-Memory.md)
 
 /// A node that makes one model call through a scope with `operation`, which

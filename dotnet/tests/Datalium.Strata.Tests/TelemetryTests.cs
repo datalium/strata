@@ -4,6 +4,7 @@ using System.Diagnostics.Metrics;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Observability;
+using Datalium.Strata.Scheduling;
 using Datalium.Strata.Storage;
 using Datalium.Strata.Tools;
 
@@ -371,6 +372,65 @@ public class TelemetryTests
         var cancelled = Named(spans.OfRun("cancelled-spans"), "strata.run");
         Assert.Equal(ActivityStatusCode.Unset, cancelled.Status);
         Assert.Equal("requested", cancelled.GetTagItem("strata.cancel_reason"));
+    }
+
+    [Fact]
+    public async Task Every_Run_Mode_Not_Admitted_Makes_No_Span()
+    {
+        // STRATA-SPEC-006, section 14, rule 1, and section 16, rule 5: a run the scheduler doesn't admit makes no span,
+        // in every run mode. Started spans are counted, so one that never stopped counts too.
+        var started = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == StrataTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStarted = started.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+        var scheduler = new RunScheduler(new RunSchedulerOptions
+        {
+            Name = "no-span-scheduler",
+            MaxConcurrent = 1,
+            MaxQueued = 0,
+        });
+        var graph = new StateGraph<Job>()
+            .AddNode("NoSpanAsk", j => j)
+            .AddNode("NoSpanDone", j => j)
+            .AddEdge("NoSpanAsk", "NoSpanDone")
+            .AddInterruptBoundary("NoSpanAsk")
+            .Compile(new CompilationOptions { Checkpointing = CheckpointPolicy.EveryNode });
+        var store = new InMemoryCheckpointStore();
+        const string fresh = "not-admitted-fresh", waiting = "not-admitted-waiting";
+        await graph.RunAsync(waiting, new Job(1), store);
+        int RunSpans(string threadId) =>
+            started.Count(a => a.OperationName == "strata.run" && (string?)a.GetTagItem("strata.thread_id") == threadId);
+        Assert.Equal(1, RunSpans(waiting));
+        var options = new RunOptions { Scheduler = scheduler };
+        using var busy = await scheduler.AdmitAsync(new AdmissionRequest());
+        Assert.True(busy.IsAdmitted);
+
+        var results = new List<GraphExecutionResult<Job>>
+        {
+            await graph.RunAsync(fresh, new Job(1), store, options),
+            await graph.ResumeAsync(waiting, HumanSignal.Approve("alice"), store, options),
+            await graph.SignalAsync(waiting, new EventSignal("payment"), store, options),
+            await graph.RecoverAsync(waiting, store, options),
+        };
+        foreach (var (reader, completion) in new[]
+        {
+            graph.RunStreaming(fresh, new Job(1), store, options),
+            graph.ResumeStreaming(waiting, HumanSignal.Approve("alice"), store, options),
+            graph.RecoverStreaming(waiting, store, options),
+        })
+        {
+            results.Add(await completion.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Empty(reader.ReadAllAsync().ToBlockingEnumerable());
+        }
+
+        Assert.Equal(7, results.Count);
+        Assert.All(results, result => Assert.IsType<GraphExecutionResult<Job>.NotAdmitted>(result));
+        Assert.Equal(0, RunSpans(fresh));
+        Assert.Equal(1, RunSpans(waiting));
     }
 
     /// <summary>Collects every measurement the engine's instruments record.</summary>

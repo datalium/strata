@@ -304,6 +304,30 @@ async fn every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_beh
 }
 
 #[tokio::test]
+#[ignore = "STRATA-SPEC-006 D13: a Rust run's NotAdmitted error displays as its Debug form, not the refusal's message"]
+async fn a_run_not_admitted_reads_as_its_refusal() {
+    // STRATA-SPEC-006, section 14, rule 3: the message is `run not admitted:
+    // <why>`, as the run's error, which a caller reads and logs.
+    let scheduler = scheduler(1, 0);
+    let graph = approval(CompileOptions::new());
+    let store: Arc<dyn CheckpointStore> = LeaseStore::new();
+    let _holder = hold(&scheduler, None).await;
+
+    let result = graph
+        .run_with(
+            "t",
+            work(&[]),
+            store,
+            RunOptions::new().with_scheduler(scheduler.clone()),
+        )
+        .await;
+
+    let error = result.error().expect("a failed run").to_string();
+    assert_eq!(error, "run not admitted: the scheduler's queue is full");
+    assert_eq!(refused(result).0, NotAdmittedReason::QueueFull);
+}
+
+#[tokio::test]
 async fn every_way_a_run_ends_gives_its_slot_back() {
     let scheduler = scheduler(1, 0);
     let config = RunOptions::new().with_scheduler(scheduler.clone());

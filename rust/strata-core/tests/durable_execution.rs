@@ -1776,6 +1776,42 @@ async fn with_concurrency_the_driver_still_recovers_no_more_than_its_limit() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_driver_refuses_a_graph_without_the_policy_and_a_recovery_limit_of_zero() {
+    // STRATA-SPEC-006, section 13, rule 4: recover_stale refuses a graph that
+    // isn't durable; a recovery limit of 0 is refused as an option, not taken
+    // as "recover nothing". Neither writes anything.
+    let store = LeaseStore::new();
+    let journal = Journal::new();
+    let graph = line(&journal, &["A", "B", "C"]);
+    crash(&graph, &journal, &store, "t", "B", RunOptions::new()).await;
+    let before = shapes(&store, "t");
+    let options = || RecoverOptions::new().with_stale_after(Duration::ZERO);
+
+    let plain = chain(&journal, &["A", "B", "C"]).compile().unwrap();
+    let Err(StrataError::ExecutionAborted(refusal)) = plain
+        .recover_stale(store.clone(), Utc::now(), options())
+        .await
+    else {
+        panic!("expected a refusal");
+    };
+    assert_eq!(
+        refusal,
+        "this graph doesn't checkpoint every node: only a graph compiled with CheckpointPolicy::EveryNode can recover a thread"
+    );
+
+    let Err(StrataError::InvalidOptions(refusal)) = graph
+        .recover_stale(store.clone(), Utc::now(), options().with_max_recoveries(0))
+        .await
+    else {
+        panic!("expected a refusal");
+    };
+    assert_eq!(refusal, "max_recoveries must be at least 1");
+
+    assert_eq!(shapes(&store, "t"), before);
+    assert_eq!(journal.count("C"), 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_driver_skips_a_live_thread_without_loading_it() {
     let store = LeaseStore::new();
     let journal = Journal::new();

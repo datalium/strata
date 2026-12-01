@@ -211,6 +211,22 @@ public sealed class SchedulerEngineTests
     }
 
     [Fact]
+    public async Task A_run_not_admitted_reads_as_its_refusal()
+    {
+        // STRATA-SPEC-006, section 14, rule 3: the message is `run not admitted: <why>`, as the run's error, which a
+        // caller reads and logs.
+        var scheduler = Scheduler(maxQueued: 0);
+        var graph = Approval();
+        using var holder = await Hold(scheduler);
+
+        var result = await graph.RunAsync("t", NewWork(), new InMemoryCheckpointStore(), new RunOptions { Scheduler = scheduler });
+
+        var failed = Assert.IsAssignableFrom<GraphExecutionResult<Work>.Failed>(result);
+        Assert.Equal("run not admitted: the scheduler's queue is full", failed.Message);
+        Assert.Equal(NotAdmittedReason.QueueFull, Refused(result).Reason);
+    }
+
+    [Fact]
     public async Task Every_way_a_run_ends_gives_its_slot_back()
     {
         var scheduler = Scheduler(maxQueued: 0);

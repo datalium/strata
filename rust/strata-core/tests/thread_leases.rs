@@ -609,6 +609,63 @@ async fn a_resume_and_an_end_run_under_the_lease_and_release_it() {
     assert_eq!(store.acquire("ended", "probe").unwrap().token, 3);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_run_that_fails_releases_its_lease_and_so_does_one_whose_bug_propagates() {
+    // STRATA-SPEC-006, section 13, rule 3: the lease is released when the
+    // run returns, however it ends.
+    let store = LeaseStore::new();
+    let failing = StateGraph::<WireTransfer>::new()
+        .add_fallible_node("Charge", |_: &WireTransfer| {
+            Err(NodeError::Fatal("card declined".to_string()))
+        })
+        .compile()
+        .unwrap();
+
+    let result = failing
+        .run_with("failed", wire_transfer(), store.clone(), leased("worker-1"))
+        .await;
+
+    assert!(matches!(
+        result,
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
+    ));
+    assert_eq!(store.latest("failed").status, CheckpointStatus::Failed);
+    assert_eq!(store.held("failed"), None);
+    // Free at once, not when its ttl runs out: the next owner takes the
+    // thread's second lease.
+    assert_eq!(
+        holder(store.acquire("failed", "worker-2")),
+        Some(("worker-2".to_string(), 2))
+    );
+
+    let buggy = Arc::new(
+        StateGraph::<WireTransfer>::new()
+            .add_async_node("Charge", |_: WireTransfer, _: NodeContext| async move {
+                panic!("a bug")
+            })
+            .compile()
+            .unwrap(),
+    );
+    let run = tokio::spawn({
+        let (graph, store) = (buggy.clone(), store.clone());
+        async move {
+            graph
+                .run_with("bug", wire_transfer(), store, leased("worker-1"))
+                .await
+        }
+    });
+
+    assert!(run.await.is_err_and(|joined| joined.is_panic()));
+    assert_eq!(store.held("bug"), None);
+    assert_eq!(
+        holder(store.acquire("bug", "worker-2")),
+        Some(("worker-2".to_string(), 2))
+    );
+}
+
 // --- Renewing ----------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
