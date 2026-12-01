@@ -242,7 +242,8 @@ pub enum StrataError {
     /// (`design/40-Run-Scheduler.md`): `reason` says why, after `waited`. The
     /// run never started: nothing was loaded or written and no run event or
     /// span was made, so the thread is as it was and the call can be made
-    /// again. [`scheduler::NotAdmitted`]'s `Display` is its message.
+    /// again. Its `Display` is [`scheduler::NotAdmitted`]'s,
+    /// `run not admitted: <why>`, as .NET's `NotAdmitted.Message` is.
     NotAdmitted {
         reason: scheduler::NotAdmittedReason,
         waited: std::time::Duration,

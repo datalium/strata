@@ -304,7 +304,6 @@ async fn every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_beh
 }
 
 #[tokio::test]
-#[ignore = "STRATA-SPEC-006 D13: a Rust run's NotAdmitted error displays as its Debug form, not the refusal's message"]
 async fn a_run_not_admitted_reads_as_its_refusal() {
     // STRATA-SPEC-006, section 14, rule 3: the message is `run not admitted:
     // <why>`, as the run's error, which a caller reads and logs.
