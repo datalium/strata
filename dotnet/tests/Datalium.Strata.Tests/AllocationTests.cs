@@ -133,20 +133,30 @@ public sealed class AllocationTests(ITestOutputHelper output)
         // The tool completes at once, so the call stays on the test's thread. Nothing listens: no
         // ActivityListener, no MeterListener.
         IStrataToolProvider tools = new BenchTools();
-        var registry = BenchTools.Registry();
+        var (registry, layered) = (BenchTools.Registry(), BenchTools.RegistryWithMiddleware());
         var generated = await Allocated(() => tools.DispatchToolAsync("add", BenchTools.AddJson));
         var dispatched = await Allocated(() => registry.DispatchToolAsync("add", BenchTools.AddJson));
-        output.WriteLine($"add: {generated} bytes generated, {dispatched} bytes through a registry");
+        var throughMiddleware = await Allocated(() => layered.DispatchToolAsync("add", BenchTools.AddJson));
+        output.WriteLine(
+            $"add: {generated} bytes generated, {dispatched} bytes through a registry, {throughMiddleware} bytes through a registry with a middleware");
 
         Assert.True(generated <= GeneratedLimit, $"a generated call of add allocated {generated} bytes; the limit is {GeneratedLimit}");
         Assert.True(dispatched <= RegistryLimit, $"a registry dispatch of add allocated {dispatched} bytes; the limit is {RegistryLimit}");
+        Assert.True(
+            throughMiddleware <= MiddlewareLimit,
+            $"a dispatch of add through a middleware allocated {throughMiddleware} bytes; the limit is {MiddlewareLimit}");
     }
 
-    // On .NET 10 a generated call of add allocates 456 bytes (its state machine and task, the arguments record, the
-    // result and its {"result":…} text) and a registry dispatch 1,000 (the generated call, a call id, the context
-    // copies, the call and its chain). The limits leave room for the runtime to change by a few dozen bytes, not for
-    // another copy of the context (72 bytes or more) or a string built for nobody.
+    // On .NET 10 a generated call of add allocates 456 bytes: its task, the arguments record, the result and its
+    // {"result":…} text. A registry dispatch allocates 776 (1,000 before design/20's dispatch-cost changes): the
+    // generated call's, a call id and the context that carries it, and the scope; with no middleware there is no
+    // ToolCall and no chain, and with nothing listening no second copy of the context. Through a pass-through
+    // middleware it is 1,000 (1,096 before): the call, the chain and a delegate for the next step besides. The
+    // limits leave room for the runtime to change by a few dozen bytes, not for another copy of the context (96
+    // bytes) or a ToolCall and its chain.
     private const long GeneratedLimit = 480;
 
-    private const long RegistryLimit = 1040;
+    private const long RegistryLimit = 800;
+
+    private const long MiddlewareLimit = 1040;
 }
