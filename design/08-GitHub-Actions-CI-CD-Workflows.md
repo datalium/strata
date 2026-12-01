@@ -6,6 +6,8 @@ To ensure code quality and seamless delivery, your repository will use two indep
 
 > **Amended 2026-12-01, the CLI's release targets:** the CLI is now built for five targets, each binary statically linked: `strata-linux-x64` (now `x86_64-unknown-linux-musl`, not `-gnu`), `strata-linux-arm64` (`aarch64-unknown-linux-musl`), `strata-macos-x64`, `strata-macos-arm64` (`aarch64-apple-darwin`) and `strata-windows-x64.exe` (`+crt-static`), with `SHA256SUMS.txt` over all five. The build job also runs on `workflow_dispatch` and on pull requests that change `cli/`, `rust/` or `rust-ci.yml`, and checks each binary on its own runner; publishing is still for tags only. `design/05.Strata-CLI.md`, "Implementation Status: release targets", has the details. The matrix below is the early design's.
 
+> **Amended 2026-12-01, the minimum Rust version:** `rust-ci.yml` has a job, "Builds on the Minimum Rust Version", that runs `cargo check --all-targets --all-features` in `rust/` and `cli/` with the `rust-version` their manifests declare (1.88), on every run. `rust/` resolves its dependencies with `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback`, as a user's resolver 3 does; `cli/` uses its lockfile. The CLI build waits for it, so a tag that no longer builds on the minimum version publishes nothing. `TESTING.md` lists every job.
+
 ---
 
 ### 🦀 1. Rust and CLI Pipeline (`.github/workflows/rust-ci.yml`)
