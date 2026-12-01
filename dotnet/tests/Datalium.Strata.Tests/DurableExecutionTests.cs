@@ -1113,6 +1113,33 @@ public class DurableExecutionTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task The_Driver_Refuses_A_Graph_Without_The_Policy_And_A_Recovery_Limit_Of_Zero()
+    {
+        // STRATA-SPEC-006, section 13, rule 4: RecoverStaleAsync refuses a graph that isn't durable; a recovery limit
+        // of 0 is refused as an option, not taken as "recover nothing". Neither writes anything.
+        var store = new InMemoryCheckpointStore();
+        var journal = new Journal();
+        var graph = Line(journal, "A", "B", "C");
+        await Crash(graph, journal, store, "t", "B");
+        var before = await Shapes(store, "t");
+
+        var plain = Chain(journal, "A", "B", "C").Compile();
+        var notDurable = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            plain.RecoverStaleAsync(store, new RecoverOptions { StaleAfter = TimeSpan.Zero }));
+        Assert.Equal(
+            "this graph doesn't checkpoint every node: only a graph compiled with CheckpointPolicy.EveryNode can recover a thread",
+            notDurable.Message);
+
+        var zero = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            graph.RecoverStaleAsync(store, new RecoverOptions { StaleAfter = TimeSpan.Zero, MaxRecoveries = 0 }));
+        Assert.Equal(
+            $"MaxRecoveries must be at least 1 (Parameter 'options'){Environment.NewLine}Actual value was 0.", zero.Message);
+
+        Assert.Equal(before, await Shapes(store, "t"));
+        Assert.Equal(0, journal.Count("C"));
+    }
+
+    [Fact]
     public async Task The_Driver_Skips_A_Live_Thread_Without_Loading_It()
     {
         var clock = new FakeTimeProvider(Noon);

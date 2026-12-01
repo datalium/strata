@@ -377,7 +377,7 @@ public class CancellationTests
         Assert.Equal(1, prepares);
 
         var again = Assert.IsType<GraphExecutionResult<Doc>.Failed>(await graph.ResumeAsync("t", Signal(), store));
-        Assert.Contains("already resumed", again.Message);
+        Assert.Equal("checkpoint for thread 't' was already resumed", again.Message);
     }
 
     /// <summary><c>Draft</c> -> <c>Send</c>, a child whose <c>Send</c> is <paramref name="send"/>.</summary>

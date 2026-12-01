@@ -275,7 +275,7 @@ async fn a_checkpoint_can_only_be_resumed_once() {
             error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("already resumed"), "{message}");
+            assert_eq!(message, "checkpoint for thread 't' was already resumed");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
     }

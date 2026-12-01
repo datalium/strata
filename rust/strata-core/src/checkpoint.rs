@@ -4554,6 +4554,192 @@ mod tests {
         }
     }
 
+    /// A node that adds its name to the path.
+    fn step(name: &'static str) -> impl Fn(RoutingState) -> RoutingState + Send + Sync + 'static {
+        move |mut s: RoutingState| {
+            s.path.push(name.to_string());
+            s
+        }
+    }
+
+    #[tokio::test]
+    async fn of_two_matching_edges_the_first_added_is_taken_and_an_edge_after_an_unconditional_one_never_is()
+     {
+        // STRATA-SPEC-006, section 5, rule 1: edges are tried in the order
+        // they were added, and none after the one taken is asked.
+        use std::sync::atomic::AtomicUsize;
+        let asked: Arc<[AtomicUsize; 3]> = Arc::default();
+        let ask = |which: usize, test: fn(i32) -> bool| {
+            let asked = asked.clone();
+            move |s: &RoutingState| {
+                asked[which].fetch_add(1, Ordering::SeqCst);
+                test(s.n)
+            }
+        };
+        let graph = StateGraph::<RoutingState>::new()
+            .add_node("Classify", step("Classify"))
+            .add_node("Small", step("Small"))
+            .add_node("Even", step("Even"))
+            .add_node("Other", step("Other"))
+            .add_node("Never", step("Never"))
+            .add_conditional_edge("Classify", "Small", ask(0, |n| n < 10))
+            .add_conditional_edge("Classify", "Even", ask(1, |n| n % 2 == 0))
+            .add_edge("Classify", "Other")
+            .add_conditional_edge("Classify", "Never", ask(2, |_| true))
+            .compile()
+            .unwrap();
+        let store = Arc::new(TestStore::default());
+
+        // 4 matches both conditional edges, 12 the second only, 13 neither.
+        for (n, taken, expected) in [
+            (4, "Small", [1, 0, 0]),
+            (12, "Even", [1, 1, 0]),
+            (13, "Other", [1, 1, 0]),
+        ] {
+            let result = graph
+                .run(
+                    format!("n{n}"),
+                    RoutingState {
+                        n,
+                        path: Vec::new(),
+                    },
+                    store.clone(),
+                )
+                .await;
+            let GraphExecutionResult::Completed { state, .. } = result else {
+                panic!("expected Completed, got {:?}", result.error());
+            };
+            assert_eq!(state.path, ["Classify", taken], "n = {n}");
+            let counts = asked
+                .each_ref()
+                .map(|count| count.swap(0, Ordering::SeqCst));
+            assert_eq!(counts, expected, "n = {n}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_boundary_or_a_wait_routes_as_it_freezes_and_the_resume_goes_where_it_routed() {
+        // STRATA-SPEC-006, section 5, rule 4, and section 10.2, rule 4: the
+        // edge found as it freezes is the checkpoint's next_node, and the
+        // resume continues there, even with an override that would route the
+        // other way now.
+        let review = |wait: bool| {
+            if wait {
+                StateGraph::<RoutingState>::new().add_wait_for_event("Review", "reviewed")
+            } else {
+                StateGraph::<RoutingState>::new()
+                    .add_node("Review", step("Review"))
+                    .add_interrupt_boundary("Review")
+            }
+        };
+        for wait in [false, true] {
+            let answer = |n: i32| {
+                if wait {
+                    LevelSignals::event(EventSignal::new("reviewed").with_override("n", n))
+                } else {
+                    LevelSignals::new(HumanSignal::approve("alice").with_override("n", n))
+                }
+            };
+            let graph = review(wait)
+                .add_node("Big", step("Big"))
+                .add_node("Small", step("Small"))
+                .add_conditional_edge("Review", "Big", |s: &RoutingState| s.n > 10)
+                .add_edge("Review", "Small")
+                .compile()
+                .unwrap();
+            let store = Arc::new(TestStore::default());
+
+            for (thread, n, routed, flipped) in [("big", 50, "Big", 1), ("small", 5, "Small", 100)]
+            {
+                let start = RoutingState {
+                    n,
+                    path: Vec::new(),
+                };
+                let GraphExecutionResult::Interrupted { next_node, .. } =
+                    graph.run(thread, start, store.clone()).await
+                else {
+                    panic!("expected Interrupted");
+                };
+                assert_eq!(next_node, routed, "wait = {wait}");
+                assert_eq!(
+                    store.load(thread).unwrap().unwrap().next_node.as_deref(),
+                    Some(routed)
+                );
+
+                let result = graph.resume(thread, answer(flipped), store.clone()).await;
+                let GraphExecutionResult::Completed { state, .. } = result else {
+                    panic!("expected Completed, got {:?}", result.error());
+                };
+                assert_eq!(state.n, flipped);
+                assert_eq!(state.path.last().map(String::as_str), Some(routed));
+            }
+
+            // No outgoing edge: no next node.
+            let lone = review(wait).compile().unwrap();
+            let start = RoutingState {
+                n: 1,
+                path: Vec::new(),
+            };
+            let GraphExecutionResult::Interrupted { next_node, .. } =
+                lone.run("lone", start, store.clone()).await
+            else {
+                panic!("expected Interrupted");
+            };
+            assert_eq!(next_node, "");
+            assert_eq!(store.load("lone").unwrap().unwrap().next_node, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_boundary_or_a_wait_with_no_outgoing_edge_refuses_its_resume_and_writes_nothing() {
+        // STRATA-SPEC-006, section 10.2, rule 1: a checkpoint with no route
+        // to start at refuses the resume before anything is written, with one
+        // text in both engines (section 19, D14).
+        for wait in [false, true] {
+            let (graph, answer) = if wait {
+                (
+                    StateGraph::<RoutingState>::new().add_wait_for_event("Review", "reviewed"),
+                    LevelSignals::event(EventSignal::new("reviewed")),
+                )
+            } else {
+                (
+                    StateGraph::<RoutingState>::new()
+                        .add_node("Review", step("Review"))
+                        .add_interrupt_boundary("Review"),
+                    LevelSignals::new(HumanSignal::approve("alice")),
+                )
+            };
+            let graph = graph.compile().unwrap();
+            let store = Arc::new(TestStore::default());
+            let start = RoutingState {
+                n: 1,
+                path: Vec::new(),
+            };
+            assert!(matches!(
+                graph.run("lone", start, store.clone()).await,
+                GraphExecutionResult::Interrupted { .. }
+            ));
+            let frozen = store.load("lone").unwrap().unwrap();
+
+            let result = graph.resume("lone", answer, store.clone()).await;
+
+            assert!(
+                matches!(
+                    &result,
+                    GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
+                        if message == "checkpoint for thread 'lone' has no next_node to resume from"
+                ),
+                "wait = {wait}: {:?}",
+                result.error()
+            );
+            let after = store.load("lone").unwrap().unwrap();
+            assert_eq!(
+                (after.status, after.resumed_at, after.created_at),
+                (frozen.status, frozen.resumed_at, frozen.created_at)
+            );
+        }
+    }
+
     #[tokio::test]
     async fn guarded_cycle_terminates_via_its_condition() {
         #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -4614,7 +4800,15 @@ mod tests {
         let result = graph
             .resume("thread_hitl_demo", HumanSignal::default(), store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Failed { .. }));
+        assert!(
+            matches!(
+                &result,
+                GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
+                    if message == "checkpoint for thread 'thread_hitl_demo' was already resumed"
+            ),
+            "{:?}",
+            result.error()
+        );
     }
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5057,10 +5251,7 @@ mod tests {
                 error: StrataError::ExecutionAborted(message),
                 ..
             } => {
-                assert!(
-                    message.contains("already resumed"),
-                    "message was: {message}"
-                );
+                assert_eq!(message, "checkpoint for thread 't' was already resumed");
             }
             _ => panic!("expected Failed(ExecutionAborted)"),
         }

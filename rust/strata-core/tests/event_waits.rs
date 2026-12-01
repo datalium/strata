@@ -11,8 +11,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointLogPage, CheckpointQuery, CheckpointStore, CheckpointStoreError,
-    EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, ThreadCursor, ThreadEnd,
-    ThreadPage, ThreadQuery, ThreadSummary, WakeReason,
+    EventSignal, GraphExecutionResult, HumanSignal, LatestCheckpoint, LevelSignals, ThreadCursor,
+    ThreadEnd, ThreadPage, ThreadQuery, ThreadSummary, WakeReason,
 };
 use datalium_strata::context::RunOptions;
 use datalium_strata::graph::{CompiledGraph, StateGraph};
@@ -25,7 +25,7 @@ use datalium_strata::schema::{
 use datalium_strata::store::updated_at_text;
 use datalium_strata::validate::validate;
 use datalium_strata::wait::{BoundaryOptions, WaitOptions, WakeOptions, WakeReport};
-use datalium_strata::{BoxFuture, CancellationToken};
+use datalium_strata::{BoxFuture, CancellationToken, StrataError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -50,6 +50,15 @@ impl LogStore {
 
     fn latest(&self, thread_id: &str) -> Checkpoint {
         self.log(thread_id).last().cloned().expect("a checkpoint")
+    }
+
+    fn push(&self, checkpoint: Checkpoint) {
+        self.logs
+            .lock()
+            .unwrap()
+            .entry(checkpoint.thread_id.clone())
+            .or_default()
+            .push(checkpoint);
     }
 }
 
@@ -192,6 +201,64 @@ impl CheckpointStore for RacingStore {
 }
 
 impl CheckpointQuery for RacingStore {
+    fn list_threads<'a>(
+        &'a self,
+        query: &'a ThreadQuery,
+    ) -> BoxFuture<'a, Result<ThreadPage, CheckpointStoreError>> {
+        self.inner.list_threads(query)
+    }
+
+    fn get_log<'a>(
+        &'a self,
+        thread_id: &'a str,
+        after_sequence: Option<i64>,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<CheckpointLogPage, CheckpointStoreError>> {
+        self.inner.get_log(thread_id, after_sequence, limit)
+    }
+}
+
+/// A [`LogStore`] that, once armed, lets another writer in just before the
+/// next conditional save: a driver or a resume that got there first, saving
+/// the thread again as it stands.
+#[derive(Default)]
+struct Interloper {
+    inner: LogStore,
+    armed: AtomicBool,
+}
+
+impl CheckpointStore for Interloper {
+    fn save(&self, checkpoint: Checkpoint) -> BoxFuture<'_, Result<(), CheckpointStoreError>> {
+        self.inner.save(checkpoint)
+    }
+
+    fn load<'a>(
+        &'a self,
+        thread_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Checkpoint>, CheckpointStoreError>> {
+        self.inner.load(thread_id)
+    }
+
+    fn load_latest<'a>(
+        &'a self,
+        thread_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
+        self.inner.load_latest(thread_id)
+    }
+
+    fn save_if_latest(
+        &self,
+        checkpoint: Checkpoint,
+        expected_sequence: Option<i64>,
+    ) -> BoxFuture<'_, Result<bool, CheckpointStoreError>> {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            self.inner.push(self.inner.latest(&checkpoint.thread_id));
+        }
+        self.inner.save_if_latest(checkpoint, expected_sequence)
+    }
+}
+
+impl CheckpointQuery for Interloper {
     fn list_threads<'a>(
         &'a self,
         query: &'a ThreadQuery,
@@ -473,6 +540,20 @@ fn in_minutes(minutes: i64) -> DateTime<Utc> {
 fn failed_message<S>(result: GraphExecutionResult<S>) -> String {
     match result {
         GraphExecutionResult::Failed { error, .. } => format!("{error:?}"),
+        _ => panic!("expected Failed"),
+    }
+}
+
+/// The message of a signal, a resume or a wake refused before it ran anything.
+fn refused<S>(result: GraphExecutionResult<S>) -> String {
+    match result {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected ExecutionAborted, got {error:?}")
+        }
         _ => panic!("expected Failed"),
     }
 }
@@ -789,67 +870,66 @@ async fn the_wrong_answer_to_a_wait_is_refused_and_writes_nothing() {
     )
     .await;
 
-    let wrong_type = failed_message(
-        deploy_graph
-            .signal(
-                "event",
-                EventSignal::new("deployment.started"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        wrong_type.contains(
-            "thread 'event' is not waiting for event 'deployment.started': it is waiting for event 'deployment.finished' at [Deploying]"
+    assert_eq!(
+        refused(
+            deploy_graph
+                .signal(
+                    "event",
+                    EventSignal::new("deployment.started"),
+                    store.clone(),
+                )
+                .await
         ),
-        "{wrong_type}"
+        "thread 'event' is not waiting for event 'deployment.started': it is waiting for event 'deployment.finished' at [Deploying]"
     );
-    let to_a_human = failed_message(
-        approval_graph
-            .signal(
-                "human",
-                EventSignal::new("deployment.finished"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        to_a_human.contains("it is waiting for a human at [Approve]"),
-        "{to_a_human}"
-    );
-    let to_a_timer = failed_message(
-        window_graph
-            .signal(
-                "timer",
-                EventSignal::new("deployment.finished"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        to_a_timer.contains("it is waiting for a timer at [Window]"),
-        "{to_a_timer}"
-    );
-
-    let resume_event = failed_message(
-        deploy_graph
-            .resume("event", HumanSignal::approve("alice"), store.clone())
-            .await,
-    );
-    assert!(
-        resume_event.contains(
-            "thread 'event' is waiting for event 'deployment.finished' at [Deploying]: only a signal of that event answers it"
+    assert_eq!(
+        refused(
+            approval_graph
+                .signal(
+                    "human",
+                    EventSignal::new("deployment.finished"),
+                    store.clone(),
+                )
+                .await
         ),
-        "{resume_event}"
+        "thread 'human' is not waiting for event 'deployment.finished': it is waiting for a human at [Approve]"
     );
-    let resume_timer = failed_message(
-        window_graph
-            .resume("timer", HumanSignal::approve("alice"), store.clone())
-            .await,
+    assert_eq!(
+        refused(
+            window_graph
+                .signal(
+                    "timer",
+                    EventSignal::new("deployment.finished"),
+                    store.clone(),
+                )
+                .await
+        ),
+        "thread 'timer' is not waiting for event 'deployment.finished': it is waiting for a timer at [Window]"
     );
-    assert!(
-        resume_timer.contains("thread 'timer' is waiting for a timer at [Window] until"),
-        "{resume_timer}"
+    assert_eq!(
+        refused(
+            deploy_graph
+                .resume("event", HumanSignal::approve("alice"), store.clone())
+                .await
+        ),
+        "thread 'event' is waiting for event 'deployment.finished' at [Deploying]: only a signal of that event answers it"
+    );
+    // The wake time is the stored one: tokio's clock isn't paused here, so it
+    // is read back rather than written out.
+    let wakes_at = store
+        .latest("timer")
+        .innermost_wait()
+        .and_then(|wait| wait.wake_at.clone())
+        .expect("a timer's wake time");
+    assert_eq!(
+        refused(
+            window_graph
+                .resume("timer", HumanSignal::approve("alice"), store.clone())
+                .await
+        ),
+        format!(
+            "thread 'timer' is waiting for a timer at [Window] until {wakes_at}: it wakes when due"
+        )
     );
 
     // Nothing was written: each thread still waits as it froze.
@@ -866,22 +946,22 @@ async fn the_wrong_answer_to_a_wait_is_refused_and_writes_nothing() {
         .unwrap();
     assert!(matches!(
         failing.run("failed", deploy(), store.clone()).await,
-        GraphExecutionResult::Failed { .. }
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
-    let not_waiting = failed_message(
-        failing
-            .signal(
-                "failed",
-                EventSignal::new("deployment.finished"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        not_waiting.contains(
-            "thread 'failed' is not waiting for event 'deployment.finished': its latest checkpoint is failed"
+    assert_eq!(
+        refused(
+            failing
+                .signal(
+                    "failed",
+                    EventSignal::new("deployment.finished"),
+                    store.clone(),
+                )
+                .await
         ),
-        "{not_waiting}"
+        "thread 'failed' is not waiting for event 'deployment.finished': its latest checkpoint is failed"
     );
 }
 
@@ -1173,6 +1253,51 @@ async fn a_nested_wait_that_times_out_with_no_route_ends_every_level() {
 }
 
 // --- Drivers -------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_timed_out_end_that_loses_its_race_writes_nothing() {
+    // STRATA-SPEC-006, section 10.2, rule 7, and section 11: a timeout with no
+    // route ends the thread with a conditional save, which another writer
+    // can win.
+    let store = Arc::new(Interloper::default());
+    let graph = deploy_graph(false);
+    assert!(matches!(
+        graph.run("t", deploy(), store.clone()).await,
+        GraphExecutionResult::Interrupted { .. }
+    ));
+    let later = in_minutes(61);
+
+    // The wake driver skips it.
+    store.armed.store(true, Ordering::SeqCst);
+    let report = graph.wake_due(store.clone(), later).await.unwrap();
+    assert!(report.woken.is_empty());
+    let skipped: Vec<_> = report
+        .skipped
+        .iter()
+        .map(|skipped| (skipped.thread_id.as_str(), skipped.reason.as_str()))
+        .collect();
+    assert_eq!(skipped, [("t", "another driver woke or ended it first")]);
+
+    // A due resume is refused, and says why.
+    store.armed.store(true, Ordering::SeqCst);
+    assert_eq!(
+        refused(
+            graph
+                .resume("t", LevelSignals::due_at(later), store.clone())
+                .await
+        ),
+        "thread 't' changed before its timeout could end it: another driver got there first"
+    );
+
+    // The freeze and the other writers' two saves: nothing was ended.
+    let written = store.inner.log("t");
+    assert_eq!(written.len(), 3);
+    assert!(
+        written
+            .iter()
+            .all(|checkpoint| checkpoint.status == CheckpointStatus::Interrupted)
+    );
+}
 
 #[tokio::test]
 async fn two_drivers_wake_a_thread_once() {

@@ -255,7 +255,7 @@ So:
 - **A `failed` or `cancelled` checkpoint** never takes the reject route: rule 1. The failed node is re-entered, whatever `is_approved` says.
 - **Outer levels** never take it during the same resume: their checkpoints nest a child, rule 1.
 - **A subgraph node that is itself a boundary** (`design/16`, "Parent boundary on the subgraph node") takes its route like any other boundary, once the child has completed and the parent has frozen at the node in the ordinary way.
-- **A boundary with no outgoing edge** freezes with `next_node: null`, as today. An approval of it is refused (`has no next node to resume from`). A rejection, if it has a route, continues at the route. So the "no next node" check moves after the reject decision.
+- **A boundary with no outgoing edge** freezes with `next_node: null`, as today. An approval of it is refused (`has no next_node to resume from`, in both engines since 2026-11-30). A rejection, if it has a route, continues at the route. So the "no next node" check moves after the reject decision.
 - **Overrides still apply** on a rejection. The state the reject route starts with is the frozen state plus the overrides, which is where a rejection reason can go.
 - **The decision is recorded** on a rejection too, with `IsApproved = false`, so the reject route's nodes can read who rejected.
 
@@ -482,7 +482,7 @@ Built 2026-10-04 in both engines, in one change, as specified above. These are t
 - **One more test, found by a mutation check.** "Take the reject route from a failed checkpoint" survived the first run: the failure in the tests was at `Apply`, which has no route, so rule 1 was never exercised. The case where it matters is a fallible **boundary node** that fails: its failed checkpoint is suspended at the boundary itself. `A_Boundary_Node_That_Failed_Is_Re_Entered_Even_On_A_Rejection` / `a_boundary_node_that_failed_is_re_entered_even_on_a_rejection` now pin that a rejection re-runs the boundary (which freezes again) instead of routing.
 - **The version rule is computed from content.** The blueprint had `CheckpointSchema.For(status, nested, decision)`. Built as `CheckpointSchema.For(Checkpoint)` / `schema::checkpoint_version_of(&Checkpoint)`, and every writer wraps its checkpoint in `Versioned` / `versioned`, so no writer can pick a version that disagrees with what it wrote.
 - **The resume check takes the thread id.** `ResumeChecker` / `check_resume` takes the outermost thread id beside the level path, so a refusal at any depth names the thread the caller resumed.
-- **Error wording stays each engine's own.** A missing next node is "has no next node to resume from" in .NET and "has no next_node to resume from" in Rust, as before; both name the level (`at level [Work]`) when it is nested.
+- **Error wording stayed each engine's own** when this was built: a missing next node was "has no next node to resume from" in .NET and "has no next_node to resume from" in Rust; both name the level (`at level [Work]`) when it is nested. Superseded on 2026-11-30 (below).
 - **Postgres migration.** One `ALTER TABLE` with two `ADD COLUMN IF NOT EXISTS` actions, so the shared migration constant stays a single statement, identical in both engines.
 - **Rust literal count.** 17 `HumanSignal { .. }` literals in this repository needed `..Default::default()` (the blueprint's 19 counted two function signatures). `strata-demos-rust` will need the same, along with its design/17 port.
 - **Re-marking a boundary.** In both engines, marking a boundary again without a route (`AddInterruptBoundary(name)` / `add_interrupt_boundary(name)`) removes its route, and marking it with one replaces it.
@@ -531,6 +531,8 @@ Built 2026-10-04 in both engines, in one change, as specified above. These are t
 - **.NET `HumanSignal` is a non-positional `sealed record`** with `init` properties (`IsApproved`, `Reviewer`, `Overrides`, `FieldOverrides`) and its factories (`Approve`, `Reject`, `WithOverride`). `FieldOverrides` is an `IReadOnlyDictionary<string, string>?`; `Overrides` keeps `IReadOnlyDictionary<string, JsonNode?>?`. Rust's was made `#[non_exhaustive]`, with `new`, `approve`, `reject` and `with_override`, in fix PR 1.
 - **Open:** `HumanDecision.Overrides` is a `JsonElement` map in .NET and the signals' a `JsonNode` map (AR-DM-21's "pick one"); left for after 1.0.
 - The snippets above keep `reviewer_token` and the string overrides; the docs samples use `with_override`.
+
+**One refusal text for a missing next node (2026-11-30, STRATA-SPEC-006, section 19, D14):** the "error wording stays each engine's own" bullet above is superseded. Both engines refuse a resume of a checkpoint with no node to start at with Rust's text, `checkpoint for thread '<id>' has no next_node to resume from` (with the level when it is nested); .NET said `next node`. The refusal itself, and when it applies (an approval of a boundary with no outgoing edge; a rejection with a route still continues), are unchanged. `a_boundary_with_no_outgoing_edge_refuses_an_approval_and_routes_a_rejection` asserts the full text in both engines.
 
 ## Not built (deliberately out of scope)
 

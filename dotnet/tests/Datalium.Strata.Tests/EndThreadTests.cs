@@ -51,6 +51,39 @@ public class EndThreadTests
         }
     }
 
+    /// <summary>
+    /// An <see cref="InMemoryCheckpointStore"/> whose thread changes just before each conditional save, up to
+    /// <paramref name="interruptions"/> times: another writer (a resume, another end) gets there first each time. It
+    /// counts the conditional saves tried.
+    /// </summary>
+    private sealed class Restless(InMemoryCheckpointStore inner, int interruptions) : ICheckpointStore
+    {
+        private int _left = interruptions;
+        private int _tries;
+
+        public int Tries => Volatile.Read(ref _tries);
+
+        public void Save(Checkpoint checkpoint) => inner.Save(checkpoint);
+
+        public Checkpoint? Load(string threadId) => inner.Load(threadId);
+
+        public ValueTask<LatestCheckpoint?> LoadLatestAsync(string threadId, CancellationToken cancellationToken = default) =>
+            inner.LoadLatestAsync(threadId, cancellationToken);
+
+        public ValueTask<bool> SaveIfLatestAsync(
+            Checkpoint checkpoint, long? expectedSequence, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _tries);
+            if (Interlocked.Decrement(ref _left) >= 0)
+            {
+                // The other writer saves the thread again, as it stands.
+                inner.Save(inner.Load(checkpoint.ThreadId)!);
+            }
+
+            return inner.SaveIfLatestAsync(checkpoint, expectedSequence, cancellationToken);
+        }
+    }
+
     /// <summary>Only <c>Save</c> and <c>Load</c>: the interface's defaults supply the rest.</summary>
     private sealed class PlainStore : ICheckpointStore
     {
@@ -412,6 +445,39 @@ public class EndThreadTests
 
         Assert.Contains("changed before it could be resumed", message);
         Assert.Equal(0, executed());
+        Assert.Equal(CheckpointStatus.Ended, log.Load("t")!.Status);
+    }
+
+    [Fact]
+    public async Task An_End_That_Loses_Three_Races_In_A_Row_Gives_Up_And_Writes_Nothing()
+    {
+        // STRATA-SPEC-006, section 11, rule 4: on a race the end reloads and tries again, up to three times in all.
+        var log = new InMemoryCheckpointStore();
+        var (graph, executed) = await FrozenWireTransfer("t", log);
+        var store = new Restless(log, 3);
+
+        var result = await graph.EndAsync("t", store);
+
+        Assert.Equal(
+            "thread 't' kept changing while it was being ended",
+            Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result).Message);
+        Assert.Equal(3, store.Tries);
+
+        // The freeze and the other writer's three saves: nothing was ended.
+        var written = await LogOf(log, "t");
+        Assert.Equal(4, written.Count);
+        Assert.All(written, checkpoint => Assert.Equal(CheckpointStatus.Interrupted, checkpoint.Status));
+        Assert.Equal(0, executed());
+
+        // Two races lost, and the third try ends it.
+        log = new InMemoryCheckpointStore();
+        (graph, _) = await FrozenWireTransfer("t", log);
+        store = new Restless(log, 2);
+
+        Ended(await graph.EndAsync("t", store));
+
+        Assert.Equal(3, store.Tries);
+        Assert.Equal(4, (await LogOf(log, "t")).Count);
         Assert.Equal(CheckpointStatus.Ended, log.Load("t")!.Status);
     }
 

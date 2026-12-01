@@ -2642,6 +2642,12 @@ pub(crate) fn error_message(error: &StrataError) -> String {
             "hop limit of {limit} reached: node '{node}' would be hop {}",
             u64::from(*hops) + 1
         ),
+        // The refusal's own message, `run not admitted: <why>`, as .NET's.
+        StrataError::NotAdmitted { reason, waited } => crate::scheduler::NotAdmitted {
+            reason: *reason,
+            waited: *waited,
+        }
+        .to_string(),
         other => format!("{other:?}"),
     }
 }

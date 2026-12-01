@@ -357,6 +357,34 @@ public class ThreadLeaseTests
         Assert.Equal(3, (await store.TryAcquireLeaseAsync("ended", "probe", Ttl)).Lease?.Token);
     }
 
+    [Fact]
+    public async Task A_Run_That_Fails_Releases_Its_Lease_And_So_Does_One_Whose_Bug_Propagates()
+    {
+        // STRATA-SPEC-006, section 13, rule 3: the lease is released when the run returns, however it ends.
+        var clock = new FakeTimeProvider(Noon);
+        var store = new InMemoryCheckpointStore(clock);
+        var failing = new StateGraph<WireTransferState>()
+            .AddFallibleNode("Charge", (WireTransferState _) => throw NodeException.Fatal("card declined"))
+            .Compile();
+
+        var result = await failing.RunAsync("failed", InitialState(), store, Leased(clock));
+
+        Assert.IsType<GraphExecutionResult<WireTransferState>.NodeFailed>(result);
+        Assert.Equal(CheckpointStatus.Failed, store.Load("failed")!.Status);
+        Assert.Null(await store.GetLeaseAsync("failed"));
+
+        // Free at once, not when its ttl runs out: the next owner takes the thread's second lease.
+        Assert.Equal(2, (await store.TryAcquireLeaseAsync("failed", "worker-2", Ttl)).Lease?.Token);
+
+        var buggy = new StateGraph<WireTransferState>()
+            .AddNode("Charge", (WireTransferState _) => throw new InvalidOperationException("a bug"))
+            .Compile();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => buggy.RunAsync("bug", InitialState(), store, Leased(clock)));
+        Assert.Null(await store.GetLeaseAsync("bug"));
+        Assert.Equal(2, (await store.TryAcquireLeaseAsync("bug", "worker-2", Ttl)).Lease?.Token);
+    }
+
     // --- Renewing ---
 
     [Fact]
@@ -680,15 +708,29 @@ public class ThreadLeaseTests
         var (graph, ran) = WireTransfer();
         var store = new InMemoryCheckpointStore();
 
-        foreach (var lease in new[] { new LeaseOptions(" ", Ttl), new LeaseOptions("worker-1", TimeSpan.Zero) })
+        foreach (var (lease, why) in new[]
+        {
+            (new LeaseOptions(" ", Ttl), "a run's lease needs an owner"),
+            (new LeaseOptions("worker-1", TimeSpan.Zero), "a run's lease ttl must be at least 1 millisecond"),
+        })
         {
             var options = new RunOptions { Lease = lease };
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => graph.RunAsync("t", InitialState(), store, options));
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => graph.ResumeAsync("t", HumanSignal.Approve("a"), store, options));
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => graph.EndAsync("t", ThreadEnd.By("a"), store, options));
+            var refusals = new[]
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => graph.RunAsync("t", InitialState(), store, options)),
+                await Assert.ThrowsAsync<ArgumentException>(() => graph.ResumeAsync("t", HumanSignal.Approve("a"), store, options)),
+                await Assert.ThrowsAsync<ArgumentException>(() => graph.EndAsync("t", ThreadEnd.By("a"), store, options)),
+            };
+            foreach (var refused in refusals)
+            {
+                // Rust's text; ArgumentException adds the parameter's name.
+                Assert.Equal($"{why} (Parameter 'options')", refused.Message);
+                Assert.Equal("options", refused.ParamName);
+            }
         }
 
         Assert.Equal((0, 0), ran());
+        Assert.Equal(1, (await store.TryAcquireLeaseAsync("t", "probe", Ttl)).Lease!.Token);
     }
 
     // --- The wake driver ---

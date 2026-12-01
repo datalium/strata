@@ -220,7 +220,7 @@ public class NestedInterruptTests
 
         var again = await graph.ResumeAsync("t", NoSignal(), store);
 
-        Assert.Contains("already resumed", Assert.IsType<GraphExecutionResult<Order>.Failed>(again).Message);
+        Assert.Equal("checkpoint for thread 't' was already resumed", Assert.IsType<GraphExecutionResult<Order>.Failed>(again).Message);
     }
 
     [Fact]
@@ -773,7 +773,7 @@ public class NestedInterruptTests
         // The failure it recovered from is spent.
         Assert.NotNull(store.Load("t")!.ResumedAt);
         var again = await graph.ResumeAsync("t", NoSignal(), store);
-        Assert.Contains("already resumed", Assert.IsType<GraphExecutionResult<Order>.Failed>(again).Message);
+        Assert.Equal("checkpoint for thread 't' was already resumed", Assert.IsType<GraphExecutionResult<Order>.Failed>(again).Message);
     }
 
     [Fact]

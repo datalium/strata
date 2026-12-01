@@ -99,6 +99,43 @@ public class EventWaitTests
             Inner.GetLogAsync(threadId, afterSequence, limit, cancellationToken);
     }
 
+    /// <summary>
+    /// An <see cref="InMemoryCheckpointStore"/> that, once armed, lets another writer in just before the next
+    /// conditional save: a driver or a resume that got there first, saving the thread again as it stands.
+    /// </summary>
+    private sealed class Interloper : ICheckpointStore, ICheckpointQuery
+    {
+        private int _armed;
+
+        public InMemoryCheckpointStore Inner { get; } = new();
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public void Save(Checkpoint checkpoint) => Inner.Save(checkpoint);
+
+        public Checkpoint? Load(string threadId) => Inner.Load(threadId);
+
+        public ValueTask<LatestCheckpoint?> LoadLatestAsync(string threadId, CancellationToken cancellationToken = default) =>
+            Inner.LoadLatestAsync(threadId, cancellationToken);
+
+        public ValueTask<bool> SaveIfLatestAsync(Checkpoint checkpoint, long? expectedSequence, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Inner.Save(Inner.Load(checkpoint.ThreadId)!);
+            }
+
+            return Inner.SaveIfLatestAsync(checkpoint, expectedSequence, cancellationToken);
+        }
+
+        public ValueTask<ThreadPage> ListThreadsAsync(ThreadQuery query, CancellationToken cancellationToken = default) =>
+            Inner.ListThreadsAsync(query, cancellationToken);
+
+        public ValueTask<CheckpointLogPage> GetLogAsync(
+            string threadId, long? afterSequence = null, int limit = ThreadQuery.DefaultLimit, CancellationToken cancellationToken = default) =>
+            Inner.GetLogAsync(threadId, afterSequence, limit, cancellationToken);
+    }
+
     /// <summary>Every event of every run, in arrival order.</summary>
     private sealed class Collector : IRunObserver
     {
@@ -424,16 +461,16 @@ public class EventWaitTests
         Assert.Equal(
             "thread 'event' is not waiting for event 'deployment.started': it is waiting for event 'deployment.finished' at [Deploying]",
             Refused(await deploys.SignalAsync("event", new EventSignal("deployment.started"), store)));
-        Assert.Contains(
-            "it is waiting for a human at [Approve]",
+        Assert.Equal(
+            "thread 'human' is not waiting for event 'deployment.finished': it is waiting for a human at [Approve]",
             Refused(await approvals.SignalAsync("human", new EventSignal("deployment.finished"), store)));
-        Assert.Contains(
-            "it is waiting for a timer at [Window]",
+        Assert.Equal(
+            "thread 'timer' is not waiting for event 'deployment.finished': it is waiting for a timer at [Window]",
             Refused(await windows.SignalAsync("timer", new EventSignal("deployment.finished"), store)));
-        Assert.Contains(
+        Assert.Equal(
             "thread 'event' is waiting for event 'deployment.finished' at [Deploying]: only a signal of that event answers it",
             Refused(await deploys.ResumeAsync("event", HumanSignal.Approve("alice"), store)));
-        Assert.Contains(
+        Assert.Equal(
             "thread 'timer' is waiting for a timer at [Window] until 2026-10-06T12:05:00Z: it wakes when due",
             Refused(await windows.ResumeAsync("timer", HumanSignal.Approve("alice"), store)));
 
@@ -448,7 +485,7 @@ public class EventWaitTests
             .AddFallibleNode("Fail", (Deploy _) => throw NodeException.Fatal("boom"))
             .Compile();
         Assert.IsType<GraphExecutionResult<Deploy>.NodeFailed>(await failing.RunAsync("failed", NewDeploy(), store));
-        Assert.Contains(
+        Assert.Equal(
             "thread 'failed' is not waiting for event 'deployment.finished': its latest checkpoint is failed",
             Refused(await failing.SignalAsync("failed", new EventSignal("deployment.finished"), store)));
     }
@@ -615,6 +652,35 @@ public class EventWaitTests
     }
 
     // --- Drivers ---
+
+    [Fact]
+    public async Task A_Timed_Out_End_That_Loses_Its_Race_Writes_Nothing()
+    {
+        // STRATA-SPEC-006, section 10.2, rule 7, and section 11: a timeout with no route ends the thread with a
+        // conditional save, which another writer can win.
+        var store = new Interloper();
+        var clock = new FakeTimeProvider(Noon);
+        var graph = DeployGraph(route: false);
+        await Freeze(graph, "t", NewDeploy(), store, clock);
+        clock.Advance(TimeSpan.FromMinutes(61));
+
+        // The wake driver skips it.
+        store.Arm();
+        var report = await graph.WakeDueAsync(store, Wake(clock));
+        Assert.Empty(report.Woken);
+        Assert.Equal([new SkippedThread("t", "another driver woke or ended it first")], report.Skipped);
+
+        // A due resume is refused, and says why.
+        store.Arm();
+        Assert.Equal(
+            "thread 't' changed before its timeout could end it: another driver got there first",
+            Refused(await graph.ResumeAsync("t", LevelSignals.Due, store, At(clock))));
+
+        // The freeze and the other writers' two saves: nothing was ended.
+        var written = await LogOf(store.Inner, "t");
+        Assert.Equal(3, written.Count);
+        Assert.All(written, checkpoint => Assert.Equal(CheckpointStatus.Interrupted, checkpoint.Status));
+    }
 
     [Fact]
     public async Task Two_Drivers_Wake_A_Thread_Once()

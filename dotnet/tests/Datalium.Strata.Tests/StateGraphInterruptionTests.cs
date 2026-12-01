@@ -108,10 +108,14 @@ public class StateGraphInterruptionTests
         await graph.ResumeAsync("thread_hitl_demo", HumanSignal.Reject(""), store);
 
         var result = await graph.ResumeAsync("thread_hitl_demo", HumanSignal.Reject(""), store);
-        Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result);
+        Assert.Equal(
+            "checkpoint for thread 'thread_hitl_demo' was already resumed",
+            Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result).Message);
     }
 
-    public sealed record RoutingState(int N, List<string> Path);
+    public sealed record RoutingState(
+        [property: JsonPropertyName("n")] int N,
+        [property: JsonPropertyName("path")] List<string> Path);
 
     private static CompiledGraph<RoutingState> RoutingGraph() =>
         new StateGraph<RoutingState>()
@@ -177,6 +181,120 @@ public class StateGraphInterruptionTests
         Assert.Equal("A", failed.Node);
         Assert.Equal("no outgoing edge condition matched for node 'A'", failed.Message);
         Assert.Null(store.Load("t"));
+    }
+
+    /// <summary>A node that adds its name to the path.</summary>
+    private static Func<RoutingState, RoutingState> Step(string name) => s => s with { Path = [.. s.Path, name] };
+
+    [Fact]
+    public async Task Of_Two_Matching_Edges_The_First_Added_Is_Taken_And_An_Edge_After_An_Unconditional_One_Never_Is()
+    {
+        // STRATA-SPEC-006, section 5, rule 1: edges are tried in the order they were added, and none after the one
+        // taken is asked.
+        var asked = new int[3];
+        Func<RoutingState, bool> Ask(int which, Func<int, bool> test) => s =>
+        {
+            Interlocked.Increment(ref asked[which]);
+            return test(s.N);
+        };
+        var graph = new StateGraph<RoutingState>()
+            .AddNode("Classify", Step("Classify"))
+            .AddNode("Small", Step("Small"))
+            .AddNode("Even", Step("Even"))
+            .AddNode("Other", Step("Other"))
+            .AddNode("Never", Step("Never"))
+            .AddConditionalEdge("Classify", "Small", Ask(0, n => n < 10))
+            .AddConditionalEdge("Classify", "Even", Ask(1, n => n % 2 == 0))
+            .AddEdge("Classify", "Other")
+            .AddConditionalEdge("Classify", "Never", Ask(2, _ => true))
+            .Compile();
+        var store = new InMemoryCheckpointStore();
+
+        // 4 matches both conditional edges, 12 the second only, 13 neither.
+        foreach (var (n, taken, expected) in new[]
+        {
+            (4, "Small", new[] { 1, 0, 0 }),
+            (12, "Even", new[] { 1, 1, 0 }),
+            (13, "Other", new[] { 1, 1, 0 }),
+        })
+        {
+            var result = await graph.RunAsync($"n{n}", new RoutingState(n, []), store);
+
+            Assert.Equal(["Classify", taken], Assert.IsType<GraphExecutionResult<RoutingState>.Completed>(result).State.Path);
+            Assert.Equal(expected, asked);
+            Array.Clear(asked);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_Boundary_Or_A_Wait_Routes_As_It_Freezes_And_The_Resume_Goes_Where_It_Routed(bool wait)
+    {
+        // STRATA-SPEC-006, section 5, rule 4, and section 10.2, rule 4: the edge found as it freezes is the
+        // checkpoint's next_node, and the resume continues there, even with an override that would route the other
+        // way now.
+        StateGraph<RoutingState> Review() => wait
+            ? new StateGraph<RoutingState>().AddWaitForEvent("Review", "reviewed")
+            : new StateGraph<RoutingState>().AddNode("Review", Step("Review")).AddInterruptBoundary("Review");
+        LevelSignals Answer(int n) => wait
+            ? LevelSignals.Event(new EventSignal("reviewed").WithOverride("n", n))
+            : new LevelSignals(HumanSignal.Approve("alice").WithOverride("n", n));
+        var graph = Review()
+            .AddNode("Big", Step("Big"))
+            .AddNode("Small", Step("Small"))
+            .AddConditionalEdge("Review", "Big", s => s.N > 10)
+            .AddEdge("Review", "Small")
+            .Compile();
+        var store = new InMemoryCheckpointStore();
+
+        foreach (var (thread, n, routed, flipped) in new[] { ("big", 50, "Big", 1), ("small", 5, "Small", 100) })
+        {
+            var frozen = Assert.IsType<GraphExecutionResult<RoutingState>.Interrupted>(
+                await graph.RunAsync(thread, new RoutingState(n, []), store));
+            Assert.Equal(routed, frozen.NextNode);
+            Assert.Equal(routed, store.Load(thread)!.NextNode);
+
+            var result = await graph.ResumeAsync(thread, Answer(flipped), store);
+
+            var state = Assert.IsType<GraphExecutionResult<RoutingState>.Completed>(result).State;
+            Assert.Equal(flipped, state.N);
+            Assert.Equal(routed, state.Path[^1]);
+        }
+
+        // No outgoing edge: no next node.
+        var lone = Review().Compile();
+        var stopped = Assert.IsType<GraphExecutionResult<RoutingState>.Interrupted>(
+            await lone.RunAsync("lone", new RoutingState(1, []), store));
+        Assert.Equal(string.Empty, stopped.NextNode);
+        Assert.Null(store.Load("lone")!.NextNode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_Boundary_Or_A_Wait_With_No_Outgoing_Edge_Refuses_Its_Resume_And_Writes_Nothing(bool wait)
+    {
+        // STRATA-SPEC-006, section 10.2, rule 1: a checkpoint with no route to start at refuses the resume before
+        // anything is written, with one text in both engines (section 19, D14).
+        var graph = (wait
+                ? new StateGraph<RoutingState>().AddWaitForEvent("Review", "reviewed")
+                : new StateGraph<RoutingState>().AddNode("Review", Step("Review")).AddInterruptBoundary("Review"))
+            .Compile();
+        var answer = wait
+            ? LevelSignals.Event(new EventSignal("reviewed"))
+            : new LevelSignals(HumanSignal.Approve("alice"));
+        var store = new InMemoryCheckpointStore();
+        Assert.IsType<GraphExecutionResult<RoutingState>.Interrupted>(
+            await graph.RunAsync("lone", new RoutingState(1, []), store));
+        var frozen = store.Load("lone")!;
+
+        var result = await graph.ResumeAsync("lone", answer, store);
+
+        Assert.Equal(
+            "checkpoint for thread 'lone' has no next_node to resume from",
+            Assert.IsType<GraphExecutionResult<RoutingState>.Failed>(result).Message);
+        Assert.Same(frozen, store.Load("lone"));
     }
 
     public sealed record RetryState(int Attempts);

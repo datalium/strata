@@ -221,7 +221,7 @@ public class StateGraphRecoveryTests
         // ...which can be resumed in turn. Once that succeeds, the failure it recovered from is spent.
         Assert.IsType<GraphExecutionResult<PaymentState>.Completed>(await graph.ResumeAsync("t", NoSignal(), store));
         var result = await graph.ResumeAsync("t", NoSignal(), store);
-        Assert.Contains("already resumed", Assert.IsType<GraphExecutionResult<PaymentState>.Failed>(result).Message);
+        Assert.Equal("checkpoint for thread 't' was already resumed", Assert.IsType<GraphExecutionResult<PaymentState>.Failed>(result).Message);
     }
 
     [Fact]

@@ -364,7 +364,7 @@ async fn a_second_resume_of_the_same_nested_checkpoint_is_refused() {
             error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("already resumed"), "{message}")
+            assert_eq!(message, "checkpoint for thread 't' was already resumed")
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
     }
@@ -1163,7 +1163,7 @@ async fn resuming_a_failed_nested_thread_re_enters_the_child_without_asking_agai
             error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("already resumed"), "{message}");
+            assert_eq!(message, "checkpoint for thread 't' was already resumed");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
     }

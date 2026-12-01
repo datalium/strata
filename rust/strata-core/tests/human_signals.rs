@@ -283,6 +283,32 @@ fn settings_graph() -> CompiledGraph<Settings> {
         .unwrap()
 }
 
+// --- The signal's shape ----------------------------------------------------------
+
+#[tokio::test]
+async fn a_signal_built_with_an_initializer_records_its_reviewer() {
+    let graph = remediate(&Seen::default(), 0, true).compile().unwrap();
+    let store = Arc::new(TestStore::default());
+    interrupted(graph.run("t", fresh(), store.clone()).await);
+
+    // `HumanSignal::new` is Rust's initializer, as .NET's
+    // `new HumanSignal { IsApproved = false, Reviewer = .. }`.
+    let signal = HumanSignal::new(false, "bob@acme.io");
+    let rejection = reject("bob@acme.io");
+    assert_eq!(
+        (signal.is_approved, &signal.reviewer, &signal.overrides),
+        (
+            rejection.is_approved,
+            &rejection.reviewer,
+            &rejection.overrides
+        )
+    );
+    assert_eq!(HumanSignal::default().reviewer, "");
+
+    let state = completed(graph.resume("t", signal, store.clone()).await);
+    assert_eq!(state.outcome.as_deref(), Some("aborted by bob@acme.io"));
+}
+
 // --- Typed overrides ------------------------------------------------------------
 
 #[tokio::test]
@@ -1089,8 +1115,10 @@ async fn a_boundary_with_no_outgoing_edge_refuses_an_approval_and_routes_a_rejec
     let store = Arc::new(TestStore::default());
     interrupted(graph.run("t", 0, store.clone()).await);
 
-    let message = refused(graph.resume("t", approve("alice"), store.clone()).await);
-    assert!(message.contains("to resume from"), "{message}");
+    assert_eq!(
+        refused(graph.resume("t", approve("alice"), store.clone()).await),
+        "checkpoint for thread 't' has no next_node to resume from"
+    );
     assert!(store.get("t").resumed_at.is_none());
 
     completed(graph.resume("t", reject("bob"), store.clone()).await);

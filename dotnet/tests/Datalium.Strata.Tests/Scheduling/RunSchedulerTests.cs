@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
+using Datalium.Strata.Interruption;
 using Datalium.Strata.Scheduling;
 using Microsoft.Extensions.Time.Testing;
 
@@ -279,6 +280,21 @@ public sealed class RunSchedulerTests
         Assert.Equal(NotAdmittedReason.Closed, (await waiting.WaitAsync(Patience)).Refusal);
         Assert.True(scheduler.IsClosed);
         Assert.Equal(new TenantUsage(0, 0, 0), scheduler.Snapshot().Tenants["paused"]);
+    }
+
+    [Fact]
+    public void A_refusal_reads_the_same_in_both_engines()
+    {
+        static string Refused(NotAdmittedReason reason) =>
+            new GraphExecutionResult<int>.NotAdmitted(reason, TimeSpan.Zero).Message;
+
+        Assert.Equal("run not admitted: the scheduler's queue is full", Refused(NotAdmittedReason.QueueFull));
+        Assert.Equal(
+            "run not admitted: shed from the scheduler's queue for a higher-priority run", Refused(NotAdmittedReason.Shed));
+        Assert.Equal("run not admitted: no slot within the scheduler's longest wait", Refused(NotAdmittedReason.QueueTimeout));
+        Assert.Equal("run not admitted: cancelled while waiting for a slot", Refused(NotAdmittedReason.Cancelled));
+        Assert.Equal("run not admitted: its deadline passed while it waited for a slot", Refused(NotAdmittedReason.Deadline));
+        Assert.Equal("run not admitted: the scheduler is closed", Refused(NotAdmittedReason.Closed));
     }
 
     [Fact]

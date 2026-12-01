@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use datalium_strata::BoxFuture;
 use datalium_strata::CancellationToken;
 use datalium_strata::checkpoint::{
     CancelReason, CheckpointStore, CheckpointStoreError, GraphExecutionResult, HumanSignal,
@@ -20,6 +19,7 @@ use datalium_strata::observability::{
     RunEvent, RunEventChannel, RunEventKind, RunMode, RunOutcome,
 };
 use datalium_strata::schema::{Checkpoint, CheckpointStatus, ENDED_CHECKPOINT_SCHEMA_VERSION};
+use datalium_strata::{BoxFuture, StrataError};
 use serde::{Deserialize, Serialize};
 
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -136,6 +136,64 @@ impl CheckpointStore for Interloper {
     ) -> BoxFuture<'_, Result<bool, CheckpointStoreError>> {
         if let Some(other) = self.sneak_in.lock().unwrap().take() {
             self.inner.push(other);
+        }
+        self.inner.save_if_latest(checkpoint, expected_sequence)
+    }
+}
+
+/// A [`LogStore`] whose thread changes just before each conditional save, up
+/// to `interruptions` times: another writer (a resume, another end) gets
+/// there first each time. It counts the conditional saves tried.
+struct Restless {
+    inner: Arc<LogStore>,
+    interruptions: Mutex<u32>,
+    tries: AtomicU32,
+}
+
+impl Restless {
+    fn new(inner: Arc<LogStore>, interruptions: u32) -> Self {
+        Self {
+            inner,
+            interruptions: Mutex::new(interruptions),
+            tries: AtomicU32::new(0),
+        }
+    }
+}
+
+impl CheckpointStore for Restless {
+    fn save(&self, checkpoint: Checkpoint) -> BoxFuture<'_, Result<(), CheckpointStoreError>> {
+        self.inner.save(checkpoint)
+    }
+
+    fn load<'a>(
+        &'a self,
+        thread_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Checkpoint>, CheckpointStoreError>> {
+        self.inner.load(thread_id)
+    }
+
+    fn load_latest<'a>(
+        &'a self,
+        thread_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LatestCheckpoint>, CheckpointStoreError>> {
+        self.inner.load_latest(thread_id)
+    }
+
+    fn save_if_latest(
+        &self,
+        checkpoint: Checkpoint,
+        expected_sequence: Option<i64>,
+    ) -> BoxFuture<'_, Result<bool, CheckpointStoreError>> {
+        self.tries.fetch_add(1, Ordering::SeqCst);
+        let interrupt = {
+            let mut left = self.interruptions.lock().unwrap();
+            let interrupt = *left > 0;
+            *left = left.saturating_sub(1);
+            interrupt
+        };
+        if interrupt {
+            // The other writer saves the thread again, as it stands.
+            self.inner.push(self.inner.latest(&checkpoint.thread_id));
         }
         self.inner.save_if_latest(checkpoint, expected_sequence)
     }
@@ -716,6 +774,48 @@ async fn a_resume_that_loses_to_an_end_runs_nothing() {
         "{message}"
     );
     assert_eq!(executed.load(Ordering::SeqCst), 0);
+    assert_eq!(log.latest("t").status, CheckpointStatus::Ended);
+}
+
+#[tokio::test]
+async fn an_end_that_loses_three_races_in_a_row_gives_up_and_writes_nothing() {
+    // STRATA-SPEC-006, section 11, rule 4: on a race the end reloads and
+    // tries again, up to three times in all.
+    let log = Arc::new(LogStore::default());
+    let (graph, executed) = frozen_wire_transfer("t", log.clone()).await;
+    let store = Arc::new(Restless::new(log.clone(), 3));
+
+    let result = graph.end("t", store.clone()).await;
+
+    assert!(
+        matches!(
+            &result,
+            GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
+                if message == "thread 't' kept changing while it was being ended"
+        ),
+        "{:?}",
+        result.error()
+    );
+    assert_eq!(store.tries.load(Ordering::SeqCst), 3);
+    // The freeze and the other writer's three saves: nothing was ended.
+    let written = log.log("t");
+    assert_eq!(written.len(), 4);
+    assert!(
+        written
+            .iter()
+            .all(|checkpoint| checkpoint.status == CheckpointStatus::Interrupted)
+    );
+    assert_eq!(executed.load(Ordering::SeqCst), 0);
+
+    // Two races lost, and the third try ends it.
+    let log = Arc::new(LogStore::default());
+    let (graph, _) = frozen_wire_transfer("t", log.clone()).await;
+    let store = Arc::new(Restless::new(log.clone(), 2));
+
+    ended(graph.end("t", store.clone()).await);
+
+    assert_eq!(store.tries.load(Ordering::SeqCst), 3);
+    assert_eq!(log.log("t").len(), 4);
     assert_eq!(log.latest("t").status, CheckpointStatus::Ended);
 }
 

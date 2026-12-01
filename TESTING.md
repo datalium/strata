@@ -166,7 +166,9 @@ dotnet run --no-build -c Release --project dotnet/benchmarks/Datalium.Strata.Ben
 
 **A fix comes with a test that is shown to fail when the fix is broken.** Before you send it, break the fix on purpose (remove it, invert the condition, drop the field), run the tests, see the new test fail, and restore the fix. Do it in each engine. Say what you broke and which tests failed in the pull request, and in the design doc's "Implementation Status" ("Checked by breaking it, then restoring it", or a "Mutation checks" list with the number of tests that failed in each engine).
 
-A test nobody has seen fail may not test anything. A mutation check is how a reviewer knows it does. It is done by hand; no mutation tool is used.
+A test nobody has seen fail may not test anything. A mutation check is how a reviewer knows it does. It is done by hand; no mutation tool is used. A test added for a rule that had none is checked the same way: break the behaviour it pins, in each engine, and see it fail.
+
+**A twin test that shows the engines disagree** is not made to pass by changing the engine in the same pull request, unless that is its purpose. It is recorded as a difference in the spec's section 19, and checked in ignored in Rust (`#[ignore = "STRATA-SPEC-<n> D<n>: …"]`) or skipped in .NET (`Skip = "…"`), naming the difference, until the difference is decided; the fix that follows turns it on. STRATA-SPEC-006's D13 and D14 went this way.
 
 ## The chaos suite
 
@@ -214,4 +216,4 @@ Every check must pass before a pull request is merged.
 
 ## How many tests
 
-For scale, not as a target. On 2026-11-30, before the 1.0 release candidate: `rust/` 1,340 tests, `cli/` 97, the .NET test project 1,609, and the docs samples 132 in each engine. They grow with every feature.
+For scale, not as a target. On 2026-11-30, before the 1.0 release candidate: `rust/` 1,373 tests, `cli/` 98, the .NET test project 1,658, and the docs samples 132 in each engine. They grow with every feature.

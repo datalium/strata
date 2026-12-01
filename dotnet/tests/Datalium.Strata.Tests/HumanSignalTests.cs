@@ -721,7 +721,9 @@ public class HumanSignalTests
         var store = new InMemoryCheckpointStore();
         Interrupted(await graph.RunAsync("t", 0, store));
 
-        Assert.Contains("has no next node to resume from", Refused(await graph.ResumeAsync("t", Approve("alice"), store)));
+        Assert.Equal(
+            "checkpoint for thread 't' has no next_node to resume from",
+            Refused(await graph.ResumeAsync("t", Approve("alice"), store)));
         Assert.Null(store.Load("t")!.ResumedAt);
 
         Completed(await graph.ResumeAsync("t", Reject("bob"), store));
