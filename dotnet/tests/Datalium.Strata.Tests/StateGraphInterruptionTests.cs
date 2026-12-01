@@ -108,10 +108,14 @@ public class StateGraphInterruptionTests
         await graph.ResumeAsync("thread_hitl_demo", HumanSignal.Reject(""), store);
 
         var result = await graph.ResumeAsync("thread_hitl_demo", HumanSignal.Reject(""), store);
-        Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result);
+        Assert.Equal(
+            "checkpoint for thread 'thread_hitl_demo' was already resumed",
+            Assert.IsType<GraphExecutionResult<WireTransferState>.Failed>(result).Message);
     }
 
-    public sealed record RoutingState(int N, List<string> Path);
+    public sealed record RoutingState(
+        [property: JsonPropertyName("n")] int N,
+        [property: JsonPropertyName("path")] List<string> Path);
 
     private static CompiledGraph<RoutingState> RoutingGraph() =>
         new StateGraph<RoutingState>()

@@ -702,7 +702,7 @@ async fn a_cancelled_thread_resumes_once_at_the_node_it_stopped() {
             error: StrataError::ExecutionAborted(message),
             ..
         } => {
-            assert!(message.contains("already resumed"), "{message}");
+            assert_eq!(message, "checkpoint for thread 't' was already resumed");
         }
         _ => panic!("expected Failed(ExecutionAborted)"),
     }

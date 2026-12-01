@@ -680,15 +680,29 @@ public class ThreadLeaseTests
         var (graph, ran) = WireTransfer();
         var store = new InMemoryCheckpointStore();
 
-        foreach (var lease in new[] { new LeaseOptions(" ", Ttl), new LeaseOptions("worker-1", TimeSpan.Zero) })
+        foreach (var (lease, why) in new[]
+        {
+            (new LeaseOptions(" ", Ttl), "a run's lease needs an owner"),
+            (new LeaseOptions("worker-1", TimeSpan.Zero), "a run's lease ttl must be at least 1 millisecond"),
+        })
         {
             var options = new RunOptions { Lease = lease };
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => graph.RunAsync("t", InitialState(), store, options));
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => graph.ResumeAsync("t", HumanSignal.Approve("a"), store, options));
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => graph.EndAsync("t", ThreadEnd.By("a"), store, options));
+            var refusals = new[]
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => graph.RunAsync("t", InitialState(), store, options)),
+                await Assert.ThrowsAsync<ArgumentException>(() => graph.ResumeAsync("t", HumanSignal.Approve("a"), store, options)),
+                await Assert.ThrowsAsync<ArgumentException>(() => graph.EndAsync("t", ThreadEnd.By("a"), store, options)),
+            };
+            foreach (var refused in refusals)
+            {
+                // Rust's text; ArgumentException adds the parameter's name.
+                Assert.Equal($"{why} (Parameter 'options')", refused.Message);
+                Assert.Equal("options", refused.ParamName);
+            }
         }
 
         Assert.Equal((0, 0), ran());
+        Assert.Equal(1, (await store.TryAcquireLeaseAsync("t", "probe", Ttl)).Lease!.Token);
     }
 
     // --- The wake driver ---

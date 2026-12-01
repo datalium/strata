@@ -167,7 +167,7 @@ public class ResumeStreamingTests
         var (chunks, result) = await Resume(graph, store, Approve());
 
         Assert.Empty(chunks);
-        Assert.Contains("already resumed", Assert.IsType<GraphExecutionResult<Job>.Failed>(result).Message);
+        Assert.Equal("checkpoint for thread 't' was already resumed", Assert.IsType<GraphExecutionResult<Job>.Failed>(result).Message);
     }
 
     [Fact]

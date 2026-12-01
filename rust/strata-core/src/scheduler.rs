@@ -829,7 +829,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_refusal_reads_like_the_dotnet_engines() {
+    fn a_refusal_reads_the_same_in_both_engines() {
         let refused = |reason| {
             NotAdmitted {
                 reason,

@@ -4614,7 +4614,15 @@ mod tests {
         let result = graph
             .resume("thread_hitl_demo", HumanSignal::default(), store.clone())
             .await;
-        assert!(matches!(result, GraphExecutionResult::Failed { .. }));
+        assert!(
+            matches!(
+                &result,
+                GraphExecutionResult::Failed { error: StrataError::ExecutionAborted(message), .. }
+                    if message == "checkpoint for thread 'thread_hitl_demo' was already resumed"
+            ),
+            "{:?}",
+            result.error()
+        );
     }
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5057,10 +5065,7 @@ mod tests {
                 error: StrataError::ExecutionAborted(message),
                 ..
             } => {
-                assert!(
-                    message.contains("already resumed"),
-                    "message was: {message}"
-                );
+                assert_eq!(message, "checkpoint for thread 't' was already resumed");
             }
             _ => panic!("expected Failed(ExecutionAborted)"),
         }

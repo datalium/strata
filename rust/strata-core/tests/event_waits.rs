@@ -25,7 +25,7 @@ use datalium_strata::schema::{
 use datalium_strata::store::updated_at_text;
 use datalium_strata::validate::validate;
 use datalium_strata::wait::{BoundaryOptions, WaitOptions, WakeOptions, WakeReport};
-use datalium_strata::{BoxFuture, CancellationToken};
+use datalium_strata::{BoxFuture, CancellationToken, StrataError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -477,6 +477,20 @@ fn failed_message<S>(result: GraphExecutionResult<S>) -> String {
     }
 }
 
+/// The message of a signal, a resume or a wake refused before it ran anything.
+fn refused<S>(result: GraphExecutionResult<S>) -> String {
+    match result {
+        GraphExecutionResult::Failed {
+            error: StrataError::ExecutionAborted(message),
+            ..
+        } => message,
+        GraphExecutionResult::Failed { error, .. } => {
+            panic!("expected ExecutionAborted, got {error:?}")
+        }
+        _ => panic!("expected Failed"),
+    }
+}
+
 fn completed<S: std::fmt::Debug>(result: &GraphExecutionResult<S>) -> &S {
     match result {
         GraphExecutionResult::Completed { state, .. } => state,
@@ -789,67 +803,66 @@ async fn the_wrong_answer_to_a_wait_is_refused_and_writes_nothing() {
     )
     .await;
 
-    let wrong_type = failed_message(
-        deploy_graph
-            .signal(
-                "event",
-                EventSignal::new("deployment.started"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        wrong_type.contains(
-            "thread 'event' is not waiting for event 'deployment.started': it is waiting for event 'deployment.finished' at [Deploying]"
+    assert_eq!(
+        refused(
+            deploy_graph
+                .signal(
+                    "event",
+                    EventSignal::new("deployment.started"),
+                    store.clone(),
+                )
+                .await
         ),
-        "{wrong_type}"
+        "thread 'event' is not waiting for event 'deployment.started': it is waiting for event 'deployment.finished' at [Deploying]"
     );
-    let to_a_human = failed_message(
-        approval_graph
-            .signal(
-                "human",
-                EventSignal::new("deployment.finished"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        to_a_human.contains("it is waiting for a human at [Approve]"),
-        "{to_a_human}"
-    );
-    let to_a_timer = failed_message(
-        window_graph
-            .signal(
-                "timer",
-                EventSignal::new("deployment.finished"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        to_a_timer.contains("it is waiting for a timer at [Window]"),
-        "{to_a_timer}"
-    );
-
-    let resume_event = failed_message(
-        deploy_graph
-            .resume("event", HumanSignal::approve("alice"), store.clone())
-            .await,
-    );
-    assert!(
-        resume_event.contains(
-            "thread 'event' is waiting for event 'deployment.finished' at [Deploying]: only a signal of that event answers it"
+    assert_eq!(
+        refused(
+            approval_graph
+                .signal(
+                    "human",
+                    EventSignal::new("deployment.finished"),
+                    store.clone(),
+                )
+                .await
         ),
-        "{resume_event}"
+        "thread 'human' is not waiting for event 'deployment.finished': it is waiting for a human at [Approve]"
     );
-    let resume_timer = failed_message(
-        window_graph
-            .resume("timer", HumanSignal::approve("alice"), store.clone())
-            .await,
+    assert_eq!(
+        refused(
+            window_graph
+                .signal(
+                    "timer",
+                    EventSignal::new("deployment.finished"),
+                    store.clone(),
+                )
+                .await
+        ),
+        "thread 'timer' is not waiting for event 'deployment.finished': it is waiting for a timer at [Window]"
     );
-    assert!(
-        resume_timer.contains("thread 'timer' is waiting for a timer at [Window] until"),
-        "{resume_timer}"
+    assert_eq!(
+        refused(
+            deploy_graph
+                .resume("event", HumanSignal::approve("alice"), store.clone())
+                .await
+        ),
+        "thread 'event' is waiting for event 'deployment.finished' at [Deploying]: only a signal of that event answers it"
+    );
+    // The wake time is the stored one: tokio's clock isn't paused here, so it
+    // is read back rather than written out.
+    let wakes_at = store
+        .latest("timer")
+        .innermost_wait()
+        .and_then(|wait| wait.wake_at.clone())
+        .expect("a timer's wake time");
+    assert_eq!(
+        refused(
+            window_graph
+                .resume("timer", HumanSignal::approve("alice"), store.clone())
+                .await
+        ),
+        format!(
+            "thread 'timer' is waiting for a timer at [Window] until {wakes_at}: it wakes when due"
+        )
     );
 
     // Nothing was written: each thread still waits as it froze.
@@ -866,22 +879,22 @@ async fn the_wrong_answer_to_a_wait_is_refused_and_writes_nothing() {
         .unwrap();
     assert!(matches!(
         failing.run("failed", deploy(), store.clone()).await,
-        GraphExecutionResult::Failed { .. }
+        GraphExecutionResult::Failed {
+            error: StrataError::NodeFailed { .. },
+            ..
+        }
     ));
-    let not_waiting = failed_message(
-        failing
-            .signal(
-                "failed",
-                EventSignal::new("deployment.finished"),
-                store.clone(),
-            )
-            .await,
-    );
-    assert!(
-        not_waiting.contains(
-            "thread 'failed' is not waiting for event 'deployment.finished': its latest checkpoint is failed"
+    assert_eq!(
+        refused(
+            failing
+                .signal(
+                    "failed",
+                    EventSignal::new("deployment.finished"),
+                    store.clone(),
+                )
+                .await
         ),
-        "{not_waiting}"
+        "thread 'failed' is not waiting for event 'deployment.finished': its latest checkpoint is failed"
     );
 }
 

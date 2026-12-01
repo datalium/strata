@@ -424,16 +424,16 @@ public class EventWaitTests
         Assert.Equal(
             "thread 'event' is not waiting for event 'deployment.started': it is waiting for event 'deployment.finished' at [Deploying]",
             Refused(await deploys.SignalAsync("event", new EventSignal("deployment.started"), store)));
-        Assert.Contains(
-            "it is waiting for a human at [Approve]",
+        Assert.Equal(
+            "thread 'human' is not waiting for event 'deployment.finished': it is waiting for a human at [Approve]",
             Refused(await approvals.SignalAsync("human", new EventSignal("deployment.finished"), store)));
-        Assert.Contains(
-            "it is waiting for a timer at [Window]",
+        Assert.Equal(
+            "thread 'timer' is not waiting for event 'deployment.finished': it is waiting for a timer at [Window]",
             Refused(await windows.SignalAsync("timer", new EventSignal("deployment.finished"), store)));
-        Assert.Contains(
+        Assert.Equal(
             "thread 'event' is waiting for event 'deployment.finished' at [Deploying]: only a signal of that event answers it",
             Refused(await deploys.ResumeAsync("event", HumanSignal.Approve("alice"), store)));
-        Assert.Contains(
+        Assert.Equal(
             "thread 'timer' is waiting for a timer at [Window] until 2026-10-06T12:05:00Z: it wakes when due",
             Refused(await windows.ResumeAsync("timer", HumanSignal.Approve("alice"), store)));
 
@@ -448,7 +448,7 @@ public class EventWaitTests
             .AddFallibleNode("Fail", (Deploy _) => throw NodeException.Fatal("boom"))
             .Compile();
         Assert.IsType<GraphExecutionResult<Deploy>.NodeFailed>(await failing.RunAsync("failed", NewDeploy(), store));
-        Assert.Contains(
+        Assert.Equal(
             "thread 'failed' is not waiting for event 'deployment.finished': its latest checkpoint is failed",
             Refused(await failing.SignalAsync("failed", new EventSignal("deployment.finished"), store)));
     }
