@@ -732,7 +732,7 @@ public sealed partial class CompiledGraph<TState>
 
         if ((route ?? checkpoint.NextNode) is not { } start)
         {
-            return Refuse($"checkpoint for thread '{threadId}'{at} has no next node to resume from");
+            return Refuse($"checkpoint for thread '{threadId}'{at} has no next_node to resume from");
         }
 
         var applied = checkpoint.Nested is null ? signals.Innermost : signals.Own;

@@ -270,13 +270,13 @@ public class StateGraphInterruptionTests
         Assert.Null(store.Load("lone")!.NextNode);
     }
 
-    [Theory(Skip = "STRATA-SPEC-006 D14: the engines refuse this resume with different texts (Rust `next_node`, .NET `next node`)")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_Boundary_Or_A_Wait_With_No_Outgoing_Edge_Refuses_Its_Resume_And_Writes_Nothing(bool wait)
     {
         // STRATA-SPEC-006, section 10.2, rule 1: a checkpoint with no route to start at refuses the resume before
-        // anything is written. The text is the one section 19 recommends for D14.
+        // anything is written, with one text in both engines (section 19, D14).
         var graph = (wait
                 ? new StateGraph<RoutingState>().AddWaitForEvent("Review", "reviewed")
                 : new StateGraph<RoutingState>().AddNode("Review", Step("Review")).AddInterruptBoundary("Review"))

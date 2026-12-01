@@ -4691,11 +4691,10 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "STRATA-SPEC-006 D14: the engines refuse this resume with different texts (Rust `next_node`, .NET `next node`)"]
     async fn a_boundary_or_a_wait_with_no_outgoing_edge_refuses_its_resume_and_writes_nothing() {
         // STRATA-SPEC-006, section 10.2, rule 1: a checkpoint with no route
-        // to start at refuses the resume before anything is written. The text
-        // is the one section 19 recommends for D14.
+        // to start at refuses the resume before anything is written, with one
+        // text in both engines (section 19, D14).
         for wait in [false, true] {
             let (graph, answer) = if wait {
                 (

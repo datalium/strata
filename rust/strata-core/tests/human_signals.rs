@@ -1115,8 +1115,10 @@ async fn a_boundary_with_no_outgoing_edge_refuses_an_approval_and_routes_a_rejec
     let store = Arc::new(TestStore::default());
     interrupted(graph.run("t", 0, store.clone()).await);
 
-    let message = refused(graph.resume("t", approve("alice"), store.clone()).await);
-    assert!(message.contains("to resume from"), "{message}");
+    assert_eq!(
+        refused(graph.resume("t", approve("alice"), store.clone()).await),
+        "checkpoint for thread 't' has no next_node to resume from"
+    );
     assert!(store.get("t").resumed_at.is_none());
 
     completed(graph.resume("t", reject("bob"), store.clone()).await);
