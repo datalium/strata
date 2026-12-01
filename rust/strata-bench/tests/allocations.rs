@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use datalium_strata::graph::{CompileOptions, CompiledGraph};
 use datalium_strata::store::CheckpointStore;
 use datalium_strata::tools::StrataTool;
-use strata_bench::tools::{ADD_JSON, AddTool, registry};
+use strata_bench::tools::{ADD_JSON, AddTool, registry, registry_with_middleware};
 use strata_bench::{Handler, LatestOnlyStore, Work, completed, group, linear, work};
 
 /// Held by each test while it counts, so the other doesn't add to its count.
@@ -176,19 +176,23 @@ fn a_tool_call_allocates_only_what_it_uses() {
         .enable_all()
         .build()
         .expect("a runtime");
-    let registry = registry();
+    let (registry, layered) = (registry(), registry_with_middleware());
 
     // `add` through its `#[strata_tool]` handle, and through a registry
     // (design/37-Benchmarks.md, "Tool dispatch"). Nothing listens: no tracing
     // subscriber, no metrics recorder.
-    let (generated, dispatched) = runtime.block_on(async {
+    let (generated, dispatched, through_middleware) = runtime.block_on(async {
         (
             allocations_of_call(|| async { AddTool.execute(ADD_JSON).await.unwrap() }).await,
             allocations_of_call(|| async { registry.dispatch("add", ADD_JSON).await.unwrap() })
                 .await,
+            allocations_of_call(|| async { layered.dispatch("add", ADD_JSON).await.unwrap() })
+                .await,
         )
     });
-    println!("add: {generated} allocations generated, {dispatched} through a registry");
+    println!(
+        "add: {generated} allocations generated, {dispatched} through a registry, {through_middleware} through a registry with a middleware"
+    );
     assert!(
         generated <= GENERATED_LIMIT,
         "a generated call of add made {generated} allocations; the limit is {GENERATED_LIMIT}"
@@ -197,18 +201,28 @@ fn a_tool_call_allocates_only_what_it_uses() {
         dispatched <= REGISTRY_LIMIT,
         "a registry dispatch of add made {dispatched} allocations; the limit is {REGISTRY_LIMIT}"
     );
+    assert!(
+        through_middleware <= MIDDLEWARE_LIMIT,
+        "a dispatch of add through a middleware made {through_middleware} allocations; the limit is {MIDDLEWARE_LIMIT}"
+    );
 }
 
 /// The allocations a call of `add` through its generated handle may make. It
-/// makes 5: its boxed future, the empty context's two maps and its token, and
-/// the result. The limit leaves room for a dependency to change by one, not
-/// for a string per call.
-const GENERATED_LIMIT: u64 = 6;
+/// makes 3 (5 before `design/20`'s dispatch-cost changes): its boxed future,
+/// the empty context's token, and the result. The limit leaves room for a
+/// dependency to change by one, not for the empty context's two maps.
+const GENERATED_LIMIT: u64 = 4;
 
-/// The allocations a registry dispatch of `add` may make. It makes 16: the
-/// generated call's 5, the call id (a `String`, then an `Arc<str>` in the
-/// context and another in the call's scope), copies of the name for the scope,
-/// the call and two metric labels, the call's arguments, the two metric keys'
-/// label lists, and the chain's boxed future. The limit leaves room for a
-/// dependency to change by one.
-const REGISTRY_LIMIT: u64 = 17;
+/// The allocations a registry dispatch of `add` may make. It makes 4 (16
+/// before): the generated call's 3 and the call id, made once and shared. The
+/// tool's name is borrowed, its metric series were made when it was
+/// registered, and with no middleware there is no `ToolCall` and no chain. The
+/// limit leaves room for a dependency to change by one; the copies cut came in
+/// twos (a metric label's name and its clone, the call id as a `String` and
+/// then an `Arc`, the call's name and arguments), and any of them back fails it.
+const REGISTRY_LIMIT: u64 = 5;
+
+/// The allocations a dispatch of `add` through a pass-through middleware may
+/// make. It makes 6 (16 before): a registry dispatch's, the call's copy of
+/// its arguments (a middleware may replace them), and the chain's end, boxed.
+const MIDDLEWARE_LIMIT: u64 = 7;

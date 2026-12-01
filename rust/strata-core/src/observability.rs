@@ -19,6 +19,7 @@
 //! `Datalium.Strata.Observability`.
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -1781,13 +1782,67 @@ impl Drop for BranchScope {
     }
 }
 
+/// The `strata.tool.requests` and `strata.tool.duration` series of one
+/// registered tool, by result: made when the tool is registered, so a call
+/// allocates nothing to count itself. The same series the macros would make
+/// (same names, labels and order, `design/38-Rust-Executor-Overhead.md`).
+pub(crate) struct ToolSeries {
+    requests: [metrics::Key; 4],
+    duration: [metrics::Key; 4],
+}
+
+const TOOL_RESULTS: [ToolCallResult; 4] = [
+    ToolCallResult::Succeeded,
+    ToolCallResult::Failed,
+    ToolCallResult::Cancelled,
+    ToolCallResult::Refused,
+];
+
+impl ToolSeries {
+    pub(crate) fn new(tool: &'static str) -> Self {
+        let key = |name: &'static str, result: ToolCallResult| {
+            metrics::Key::from_parts(
+                name,
+                vec![
+                    metrics::Label::new("gen_ai.tool.name", tool),
+                    metrics::Label::new("strata.tool.result", tool_result_tag(result)),
+                ],
+            )
+        };
+        Self {
+            requests: TOOL_RESULTS.map(|result| key(metric_names::TOOL_REQUESTS, result)),
+            duration: TOOL_RESULTS.map(|result| key(metric_names::TOOL_DURATION, result)),
+        }
+    }
+
+    fn record(&self, result: ToolCallResult, duration: Duration) {
+        let index = TOOL_RESULTS
+            .iter()
+            .position(|known| *known == result)
+            .unwrap_or(0);
+        metrics::with_recorder(|recorder| {
+            recorder.register_counter(&self.requests[index], &METRIC_METADATA)
+        })
+        .increment(1);
+        metrics::with_recorder(|recorder| {
+            recorder.register_histogram(&self.duration[index], &METRIC_METADATA)
+        })
+        .record(duration.as_secs_f64());
+    }
+}
+
 /// One tool call a registry dispatched, from `ToolCallStarted` to
 /// `ToolCallCompleted` (`design/20-Tool-Dispatch-And-Registry.md`).
-pub(crate) struct ToolCallScope {
+pub(crate) struct ToolCallScope<'a> {
     telemetry: Option<Arc<RunTelemetry>>,
-    tool: Arc<str>,
-    /// Whether `tool` is a name the registry knows, and so a bounded metric label.
-    known: bool,
+    /// The registered `&'static str` for a name the registry knows, borrowed;
+    /// a copy of any other.
+    tool: Cow<'static, str>,
+    /// `tool` when it is a name the registry knows, and so a bounded metric
+    /// label: the registered `&'static str`, borrowed by the labels.
+    known: Option<&'static str>,
+    /// A registered tool's series; `None` for a name the registry refused.
+    series: Option<&'a ToolSeries>,
     call_id: Arc<str>,
     node_path: Option<Arc<str>>,
     attempt: Option<u32>,
@@ -1796,13 +1851,21 @@ pub(crate) struct ToolCallScope {
     completed: AtomicBool,
 }
 
-impl ToolCallScope {
+impl<'a> ToolCallScope<'a> {
     /// Opens the call's span: a child of whatever is current (inside a node,
     /// its attempt span, or a span the handler opened around the call), and
     /// of `ctx`'s span when nothing is (a task spawned without the span).
-    pub(crate) fn start(tool: &str, known: bool, ctx: &ToolCallContext) -> Self {
+    pub(crate) fn start(
+        tool: &str,
+        known: Option<&'static str>,
+        series: Option<&'a ToolSeries>,
+        ctx: &ToolCallContext,
+    ) -> Self {
         describe_metrics();
-        let call_id: Arc<str> = Arc::from(ctx.call_id().unwrap_or_default());
+        let call_id = match ctx.call_id_shared() {
+            Some(call_id) => call_id.clone(),
+            None => Arc::from(""),
+        };
         let current = Span::current();
         let parent = if current.is_none() {
             ctx.span().clone()
@@ -1858,8 +1921,12 @@ impl ToolCallScope {
         }
         Self {
             telemetry,
-            tool: Arc::from(tool),
+            tool: match known {
+                Some(name) => Cow::Borrowed(name),
+                None => Cow::Owned(tool.to_string()),
+            },
             known,
+            series,
             call_id,
             node_path,
             attempt: ctx.attempt(),
@@ -1898,11 +1965,12 @@ impl ToolCallScope {
         }
         let duration = self.started.elapsed();
         let result_tag = tool_result_tag(result);
-        if self.known {
-            let name = self.tool.to_string();
+        if let Some(series) = self.series {
+            series.record(result, duration);
+        } else if let Some(name) = self.known {
             metrics::counter!(
                 metric_names::TOOL_REQUESTS,
-                "gen_ai.tool.name" => name.clone(),
+                "gen_ai.tool.name" => name,
                 "strata.tool.result" => result_tag,
             )
             .increment(1);
@@ -1939,7 +2007,7 @@ impl ToolCallScope {
     }
 }
 
-impl Drop for ToolCallScope {
+impl Drop for ToolCallScope<'_> {
     /// A dispatch future dropped before the call finished (the engine gave up
     /// on the calling node, say) ends the call as cancelled.
     fn drop(&mut self) {

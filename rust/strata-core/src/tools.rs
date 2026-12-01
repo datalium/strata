@@ -69,9 +69,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Span};
 
 use crate::StrataError;
-use crate::context::{NodeContext, Services, insert_service, service_of};
+use crate::context::{NO_METADATA, NO_SERVICES, NodeContext, Services, insert_service, service_of};
 use crate::node::BoxFuture;
-use crate::observability::{RunTelemetry, ToolCallScope};
+use crate::observability::{RunTelemetry, ToolCallScope, ToolSeries};
 
 /// Implemented by `#[derive(StrataSchema)]` on a tool's argument struct, an
 /// agent's answer (`design/44-LLM-Integration.md`) or a type either holds.
@@ -401,17 +401,19 @@ pub struct ToolCallContext {
 
 impl Default for ToolCallContext {
     /// Nothing known: a call outside any run, with a token nobody cancels.
+    /// The empty maps are shared (a builder that adds to one copies it); the
+    /// token is the context's own.
     fn default() -> Self {
         Self {
             thread_id: None,
             run_id: None,
             node_path: None,
             attempt: None,
-            metadata: Arc::new(HashMap::new()),
+            metadata: NO_METADATA.clone(),
             caller_id: None,
             call_id: None,
             span: Span::none(),
-            services: Arc::new(HashMap::new()),
+            services: NO_SERVICES.clone(),
             cancellation: CancellationToken::new(),
             telemetry: None,
         }
@@ -549,11 +551,23 @@ impl ToolCallContext {
         self
     }
 
+    /// The call id, shared rather than copied: the call's scope keeps it.
+    pub(crate) fn call_id_shared(&self) -> Option<&Arc<str>> {
+        self.call_id.as_ref()
+    }
+
     /// The run's telemetry, while the run is still around: what puts a call's
     /// events in its run's event stream.
     pub(crate) fn telemetry(&self) -> Option<Arc<RunTelemetry>> {
         self.telemetry.as_ref().and_then(Weak::upgrade)
     }
+}
+
+/// A new call id: a UUID v7, hyphenated, written once into the `Arc` the
+/// context and the call's scope share.
+fn new_call_id() -> Arc<str> {
+    let mut buffer = [0u8; uuid::fmt::Hyphenated::LENGTH];
+    Arc::from(&*uuid::Uuid::now_v7().hyphenated().encode_lower(&mut buffer))
 }
 
 /// One tool call as a [`ToolMiddleware`] sees it, after the registry resolved
@@ -563,7 +577,7 @@ impl ToolCallContext {
 /// the .NET engine's `ToolCall` record.
 #[derive(Clone)]
 pub struct ToolCall {
-    name: Arc<str>,
+    name: CallName,
     arguments: String,
     context: ToolCallContext,
     tool: Option<Arc<dyn StrataTool>>,
@@ -577,7 +591,7 @@ impl ToolCall {
         ctx: ToolCallContext,
     ) -> Self {
         Self {
-            name: name.into(),
+            name: CallName::Given(name.into()),
             arguments: arguments.into(),
             context: ctx,
             tool: None,
@@ -586,7 +600,10 @@ impl ToolCall {
 
     /// The tool's name.
     pub fn name(&self) -> &str {
-        &self.name
+        match &self.name {
+            CallName::Registered(name) => name,
+            CallName::Given(name) => name,
+        }
     }
 
     /// The call's JSON arguments.
@@ -618,6 +635,14 @@ impl ToolCall {
         self.context = ctx;
         self
     }
+}
+
+/// A call's tool name: the `&'static str` a registered tool has, borrowed, or
+/// one given to [`ToolCall::new`].
+#[derive(Clone)]
+enum CallName {
+    Registered(&'static str),
+    Given(Arc<str>),
 }
 
 /// Runs around every tool call a [`ToolRegistry`] dispatches
@@ -730,6 +755,8 @@ impl Terminal {
 #[derive(Clone, Default)]
 pub struct ToolRegistry {
     tools: Vec<Arc<dyn StrataTool>>,
+    /// Each tool's metric series, beside it.
+    series: Vec<Arc<ToolSeries>>,
     index: HashMap<&'static str, usize>,
     /// Names a subset left out of its parent: refused as not permitted, not
     /// as not found.
@@ -770,6 +797,7 @@ impl ToolRegistry {
         }
         self.index.insert(name, self.tools.len());
         self.tools.push(tool);
+        self.series.push(Arc::new(ToolSeries::new(name)));
         Ok(())
     }
 
@@ -863,11 +891,18 @@ impl ToolRegistry {
     ) -> Result<String, StrataError> {
         let ctx = match ctx.call_id {
             Some(_) => ctx,
-            None => ctx.with_call_id(uuid::Uuid::now_v7().hyphenated().to_string()),
+            None => ctx.with_call_id(new_call_id()),
         };
-        let tool = self.index.get(name).map(|&index| self.tools[index].clone());
-        let scope =
-            ToolCallScope::start(name, tool.is_some() || self.excluded.contains(name), &ctx);
+        let found = self.index.get(name).copied();
+        let tool = found.map(|index| self.tools[index].clone());
+        // A name the registry knows, as the `&'static str` it was registered
+        // under: a bounded metric label that costs no copy.
+        let known = match &tool {
+            Some(tool) => Some(tool.name()),
+            None => self.excluded.get(name).copied(),
+        };
+        let series = found.map(|index| &*self.series[index]);
+        let scope = ToolCallScope::start(name, known, series, &ctx);
         let span = scope.span.clone();
         let token = ctx.cancellation.clone();
         let ctx = ctx.with_span(span.clone());
@@ -883,19 +918,29 @@ impl ToolRegistry {
             if token.is_cancelled() {
                 return Err(StrataError::ToolCancelled(name.to_string()));
             }
-            let terminal = Terminal {
-                tool: tool.clone(),
-                ran: AtomicBool::new(false),
+            let (result, ran) = if self.middleware.is_empty() {
+                // No middleware sees the call, so it needs no `ToolCall` and
+                // no chain: the tool runs as the chain's end would run it.
+                (tool.execute_with(raw_args, ctx).await, true)
+            } else {
+                let terminal = Terminal {
+                    tool: tool.clone(),
+                    ran: AtomicBool::new(false),
+                };
+                let call = ToolCall {
+                    name: CallName::Registered(tool.name()),
+                    arguments: raw_args.to_string(),
+                    context: ctx,
+                    tool: Some(tool),
+                };
+                let chain = Next {
+                    middleware: &self.middleware,
+                    terminal: &terminal,
+                };
+                let result = chain.run(call).await;
+                (result, terminal.ran.load(Ordering::Relaxed))
             };
-            let call = ToolCall {
-                tool: Some(tool),
-                ..ToolCall::new(name, raw_args, ctx)
-            };
-            let chain = Next {
-                middleware: &self.middleware,
-                terminal: &terminal,
-            };
-            match chain.run(call).await {
+            match result {
                 // A denial is a decision, not a consequence of the token.
                 Err(error)
                     if token.is_cancelled()
@@ -904,7 +949,7 @@ impl ToolRegistry {
                     Err(StrataError::ToolCancelled(name.to_string()))
                 }
                 Ok(result) => {
-                    if !terminal.ran.load(Ordering::Relaxed) {
+                    if !ran {
                         scope.short_circuited();
                     }
                     Ok(result)
