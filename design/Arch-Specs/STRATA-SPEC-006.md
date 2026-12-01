@@ -110,7 +110,7 @@ An async handler receives a `NodeContext` (FR-SG-08). Both engines give it: the 
 
 ### 5. Edges and Routing
 
-1. **After a node commits, its outgoing edges are tried in the order they were added.** The first unconditional edge, or the first conditional edge whose predicate returns true for the committed state, is taken (FR-SG-02). An unconditional edge added after conditional ones is the "else". An edge added after an unconditional one is never taken.
+1. **After a node commits, its outgoing edges are tried in the order they were added.** The first unconditional edge, or the first conditional edge whose predicate returns true for the committed state, is taken (FR-SG-02). An unconditional edge added after conditional ones is the "else". An edge added after an unconditional one is never taken, and no predicate after the edge taken is asked.
 2. **A node with no outgoing edge ends the run.** The run is completed with the committed state.
 3. **A node whose edges all fail to match fails the run**, with the message `no outgoing edge condition matched for node '<name>'`. Rust returns `Failed { error: StrataError::NoMatchingEdge(node) }`; .NET returns `NoMatchingEdge(Node)`, which refines `Failed` (section 15). No checkpoint records it in a run that isn't durable; a durable run saves `failed` in place of its last `running` checkpoint (section 7).
 4. **A boundary or a wait routes when it freezes,** after its node commits, with the same rules: the edge found is the checkpoint's `next_node`, none gives a `next_node` of null (`""` in the result), and no match fails the run before anything is frozen.
@@ -353,6 +353,8 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 | §4.3 A cancellation is not a failure | `tests/cancellation.rs` | `CancellationTests.cs` | `cancellation_is_not_a_failure_nothing_is_retried_and_no_fallback_runs` |
 | §4.3 A bug propagates | `tests/durable_execution.rs` | `DurableExecutionTests.cs` (`An_Exception_Out_Of_A_Node_Leaves_A_Failed_Checkpoint_And_Still_Propagates`) | `a_panic_out_of_a_node_leaves_a_failed_checkpoint_and_still_propagates` |
 | §5 Edges, "else", routing gap | `src/checkpoint.rs`, `tests/durable_execution.rs` | `StateGraphInterruptionTests.cs`, `DurableExecutionTests.cs` | `conditional_edge_routes_based_on_runtime_state`, `no_matching_conditional_edge_fails_at_runtime`, `a_routing_gap_at_a_boundary_or_a_wait_fails_before_anything_is_frozen`, `guarded_cycle_terminates_via_its_condition`, `a_routing_gap_leaves_a_failed_checkpoint_that_can_be_resumed` |
+| §5 Edge order | `src/checkpoint.rs` | `StateGraphInterruptionTests.cs` | `of_two_matching_edges_the_first_added_is_taken_and_an_edge_after_an_unconditional_one_never_is` |
+| §5, §10 Routing at a freeze | `src/checkpoint.rs` | `StateGraphInterruptionTests.cs` | `a_boundary_or_a_wait_routes_as_it_freezes_and_the_resume_goes_where_it_routed`; `a_boundary_or_a_wait_with_no_outgoing_edge_refuses_its_resume_and_writes_nothing` (ignored in Rust and skipped in .NET until D14 is decided) |
 | §6 The hop limit | `tests/hop_limit.rs` | `HopLimitTests.cs` | every test in both files, among them `without_a_limit_a_long_loop_completes_and_checkpoints_carry_no_hop_count`, `a_loop_that_never_exits_is_stopped_before_hop_n_plus_one`, `retries_are_not_hops`, `a_fallback_node_is_a_hop`, `a_parallel_group_and_a_subgraph_are_one_hop_each`, `a_per_run_limit_replaces_the_compiled_one_at_the_outermost_graph_only`, `cancellation_wins_and_a_cancelled_checkpoint_counts_the_hops_before_its_node`, `a_malformed_hop_count_refuses_the_resume_before_anything_is_stamped` |
 | §7 The checkpoint policy | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_durable_run_writes_a_checkpoint_before_each_node_and_completes`, `a_run_without_the_policy_writes_nothing_between_nodes`, `a_boundary_writes_an_interrupted_checkpoint_and_no_running_one_after_it`, `a_failed_node_a_cancellation_and_a_hop_limit_leave_their_own_checkpoint`, `fifteen_nodes_write_sixteen_rows_and_none_without_the_policy`, `a_durable_run_writes_what_the_shared_fixtures_hold`; fixtures `checkpoint-lifecycle/` |
 | §8 Groups and joins | `tests/parallel_groups.rs`, `tests/group_controls.rs`, `tests/group_joins.rs` | `ParallelGroupTests.cs`, `GroupControlsTests.cs`, `GroupJoinTests.cs` | every test in the three pairs, among them `first_success_reduces_as_soon_as_one_branch_succeeds_and_cancels_the_rest` |
@@ -363,17 +365,19 @@ Three kinds of test show an engine conforms. All run in CI on every pull request
 | §8 A group and a map are one checkpoint | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_parallel_group_and_a_map_are_one_checkpoint_each`, `a_crash_inside_a_group_or_a_map_runs_every_branch_and_item_again` |
 | §9 Subgraphs | `tests/subgraphs.rs`, `tests/nested_interrupts.rs`, `tests/subgraph_streaming.rs` | `SubgraphTests.cs`, `NestedInterruptTests.cs`, `SubgraphStreamingTests.cs` | every test in the first two pairs, among them `the_output_mapper_receives_the_state_the_node_started_with`, `a_transient_child_failure_is_transient_to_the_parent_and_a_retry_reruns_the_whole_child`, `a_child_routing_gap_is_a_fatal_failure`, `a_checkpoint_nesting_a_child_under_a_node_that_is_not_a_subgraph_is_refused`; and `a_resume_that_reaches_a_streaming_child_node_fails_there_like_a_flat_graph` (a child failure that isn't a node failure, in full) |
 | §9 A subgraph's timeout and cancellation | `tests/cancellation.rs` | `CancellationTests.cs` | `a_subgraph_nodes_timeout_fails_it_and_nests_where_the_child_stopped`, `cancelled_inside_a_subgraph_nests_the_childs_checkpoint_and_resumes_there` |
-| §10 Freezing and resuming | `src/checkpoint.rs`, `tests/nested_interrupts.rs`, `tests/human_signals.rs` | `StateGraphInterruptionTests.cs`, `StateGraphRecoveryTests.cs`, `NestedInterruptTests.cs`, `HumanSignalTests.cs` | `run_freezes_at_the_interrupt_boundary_and_flushes_to_the_store`, `resume_injects_field_overrides_and_completes_the_graph`, `resume_without_a_checkpoint_fails`, `resume_of_an_already_resumed_checkpoint_fails`, `a_completed_checkpoint_cannot_be_resumed`, `a_failed_checkpoint_can_only_be_resumed_once_per_failure`, `a_rejection_continues_at_the_reject_route` |
-| §10 Waits, signals and wakes | `tests/event_waits.rs`, `tests/wake_through_resume.rs` | `EventWaitTests.cs`, `WakeThroughResumeTests.cs` | every test in both pairs |
+| §10 Freezing and resuming | `src/checkpoint.rs`, `tests/nested_interrupts.rs`, `tests/human_signals.rs` | `StateGraphInterruptionTests.cs`, `StateGraphRecoveryTests.cs`, `NestedInterruptTests.cs`, `HumanSignalTests.cs` | `run_freezes_at_the_interrupt_boundary_and_flushes_to_the_store`, `resume_injects_field_overrides_and_completes_the_graph`, `resume_without_a_checkpoint_fails`, `resume_of_an_already_resumed_checkpoint_fails` (its message in full), `a_completed_checkpoint_cannot_be_resumed`, `a_failed_checkpoint_can_only_be_resumed_once_per_failure`, `a_rejection_continues_at_the_reject_route`, `a_signal_built_with_an_initializer_records_its_reviewer` (Rust's initializer is `HumanSignal::new`) |
+| §10 Waits, signals and wakes | `tests/event_waits.rs`, `tests/wake_through_resume.rs` | `EventWaitTests.cs`, `WakeThroughResumeTests.cs` | every test in both pairs, among them `the_wrong_answer_to_a_wait_is_refused_and_writes_nothing` (every refusal in full) and `a_timed_out_end_that_loses_its_race_writes_nothing` |
 | §11 Cancellation | `tests/cancellation.rs` | `CancellationTests.cs` | `cancelling_during_a_node_persists_a_cancelled_checkpoint_at_that_node`, `a_run_started_already_cancelled_runs_nothing`, `the_deadline_ends_the_run_as_cancelled_with_reason_deadline`, `a_cancelled_thread_resumes_once_at_the_node_it_stopped`; fixtures `checkpoint-lifecycle/cancelled*.json` |
-| §11 Ending a thread | `tests/end_thread.rs` | `EndThreadTests.cs` | every test in both files |
+| §11 Ending a thread | `tests/end_thread.rs` | `EndThreadTests.cs` | every test in both files, among them `an_end_that_loses_three_races_in_a_row_gives_up_and_writes_nothing` |
 | §12 Graph identity | `tests/graph_identity.rs` | `GraphIdentityTests.cs` | every test in both files |
 | §12, §13 Identity and migration on the durable paths | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_durable_graph_writes_its_identity_on_running_completed_and_claim_checkpoints`, `a_migration_through_recover_stale_runs_once_and_the_recovery_starts_at_the_migrated_level`, `a_migration_through_recover_or_end_runs_once_and_writes_the_new_identity` (.NET `A_Migration_Through_RecoverStaleAsync_…`, `A_Migration_Through_RecoverAsync_Or_EndAsync_…`) |
-| §13 Leases | `tests/thread_leases.rs` | `ThreadLeaseTests.cs` | every test in both files |
-| §13 Recovery | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_crash_mid_run_is_recovered_and_the_node_in_flight_runs_again_with_the_same_key`, `a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_for_no_thread`, `a_live_lease_refuses_a_recovery_with_or_without_a_lease_of_its_own`, `of_two_recoveries_one_runs`, `every_idempotency_key_fixture_holds` (.NET `An_Idempotency_Key_Fixture_Holds`); fixtures `idempotency-key/` |
-| §14 The scheduler | `tests/scheduler.rs`, `tests/scheduler_engine.rs` | `Scheduling/RunSchedulerTests.cs`, `Scheduling/SchedulerEngineTests.cs` | `every_shared_case` (.NET `Shared_case`), and every test in `scheduler_engine.rs`; fixtures `scheduler/` |
+| §13 Leases | `tests/thread_leases.rs` | `ThreadLeaseTests.cs` | every test in both files, among them `a_run_that_fails_releases_its_lease_and_so_does_one_whose_bug_propagates` and `bad_lease_options_are_refused_before_the_run_starts` (each refusal's text) |
+| §13 Recovery | `tests/durable_execution.rs` | `DurableExecutionTests.cs` | `a_crash_mid_run_is_recovered_and_the_node_in_flight_runs_again_with_the_same_key`, `a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_for_no_thread`, `a_live_lease_refuses_a_recovery_with_or_without_a_lease_of_its_own`, `of_two_recoveries_one_runs`, `the_driver_refuses_a_graph_without_the_policy_and_a_recovery_limit_of_zero`, `every_idempotency_key_fixture_holds` (.NET `An_Idempotency_Key_Fixture_Holds`); fixtures `idempotency-key/` |
+| §14 The scheduler | `tests/scheduler.rs`, `tests/scheduler_engine.rs` | `Scheduling/RunSchedulerTests.cs`, `Scheduling/SchedulerEngineTests.cs` | `every_shared_case` (.NET `Shared_case`), and every test in `scheduler_engine.rs`, among them `a_run_not_admitted_reads_as_its_refusal` (ignored in Rust until D13 is decided); fixtures `scheduler/` |
+| §14 The six refusal messages | `src/scheduler.rs` | `Scheduling/RunSchedulerTests.cs` | `a_refusal_reads_the_same_in_both_engines` |
 | §15 A thread with no checkpoint | `src/checkpoint.rs`, `tests/end_thread.rs`, `tests/durable_execution.rs`, `tests/run_events.rs` | `StateGraphInterruptionTests.cs`, `EndThreadTests.cs`, `DurableExecutionTests.cs`, `RunEventsTests.cs` | `resume_without_a_checkpoint_fails`, `an_unknown_thread_is_refused`, `a_recovery_is_refused_without_the_policy_for_another_graphs_thread_and_for_no_thread`, `a_thread_with_no_checkpoint_is_refused_with_its_message_once_by_resume_end_and_recover` |
 | §16 Events | `tests/run_events.rs`, `tests/hop_limit.rs` | `RunEventsTests.cs`, `HopLimitTests.cs` | `a_flat_run_with_a_retry_and_a_boundary_emits_the_documented_sequence`, `a_subgraph_boundary_and_its_resume_emit_the_documented_sequence`, `a_refused_streaming_node_is_started_and_completed_as_failed`, `the_trip_is_a_run_event_between_the_last_node_and_the_checkpoint`, `a_streaming_run_sends_nothing_for_the_refused_node` |
+| §14, §16 A run not admitted has no span | `tests/telemetry.rs` | `TelemetryTests.cs` | `every_run_mode_not_admitted_makes_no_span` |
 | §16 Streaming | `src/checkpoint.rs`, `tests/cancellation.rs` | `StateGraphInterruptionTests.cs`, `StateGraphRecoveryTests.cs`, `CancellationTests.cs` | `run_streaming_emits_tokens_and_lifecycle_chunks_and_completes`, `run_streaming_emits_an_error_chunk_when_a_fallible_node_gives_up`, `a_cancelled_stream_ends_with_no_node_end_for_the_stopped_node` (.NET `RunStreaming_Emits_Tokens_And_Lifecycle_Chunks_And_Completes`, `RunStreaming_Emits_An_Error_Chunk_When_A_Fallible_Node_Gives_Up`, `A_Cancelled_Stream_Ends_With_No_NodeEnd_For_The_Stopped_Node`) |
 
 A rule changed in one engine must come with its twin test changed in the other, in the same pull request. A rule pinned in one engine only, or in neither, is listed in section 19.
@@ -382,7 +386,7 @@ A rule changed in one engine must come with its twin test changed in the other, 
 
 ### 19. Differences Found, and the Decisions
 
-Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D6, D7, D8, D9, D10 and D11 are fixed, and T7 and T10 are closed. Line numbers are at `0e592d6`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
+Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D6, D7, D8, D9, D10 and D11 are fixed, and every test gap, T1 to T11, is closed. The tests that closed them found two more differences, D13 and D14, which are open. Line numbers are at `0e592d6`, and D13's and D14's at `55252dc`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
 
 #### Behaviour that differs between the engines
 
@@ -473,17 +477,23 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - **Recommendation: record both.** Neither is reachable in practice.
 - **Decided: recorded as an allowed difference (section 17).**
 
+**D13. A Rust run's `NotAdmitted` error doesn't read as its refusal.** Found by the tests of the pull request that closed T1 to T11.
+- Rust: `StrataError::NotAdmitted { reason, waited }` (`rust/strata-core/src/lib.rs:246`) has no arm in `observability::error_message` (`observability.rs:2645`), so its `Display`, which a caller reads from `result.error()` and logs, is the `Debug` form: `NotAdmitted { reason: QueueFull, waited: 3.4µs }`. The variant's doc comment points to `scheduler::NotAdmitted`, whose `Display` is the message (`scheduler.rs:79-83`); the drivers' skip reasons use that one, so they read right.
+- .NET: `NotAdmitted(Reason, Waited) : Failed(MessageFor(Reason))` (`dotnet/src/Datalium.Strata/Interruption/GraphExecutionResult.cs:78-88`): the run's `Message` is `run not admitted: the scheduler's queue is full`, as section 14, rule 3 says. (Run: `a_run_not_admitted_reads_as_its_refusal`, which passes in .NET and is checked in ignored in Rust.)
+- No run event or span carries it, since a run not admitted makes neither (section 16, rule 5); it reaches a caller and their logs.
+- Options: (a) `error_message` gives `NotAdmitted` the refusal's message, `run not admitted: <why>`, as it does `HopLimitExceeded`'s; (b) record it.
+- **Recommendation: (a).** It is one arm, it changes no API and no wire format, and the `Debug` form carries a duration that differs from run to run. It can land before rc.1 or in a 1.x.
+
+**D14. The text that refuses a resume with no node to start at.** Found by the same tests.
+- A boundary or a wait with no outgoing edge freezes with no `next_node` (section 5, rule 4), and a resume of it is refused in both engines before anything is written (section 10.2, rule 1, "a route to start at"), with different texts:
+- Rust: `checkpoint for thread '<id>' has no next_node to resume from` (`rust/strata-core/src/checkpoint.rs:2165`).
+- .NET: `checkpoint for thread '<id>' has no next node to resume from` (`dotnet/src/Datalium.Strata/Graph/CompiledGraph.Interruption.cs:735`). (Run: `a_boundary_or_a_wait_with_no_outgoing_edge_refuses_its_resume_and_writes_nothing`, checked in ignored in Rust and skipped in .NET, with Rust's text.)
+- Options: (a) one text in both, `next_node`, the checkpoint's field, as the refusals beside it name `schema_version` and `strata.hops`; (b) one text in both, `next node`; (c) record it.
+- **Recommendation: (a),** which changes .NET's text by one character. Separately, the maintainer may want to decide whether such a resume should be refused at all: today a thread that froze at a boundary with no outgoing edge can only be ended, where a resume could complete it.
+
 #### Rules pinned in one engine only, or in neither
 
-- **T1. The six `NotAdmitted` messages** are pinned only in Rust (`src/scheduler.rs`, `a_refusal_reads_like_the_dotnet_engines`). .NET pins `QueueFull` only (`Scheduling/SchedulerEngineTests.cs`, `Every_run_mode_not_admitted_returns_not_admitted_and_leaves_nothing_behind`).
-- **T2. Lease option refusals:** Rust asserts their messages (`thread_leases.rs`, `bad_lease_options_are_refused_before_the_run_starts`); .NET only that they throw.
-- **T3. A signal's default reviewer:** only .NET tests it (`HumanSignalTests.cs`, `A_Signal_Built_With_An_Initializer_Records_Its_Reviewer`); Rust never builds `HumanSignal::new`.
-- **T4. A timer's refusal text** is asserted in full only in .NET (`EventWaitTests.cs`, `The_Wrong_Answer_To_A_Wait_Is_Refused_And_Writes_Nothing`); Rust asserts its start (`event_waits.rs`).
-- **T5. Edge order** (section 5, rule 1) with two edges that both match, or an edge after an unconditional one: no test in either engine. The "else" is tested (`conditional_edge_routes_based_on_runtime_state`).
-- **T6. Routing at a freeze** (section 5, rule 4): a boundary whose conditional edge picks `next_node`. Neither engine tests it directly. A routing gap at a boundary or wait is tested in both (`a_routing_gap_at_a_boundary_or_a_wait_fails_before_anything_is_frozen`).
-- **T8. Ending:** three races lost in a row (`thread '<id>' kept changing while it was being ended`), and a timed-out end that loses its race. Neither engine.
-- **T9. Message texts no test pins** in either engine: `was already resumed` (both check only the result). A subgraph's generic child failure (D3) and the "no checkpoint" text (D2) are pinned in both now.
-- **T11. Lease and scheduler edges:** a lease released after a run that fails; a `NotAdmitted` run making no span (both assert no events only); `recover_stale` refusing a graph that isn't durable, and `max_recoveries` / `MaxRecoveries` of 0. Neither engine.
+None remain. T1 to T11 are closed, each by twin tests in both engines (section 18): T7 and T10 with the fixes for D6 to D9, the others by a pull request of tests alone, which changed no behaviour (Implementation Status).
 
 ---
 
@@ -553,5 +563,34 @@ The race tests (D7, D8, D9) settle their branches with gates and tokio's paused 
 | D7 | Each engine asks the predicate after the decision too; .NET's predicate exception no longer completes the branches; Rust's branch scopes don't complete when dropped | 1 + 1 | 1 + 1 |
 | D8 | Each engine's sort of the settled branches removed; the settled bug dropped | 1 + 1 | 1 + 1 |
 | D9 | Rust reports `TimedOut` again; .NET reports a success after its timer fired as stopped | 1 | 1 |
+
+**Changed 2026-11-30, for `1.0.0-rc.1`: the test gaps T1 to T6, T8, T9 and T11 closed,** with twin tests in both engines and no change to either engine's behaviour (section 19). What the tests pin:
+
+- **T1:** the six `NotAdmitted` messages in full, in both engines (`a_refusal_reads_the_same_in_both_engines`, which was Rust's `a_refusal_reads_like_the_dotnet_engines`).
+- **T2:** each refused lease option's text in .NET too: Rust's sentence, with the parameter's name that an `ArgumentException` adds (section 17, refused options), and no lease taken.
+- **T3:** Rust builds `HumanSignal::new`, its initializer, and pins the default reviewer, as .NET did.
+- **T4:** every refusal of the wrong answer to a wait in full, in both engines.
+- **T5:** of two matching edges the first added is taken, an edge after an unconditional one never is, and no predicate after the edge taken is asked (section 5, rule 1, which now says so).
+- **T6:** a boundary and a wait route as they freeze, and the resume goes where they routed even when an override would route elsewhere now. A checkpoint frozen with no outgoing edge has no `next_node`; its resume is refused with a different text in each engine (D14).
+- **T8:** an end gives up after three races lost in a row, and ends the thread on its third try after losing two; a timed-out end that loses its race writes nothing, and the wake driver and a due resume each say why.
+- **T9:** `checkpoint for thread '<id>' was already resumed` in full, wherever a test checked part of it. Both engines' Strata Cloud decision workers match this text exactly to tell a decision someone else handled (`rust/strata-cloud/src/worker.rs:460`, `dotnet/src/Datalium.Strata.Cloud/DecisionWorker.cs:323`), so it is now pinned at both ends.
+- **T11:** a lease is released after a run that fails and after one whose bug propagates; no run mode that isn't admitted makes a span; `recover_stale` / `RecoverStaleAsync` refuses a graph that doesn't checkpoint every node, and refuses a recovery limit of 0 as an option. A Rust run's `NotAdmitted` error doesn't read as its message (D13).
+
+The race tests (T8) force the race with a store that saves the thread again just before a conditional save, not with timing. They and the lease, span and recovery tests of T11 ran 20 times in a loop in each engine with no failure.
+
+**Mutation checks** (break the behaviour the new test pins, run every test, restore it), with the number of tests that failed. The Rust counts are `datalium-strata`'s tests, and for T9 `datalium-strata-cloud`'s too; the .NET counts are the whole test project's. "a + b" are separate breaks.
+
+| Gap | Broken how | Rust | .NET |
+|:--|:--|:--|:--|
+| T1 | The `Shed` message's text changed | 1 | 1 |
+| T2 | The lease owner refusal's text changed | 1 | 1 |
+| T3 | Rust's `HumanSignal::new` drops the reviewer; .NET's default reviewer isn't empty | 1 | 2 |
+| T4 | The timer refusal's ending changed | 1 | 1 |
+| T5 | Every predicate asked, the first match still taken; edges tried last added first | 1 + 23 | 1 + 23 |
+| T6 | A freeze stores its last outgoing edge, whatever matched | 2 | 2 |
+| T8 | Two tries instead of three; four; a timed-out end that loses its race returns the thread ended | 1 + 1 + 1 | 1 + 1 + 1 |
+| T9 | `was already resumed` reworded | 7 | 7 |
+| T11 | The lease kept after a failure or a bug; a span made for a run not admitted; the durable check removed from `recover_stale`; the recovery-limit check removed | 1 + 2 + 1 + 1 | 1 + 1 + 1 + 1 |
+
 
 **Not covered:** the CLI, which runs no graph (FR-CLI-10 and FR-CLI-11 are deprecated), the AI package's agents, and the hosting drivers, which call the entry points above.
