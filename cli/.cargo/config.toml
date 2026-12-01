@@ -37,8 +37,11 @@ AWS_LC_SYS_USE_SYSTEM = "0"
 # musl: sqlite-vec 0.1.9's C source declares `typedef u_int8_t uint8_t;` (and the 16- and 64-bit ones)
 # on every platform but Windows. u_int8_t is a BSD type from <sys/types.h>, which glibc's and macOS's
 # <stdlib.h> include and musl's doesn't, so on musl the type is unknown and the file doesn't compile.
-# Including <sys/types.h> first defines it (musl's default feature set includes the BSD types); the
-# typedef then repeats the same type, which C11 allows. cc reads CFLAGS_<target> for these targets only,
-# and for every C crate built for them; AWS-LC and SQLite include <sys/types.h> on Linux anyway.
-CFLAGS_x86_64_unknown_linux_musl = "-include sys/types.h"
-CFLAGS_aarch64_unknown_linux_musl = "-include sys/types.h"
+# Each BSD name is defined as the standard type it stands for, so the line reads
+# `typedef uint8_t uint8_t;`, repeating a typedef with the same type, which C11 allows; where musl's own
+# <sys/types.h> declares a BSD name, it declares the same type again under the standard name. cc reads
+# CFLAGS_<target> for these targets only, and passes it to every C and assembly file built for them; the
+# names appear in no assembly. (Forcing <sys/types.h> in with -include doesn't work: it puts C
+# declarations into AWS-LC's .S files.)
+CFLAGS_x86_64_unknown_linux_musl = "-Du_int8_t=uint8_t -Du_int16_t=uint16_t -Du_int64_t=uint64_t"
+CFLAGS_aarch64_unknown_linux_musl = "-Du_int8_t=uint8_t -Du_int16_t=uint16_t -Du_int64_t=uint64_t"
