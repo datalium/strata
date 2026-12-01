@@ -283,6 +283,32 @@ fn settings_graph() -> CompiledGraph<Settings> {
         .unwrap()
 }
 
+// --- The signal's shape ----------------------------------------------------------
+
+#[tokio::test]
+async fn a_signal_built_with_an_initializer_records_its_reviewer() {
+    let graph = remediate(&Seen::default(), 0, true).compile().unwrap();
+    let store = Arc::new(TestStore::default());
+    interrupted(graph.run("t", fresh(), store.clone()).await);
+
+    // `HumanSignal::new` is Rust's initializer, as .NET's
+    // `new HumanSignal { IsApproved = false, Reviewer = .. }`.
+    let signal = HumanSignal::new(false, "bob@acme.io");
+    let rejection = reject("bob@acme.io");
+    assert_eq!(
+        (signal.is_approved, &signal.reviewer, &signal.overrides),
+        (
+            rejection.is_approved,
+            &rejection.reviewer,
+            &rejection.overrides
+        )
+    );
+    assert_eq!(HumanSignal::default().reviewer, "");
+
+    let state = completed(graph.resume("t", signal, store.clone()).await);
+    assert_eq!(state.outcome.as_deref(), Some("aborted by bob@acme.io"));
+}
+
 // --- Typed overrides ------------------------------------------------------------
 
 #[tokio::test]
