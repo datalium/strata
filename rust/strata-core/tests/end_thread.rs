@@ -146,7 +146,7 @@ impl CheckpointStore for Interloper {
 /// there first each time. It counts the conditional saves tried.
 struct Restless {
     inner: Arc<LogStore>,
-    interruptions: AtomicU32,
+    interruptions: Mutex<u32>,
     tries: AtomicU32,
 }
 
@@ -154,7 +154,7 @@ impl Restless {
     fn new(inner: Arc<LogStore>, interruptions: u32) -> Self {
         Self {
             inner,
-            interruptions: AtomicU32::new(interruptions),
+            interruptions: Mutex::new(interruptions),
             tries: AtomicU32::new(0),
         }
     }
@@ -185,12 +185,12 @@ impl CheckpointStore for Restless {
         expected_sequence: Option<i64>,
     ) -> BoxFuture<'_, Result<bool, CheckpointStoreError>> {
         self.tries.fetch_add(1, Ordering::SeqCst);
-        let interrupt = self
-            .interruptions
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let interrupt = {
+            let mut left = self.interruptions.lock().unwrap();
+            let interrupt = *left > 0;
+            *left = left.saturating_sub(1);
+            interrupt
+        };
         if interrupt {
             // The other writer saves the thread again, as it stands.
             self.inner.push(self.inner.latest(&checkpoint.thread_id));
