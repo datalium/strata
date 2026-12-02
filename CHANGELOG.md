@@ -2,11 +2,15 @@
 
 What changed in each version of Datalium Strata, newest first, written for someone upgrading.
 
-Every NuGet package, every crate and the `strata` CLI share one version and are released together (`design/36-Packaging-And-Versioning.md`). Versions follow semantic versioning. From `0.9.0`, no release removes or breaks a public API. An API we replace is marked deprecated first, with what to use instead, and is removed only in a later major version. This file says what each version adds and deprecates. Before `0.9.0`, a minor version could break the API, and a preview (`-preview.N`) promised nothing between previews.
+Every NuGet package, every crate and the `strata` CLI share one version and are released together (`design/36-Packaging-And-Versioning.md`). Versions follow semantic versioning. From `1.0.0-rc.1`, no 1.x release breaks the public API, a wire format or a settings key ([STABILITY.md](STABILITY.md)). An API we replace is marked deprecated first, with what to use instead, and is removed only in 2.0. This file says what each version adds and deprecates. `1.0.0-rc.1` broke the API once, on purpose, after a review of every public item: its "Upgrading" lists every break with its fix. From `0.9.0` until then, no release broke it. Before `0.9.0`, a minor version could break the API, and a preview (`-preview.N`) promised nothing between previews.
 
 Each entry ends with the wire formats that version writes and reads. The rules behind them are in `design/Arch-Specs/STRATA-SPEC-005.md`, and the formats in `schema/README.md`.
 
-## Unreleased
+## 1.0.0-rc.1 (2026-12-14)
+
+The first release candidate for 1.0. Every public item in both engines was reviewed (`design/52-API-Review-1.0.md`), and from this version no 1.x release breaks the public API, a wire format or a settings key ([STABILITY.md](STABILITY.md)). To get there, this version breaks the API once, which `0.9.0` said no release would do: "Upgrading" below lists every break with its fix. It also adds an MCP client in both engines, in the new `Datalium.Strata.Mcp` and `datalium-strata-mcp`; opening checkpoint stores read-only, which the `strata` CLI now does for every store; TLS in Rust's Postgres and Redis stores and the CLI; and CLI binaries for five targets, each statically linked.
+
+A release candidate is a pre-release, so name the version: `dotnet add package Datalium.Strata.Hosting --version 1.0.0-rc.1`, or the same version on every `Datalium.Strata.*` reference; `=1.0.0-rc.1` on every `datalium-strata*` crate; the CLI from the `v1.0.0-rc.1` release.
 
 ### Upgrading
 
@@ -302,6 +306,7 @@ Construction names follow one rule in both engines: **a file's store opens, a se
   - **Rust: a registry dispatch of `add` makes 4 allocations instead of 16 and takes 0.55 µs instead of 1.0.** An empty `ToolCallContext` shares its empty maps, the call id is made once and shared, a registered tool's name is borrowed for its span, its metric labels and its call, its metric series are made when it is registered, and a registry with no middleware runs the tool without building a `ToolCall` or a chain. The generated entry point makes 3 instead of 5.
   - **.NET: a registry dispatch of `add` allocates 776 bytes instead of 1,000 and takes 0.54 µs instead of 0.59.** With nothing listening the context isn't copied a second time, a registry with no middleware calls the tool without a `ToolCall` or a chain, and the metric tags are built only for a listener.
   - The call id is still a UUID v7 made per call, and the spans, activities, metric series, run events, errors and cancellation are unchanged.
+- **`benchmarks/RESULTS.md` is measured again,** on this version's code, with each process pinned to the machine's performance cores as `benchmarks/README.md` now says. Measured alternately against `0.9.0`, pinned the same way, nothing changed in either engine. Pinning holds .NET's throughput with many runs at once below the earlier figures, which used every core; `RESULTS.md` says by how much.
 
 ### Wire formats
 

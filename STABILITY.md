@@ -79,7 +79,7 @@ A thread outlives a deployment: a checkpoint written today may be resumed by nex
 | **PostgreSQL** | 16 | The version CI tests against. The memory store needs the `pgvector` extension. |
 | **Redis** | 8 | The version CI tests against. The memory store needs Redis's query engine. |
 | **SQLite** | Bundled | Both engines ship their own SQLite, so nothing needs installing. |
-| **The `strata` CLI** | Linux x86-64, macOS x86-64, Windows x86-64 | Built for each release. Other platforms can build it from source. |
+| **The `strata` CLI** | Linux x86-64 and ARM64, macOS x86-64 and ARM64, Windows x86-64 | Built for each release, each binary statically linked. Other platforms can build it from source. |
 
 **Fixes go to the latest 1.x minor version,** as a patch release. Security fixes also go to the minor version before it, for 3 months after the next one is released. [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 

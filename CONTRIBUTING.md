@@ -2,7 +2,7 @@
 
 Thanks for helping. This page covers how to build and test Strata ([TESTING.md](TESTING.md) has the testing strategy in full), the rules every change follows, and how to send a pull request.
 
-Strata `0.9.0` is a stable release (see the [README](README.md#what-090-means)). No release removes or breaks a public API: one we replace is marked deprecated first, and removed only in a later major version. A public API is hard to take back once it ships, so for anything bigger than a bug fix, open an issue or a [discussion](https://github.com/datalium/strata/discussions) first. That way we can agree on the design before you write the code.
+Strata is at `1.0.0-rc.1`, the first release candidate for 1.0 (see the [README](README.md#what-100-rc1-means)). No 1.x release breaks the public API, a wire format or a settings key ([STABILITY.md](STABILITY.md)): one we replace is marked deprecated first, and removed only in 2.0. A public API is hard to take back once it ships, so for anything bigger than a bug fix, open an issue or a [discussion](https://github.com/datalium/strata/discussions) first. That way we can agree on the design before you write the code.
 
 ## What you need
 
