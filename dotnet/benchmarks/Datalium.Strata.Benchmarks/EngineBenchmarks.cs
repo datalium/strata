@@ -1,6 +1,8 @@
+using System.Text.Json;
 using BenchmarkDotNet.Attributes;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
+using Datalium.Strata.Tools;
 
 namespace Datalium.Strata.Benchmarks;
 
@@ -157,4 +159,71 @@ public class Streaming
 
         return Scenarios.Completed(await completion);
     }
+}
+
+/// <summary>
+/// A tool call at five levels, for each of the two shapes (<c>add</c>, <c>quote</c>; <see cref="BenchTools"/>),
+/// from the method alone to a registry with a middleware. Nothing listens: no <c>ActivityListener</c>, no
+/// <c>MeterListener</c>.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item><c>Direct</c>: the method. <c>add</c> gets its two numbers; <c>quote</c> the fields of arguments read
+/// once, outside the loop.</item>
+/// <item><c>Bind</c>: the JSON read into a twin of the generator's arguments record, with its options, and
+/// the result written as <c>{"result":…}</c>: the generated code does both, and the Rust twin's binding has
+/// no result to write.</item>
+/// <item><c>Generated</c>: the generated <c>DispatchToolAsync(name, json)</c>, with no registry.</item>
+/// <item><c>Registry</c>: <see cref="ToolRegistry.DispatchToolAsync(string, string)"/>: the lookup, a call id,
+/// the <c>strata.tool</c> activity and metrics, the chain, then the tool.</item>
+/// <item><c>RegistryMiddleware</c>: the same with a pass-through middleware.</item>
+/// </list>
+/// </remarks>
+[MemoryDiagnoser]
+public class ToolDispatch
+{
+    private readonly BenchTools _tools = new();
+    private readonly ToolRegistry _registry = BenchTools.Registry();
+    private readonly ToolRegistry _withMiddleware = BenchTools.RegistryWithMiddleware();
+    private readonly QuoteArguments _quote = JsonSerializer.Deserialize<QuoteArguments>(BenchTools.QuoteJson, BenchTools.ArgumentOptions)!;
+    private bool _add;
+    private string _json = null!;
+    private string _result = null!;
+    private object? _bound;
+
+    [Params("add", "quote")]
+    public string Tool { get; set; } = "add";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _add = Tool == "add";
+        _json = _add ? BenchTools.AddJson : BenchTools.QuoteJson;
+        _result = Direct().GetAwaiter().GetResult();
+    }
+
+    [Benchmark(Baseline = true)]
+    public Task<string> Direct() =>
+        _add
+            ? BenchTools.AddAsync(2.5, 4.25)
+            : BenchTools.QuoteAsync(_quote.customer, _quote.sku, _quote.quantity, _quote.unitPrice, _quote.express, _quote.note);
+
+    [Benchmark]
+    public string Bind()
+    {
+        _bound = _add
+            ? JsonSerializer.Deserialize<AddArguments>(_json, BenchTools.ArgumentOptions)
+            : JsonSerializer.Deserialize<QuoteArguments>(_json, BenchTools.ArgumentOptions);
+        var result = _result;
+        return JsonSerializer.Serialize(new { result });
+    }
+
+    [Benchmark]
+    public Task<string> Generated() => ((IStrataToolProvider)_tools).DispatchToolAsync(Tool, _json);
+
+    [Benchmark]
+    public Task<string> Registry() => _registry.DispatchToolAsync(Tool, _json);
+
+    [Benchmark]
+    public Task<string> RegistryMiddleware() => _withMiddleware.DispatchToolAsync(Tool, _json);
 }

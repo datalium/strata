@@ -9,11 +9,11 @@ There are two tools in each engine, and they answer different questions.
 | **Microbenchmarks** | `rust/strata-bench/benches/engine.rs` (criterion) | `dotnet/benchmarks/Datalium.Strata.Benchmarks/EngineBenchmarks.cs` (BenchmarkDotNet) | What a run costs on average when the handlers do nothing and the store costs nothing, and in .NET what it allocates. |
 | **Profile** | `rust/strata-bench/src/main.rs` | `dotnet/benchmarks/Datalium.Strata.Benchmarks/Profile.cs` | How latency is distributed (P50 to P99.9), throughput under concurrency, memory per suspended thread, and what each store does. |
 
-The scenarios themselves (the graphs, the state, the store that costs nothing) are in `rust/strata-bench/src/lib.rs` and `dotnet/benchmarks/Datalium.Strata.Benchmarks/Scenarios.cs`, and are the same in both.
+The scenarios themselves (the graphs, the state, the store that costs nothing) are in `rust/strata-bench/src/lib.rs` and `dotnet/benchmarks/Datalium.Strata.Benchmarks/Scenarios.cs`, and are the same in both. The tools the tool-dispatch benchmarks call are in `rust/strata-bench/src/tools.rs` and `BenchTools.cs`, beside them.
 
 ## Running them
 
-Close what you can first: a benchmark measures the machine as much as the code.
+Close what you can first: a benchmark measures the machine as much as the code. On a CPU with performance and efficiency cores (Intel's 12th generation and later), pin the process to the performance cores, or the scheduler moves it between the two and a run can come out twice as slow. On Windows, from Git Bash, `cmd //c "start /affinity FFFF /wait /b <command>"` keeps the process on logical processors 0–15, a 12900K's eight performance cores, and cargo's and dotnet's children inherit it.
 
 ```bash
 # The microbenchmarks
@@ -54,25 +54,28 @@ Every one runs against a store that keeps a thread's latest checkpoint in a dict
 | Interrupt | `interrupt/round_trip` | `Interrupt.RoundTrip` | A run to an interrupt boundary and the resume that finishes it, with a 1 KiB state. |
 | Checkpointing | `checkpointing/{boundaries,every_node}` | `Checkpointing.Boundaries`, `.EveryNode` | The ten-node line with a 1 KiB state, without and with a checkpoint after every node (eleven saves). |
 | Streaming | `streaming/tokens/1000` | `Streaming.Tokens` | One node emitting a thousand tokens to a reader that drains them. |
+| Tool dispatch | `tool_dispatch/{direct,bind,generated,registry,registry_middleware}/{add,quote}` | `ToolDispatch.{Direct,Bind,Generated,Registry,RegistryMiddleware}` | One tool call, two shapes (`add`: two numbers; `quote`: six flat fields), at five levels: the function called directly; the JSON bound to its arguments alone; the generated entry point with no registry; a `ToolRegistry` dispatch; and one through a pass-through middleware. No graph and no store. |
+
+Tool dispatch runs with nothing listening: no tracing subscriber or metrics recorder, no `ActivityListener` or `MeterListener`. .NET's `Bind` also writes the result as `{"result":…}`, because the generated code does both and Rust's has no result to write; Rust's `direct` for `quote` clones its arguments, which the function takes by value.
 
 A sync handler runs off the executor (tokio's blocking pool, the .NET thread pool) and an async one on it, which is why traversal is measured with both. In Rust that is a thread hand-off each way, and the sync figures move from run to run with whether the threads stayed awake (`design/38-Rust-Executor-Overhead.md`, "What is left"): run them more than once before believing one. Rust also measures `inline`, a sync handler on the executor (`add_inline_node`, `design/39-Inline-Sync-Handlers.md`); .NET has no such handler, so those rows are Rust's alone.
 
 ## Allocations, and a loop for a profiler
 
-Things that are not benchmarks, from the work that reduced what a node costs the Rust engine (`design/38-Rust-Executor-Overhead.md`) and what a node and a branch cost both engines (`design/49-Burst-Throughput.md`):
+Things that are not benchmarks, from the work that reduced what a node costs the Rust engine (`design/38-Rust-Executor-Overhead.md`), what a node and a branch cost both engines (`design/49-Burst-Throughput.md`) and what a tool call costs both (`design/20-Tool-Dispatch-And-Registry.md`, "Implementation Status"):
 
 ```bash
-# What a node, a branch and a run allocate (Rust), counted. It is a test, so it also fails if a node starts allocating again.
+# What a node, a branch, a run and a tool call allocate (Rust), counted. It is a test, so it also fails if a node starts allocating again.
 (cd rust && cargo test -p strata-bench --test allocations -- --nocapture)
 
-# What a node and a branch allocate (.NET), in bytes. A test too.
+# What a node, a branch and a tool call allocate (.NET), in bytes. A test too.
 dotnet test dotnet/Datalium.Strata.sln --filter "FullyQualifiedName~AllocationTests" --logger "console;verbosity=detailed"
 
 # One scenario in a loop, for a sampling profiler to watch: [async|sync|inline] [nodes] [seconds].
 (cd rust && cargo run --release -p strata-bench --example profile_loop -- async 100 10)
 ```
 
-A count is the same on every machine, which is why it can be a test and a timing can't. .NET counts bytes, not allocations, which are the same on every machine for one runtime.
+The tool-call tests measure `add` through its generated entry point, through a registry, and through a registry with a pass-through middleware. A count is the same on every machine, which is why it can be a test and a timing can't. .NET counts bytes, not allocations, which are the same on every machine for one runtime.
 
 ## The profile
 
@@ -105,4 +108,4 @@ A metric's name ends with its unit. Percentiles are nearest-rank. Timers on Wind
 
 ## Updating `RESULTS.md`
 
-Run all four commands on a quiet machine, with Postgres and Redis up, and replace the tables and the "Measured on" block. (The file as it stands mixes two days, and says which figure is from which: the next full run should make it one again.) Say what the machine is and what else it was doing. Nothing compares runs automatically: a shared CI runner is too noisy to gate on.
+Run all four commands on a quiet machine, with Postgres and Redis up, and replace the tables and the "Measured on" block. (The file as it stands mixes two days, and says which figure is from which, and ends with a later run of the tool-dispatch benchmarks alone: the next full run should make it one again.) Say what the machine is and what else it was doing. Nothing compares runs automatically: a shared CI runner is too noisy to gate on.

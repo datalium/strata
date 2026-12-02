@@ -151,7 +151,12 @@ public sealed class ToolRegistry : IStrataToolProvider
 
         var found = snapshot.Index.TryGetValue(toolName, out var entry);
         using var scope = new ToolCallScope(toolName, found || snapshot.Excluded.Contains(toolName), context);
-        context = context with { Activity = scope.Activity ?? context.Activity };
+        // Nothing listening leaves the context's activity as it is, and so the context.
+        if (scope.Activity is not null)
+        {
+            context = context with { Activity = scope.Activity };
+        }
+
         try
         {
             if (!found)
@@ -167,16 +172,28 @@ public sealed class ToolRegistry : IStrataToolProvider
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            var chain = new Chain(
-                toolName,
-                entry!.Provider,
-                entry.Middleware.IsEmpty ? snapshot.Middleware : snapshot.Middleware.AddRange(entry.Middleware));
-            var result = await chain
-                .RunAsync(0, new ToolCall(toolName, jsonArguments, context, entry.Descriptor), cancellationToken)
-                .ConfigureAwait(false);
-            if (!chain.ToolRan)
+            string result;
+            if (snapshot.Middleware.IsEmpty && entry!.Middleware.IsEmpty)
             {
-                scope.ShortCircuited();
+                // No middleware sees the call, so it needs no ToolCall and no chain: the tool runs as the
+                // chain's end would run it.
+                result = await entry.Provider
+                    .DispatchToolAsync(toolName, jsonArguments, context, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                var chain = new Chain(
+                    toolName,
+                    entry!.Provider,
+                    entry.Middleware.IsEmpty ? snapshot.Middleware : snapshot.Middleware.AddRange(entry.Middleware));
+                result = await chain
+                    .RunAsync(0, new ToolCall(toolName, jsonArguments, context, entry.Descriptor), cancellationToken)
+                    .ConfigureAwait(false);
+                if (!chain.ToolRan)
+                {
+                    scope.ShortCircuited();
+                }
             }
 
             scope.Succeeded();

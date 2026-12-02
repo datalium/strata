@@ -513,6 +513,38 @@ On 2026-10-24, arguments a tool can't read became their own exception in .NET an
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** **a tool's own error reaches its caller, and the model.** `#[strata_tool]` used to make any error of its function `ToolExecutionFailure(name)`, so an agent's model read only "the tool returned an error", while .NET passes the exception's message. The generated code now maps the error through the hidden `tools::__tool`, by autoref specialization as `tools::__schema` does: a `StrataError` passes through unchanged (a tool can refuse with `ToolCallDenied`, or fail transiently), an error that is `Display` becomes `StrataError::tool_call_failed(tool, error.to_string())` (not transient), and anything else stays `ToolExecutionFailure(name)`. The agent says `tool '<name>' failed: <message>` for the first two, as .NET's `StrataAgent` does: **what the error's `Display` says, the model reads** (the macro's doc says so). The generated code also names everything by its absolute path (`::core::result::Result`, `::std::boxed::Box::pin`, `::core::marker::Send`, …), so a tool compiles in a module with its own `Result`, `Ok` or `Box`; `#[derive(StrataSchema)]` too. What generated code calls stays at its path and signature; `__tool`, like `__schema`, may change in any release, since the engine pins the macros with `=`. Tests: `rust/strata-core/tests/tool_errors.rs`, and the agent's in `rust/strata-ai/tests/agent.rs`.
 
+**What a dispatch costs, and cheaper dispatch (2026-12-01).** NFR-P-04 says compile-time dispatch adds no measurable overhead over a direct call. The new tool-dispatch benchmarks (`design/37-Benchmarks.md`, "Tool dispatch") measured it, and it is measurable: binding the JSON is most of what the generated entry point adds (in Rust, for the larger shape), and the registry's call id, span and metrics, and in Rust its allocations, were most of what it added on top. Both engines' fixed costs on that path were cut, each change measured before it was kept, with no behaviour or API change: the call id is still a hyphenated UUID v7 made per call, and spans, activities, metric series, run events, errors and cancellation are what they were. Every existing test passes unchanged. Figures are for `add` (two numbers), pinned to the performance cores, with nothing listening; `benchmarks/RESULTS.md` has both shapes.
+
+*Rust* (`tools.rs`, `observability.rs`, `context.rs`). Allocations are `rust/strata-bench/tests/allocations.rs`'s counts; times are criterion means, the fastest of three short runs each.
+
+| Change | Generated | Registry | Registry + middleware |
+|---|---|---|---|
+| Before | 272 ns, 5 | 1,016 ns, 16 | 1,020 ns, 16 |
+| An empty `ToolCallContext` shares the static empty metadata and service maps (the builders copy on write); its token is still its own | 218 ns, 3 | 963 ns, 14 | 962 ns, 14 |
+| The call id is written once into an `Arc<str>` that the context and the call's scope share (it was a `String`, an `Arc`, then a copy) | | 868 ns, 12 | 879 ns, 12 |
+| A known tool's metric label borrows its registered `&'static str` | | 804 ns, 10 | 802 ns, 10 |
+| The call's scope keeps that `&'static str` rather than a copy | | 757 ns, 9 | 764 ns, 9 |
+| With no middleware the registry runs the tool itself: no `ToolCall` (copies of the name and arguments) and no boxed chain end | | 634 ns, 6 | 767 ns, 9 |
+| With middleware the `ToolCall` borrows the registered name (`CallName`, private) | | | 730 ns, 8 |
+| Each registered tool's `strata.tool.requests` / `strata.tool.duration` series are made at registration (`ToolSeries`) and recorded through `metrics::with_recorder`, as `design/38` did for the run and node series: same names, labels and order | | 546 ns, 4 | 646 ns, 6 |
+
+What is left in a registry dispatch of `add` is four allocations (the empty context's token, the call id, the tool's boxed future, its result) and the UUID itself. A name the registry refuses keeps today's handling: the macros, and no name label for a name it never had.
+
+*.NET* (`ToolRegistry.cs`, `ToolCallScope.cs`). Bytes are `AllocationTests`'; times are BenchmarkDotNet's, four launches of ten iterations, each figure the fastest launch's median (a launch runs in one of two modes about 100 to 130 ns apart).
+
+| Change | Registry | Registry + middleware |
+|---|---|---|
+| Before | 594 ns, 1,000 B | 610 ns, 1,096 B |
+| With nothing listening, the context isn't copied to set an activity that is null | 590 ns, 904 B | 589 ns, 1,000 B |
+| With no middleware (the registry's or a nested registry's), the provider is called directly: no `ToolCall`, no `Chain` | 547 ns, 776 B | 587 ns |
+| The metric tags are built only when an instrument has a listener (`Instrument.Enabled`) | 541 ns | 579 ns |
+
+The last is 3 to 11 ns at best, under the noise, and was kept because every launch with it ran in the fast mode (8 of 8, in two runs) where 9 of 16 without it didn't. The generated entry point is unchanged (456 B). The Rust cuts that have no .NET counterpart have nothing to cut there: `ToolCallContext.None` is already shared and a `CancellationToken` is a struct, the call id is made once, and a `TagList` of strings copies nothing. **Tried and dropped:** a `FrozenDictionary` for the snapshot's name index (551 ns against 547 with two tools).
+
+*Tests:* the allocation tests' bounds follow the new figures: Rust 4, 5 and 7 allocations (generated, registry, registry with a middleware), .NET 480, 800 and 1,040 bytes. Checked by breaking each, then restoring it: in Rust fresh empty maps again (generated 5), the metric label copied again (registry 8) and the call's name copied again (middleware 8); in .NET the second context copy back (registry 872, middleware 1,096) and an extra copy of the generated arguments record (generated 488). Each failed its test.
+
+**Found along the way, not changed:** `ToolCallScope::start` still copies a node's path into an `Arc<str>` of its own, where the context already holds one; it costs nothing in a call outside a node, which is what the benchmarks measure. In .NET a tool registered through a registry with middleware still builds its combined middleware list (`AddRange`) on every call, and each middleware step allocates a closure and a delegate.
+
 ## Not built (deliberately out of scope)
 
 - **Tool middleware** (SG-22). Since built: `design/23-Tool-Middleware.md`.

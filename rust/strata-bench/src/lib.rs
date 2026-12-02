@@ -4,9 +4,11 @@
 //! build on them, so a number in one is about the same graph as a number in
 //! the other. The .NET twin is
 //! `dotnet/benchmarks/Datalium.Strata.Benchmarks/Scenarios.cs` — keep the two
-//! in step: same scenario names, same graphs, same parameters.
+//! in step: same scenario names, same graphs, same parameters. The tools the
+//! tool-dispatch benchmarks call are in [`tools`].
 
 pub mod stats;
+pub mod tools;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

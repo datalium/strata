@@ -15,6 +15,11 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use datalium_strata::checkpoint::HumanSignal;
 use datalium_strata::graph::CompileOptions;
 use datalium_strata::store::CheckpointStore;
+use datalium_strata::tools::StrataTool;
+use strata_bench::tools::{
+    ADD_JSON, AddArgs, AddTool, QUOTE_JSON, QuoteArgs, QuoteTool, SHAPES, add, quote, registry,
+    registry_with_middleware,
+};
 use strata_bench::{
     Handler, LatestOnlyStore, PAYLOAD_BYTES, RUN_NODES, approval, completed, durable, group,
     interrupted, linear, map, streamer, work,
@@ -162,6 +167,69 @@ fn streaming(c: &mut Criterion) {
     benchmarks.finish();
 }
 
+/// A tool call at five levels, for each of the two shapes (`add`, `quote`;
+/// `strata_bench::tools`), from the function alone to a registry with a
+/// middleware. Nothing listens: no tracing subscriber, no metrics recorder.
+///
+/// - `direct`: the function, awaited. `add` gets its two numbers; `quote` a
+///   clone of arguments built outside the loop, since it takes them by value
+///   (the clone is in the time: two strings and an optional third).
+/// - `bind`: the JSON read into the arguments struct, alone.
+/// - `generated`: the `#[strata_tool]` handle's `execute`, with no registry:
+///   an empty `ToolCallContext`, the binding, the call, its boxed future.
+/// - `registry`: `ToolRegistry::dispatch`: the lookup, a call id, the
+///   `strata.tool` span and metrics, the chain, then the tool.
+/// - `registry_middleware`: the same with a pass-through middleware.
+fn tool_dispatch(c: &mut Criterion) {
+    let rt = runtime();
+    let (plain, layered) = (registry(), registry_with_middleware());
+    let quote_args: QuoteArgs = serde_json::from_str(QUOTE_JSON).expect("quote's arguments");
+    let mut benchmarks = c.benchmark_group("tool_dispatch");
+
+    benchmarks.bench_function(BenchmarkId::new("direct", "add"), |b| {
+        b.to_async(&rt).iter(|| async {
+            black_box(
+                add(AddArgs {
+                    a: black_box(2.5),
+                    b: black_box(4.25),
+                })
+                .await,
+            )
+        });
+    });
+    benchmarks.bench_function(BenchmarkId::new("direct", "quote"), |b| {
+        b.to_async(&rt)
+            .iter(|| async { black_box(quote(black_box(&quote_args).clone()).await) });
+    });
+
+    benchmarks.bench_function(BenchmarkId::new("bind", "add"), |b| {
+        b.iter(|| black_box(serde_json::from_str::<AddArgs>(black_box(ADD_JSON)).unwrap()));
+    });
+    benchmarks.bench_function(BenchmarkId::new("bind", "quote"), |b| {
+        b.iter(|| black_box(serde_json::from_str::<QuoteArgs>(black_box(QUOTE_JSON)).unwrap()));
+    });
+
+    benchmarks.bench_function(BenchmarkId::new("generated", "add"), |b| {
+        b.to_async(&rt)
+            .iter(|| async { black_box(AddTool.execute(black_box(ADD_JSON)).await.unwrap()) });
+    });
+    benchmarks.bench_function(BenchmarkId::new("generated", "quote"), |b| {
+        b.to_async(&rt)
+            .iter(|| async { black_box(QuoteTool.execute(black_box(QUOTE_JSON)).await.unwrap()) });
+    });
+
+    for (level, registry) in [("registry", &plain), ("registry_middleware", &layered)] {
+        for (name, json) in SHAPES {
+            benchmarks.bench_function(BenchmarkId::new(level, name), |b| {
+                b.to_async(&rt).iter(|| async {
+                    black_box(registry.dispatch(name, black_box(json)).await.unwrap())
+                });
+            });
+        }
+    }
+    benchmarks.finish();
+}
+
 criterion_group!(
     engine,
     traversal,
@@ -169,6 +237,7 @@ criterion_group!(
     fan_out,
     interrupt,
     checkpointing,
-    streaming
+    streaming,
+    tool_dispatch
 );
 criterion_main!(engine);

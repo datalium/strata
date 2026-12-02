@@ -1,6 +1,6 @@
 # Benchmark results
 
-The suite in `design/37-Benchmarks.md`, measured on one machine. How to run it and how to read it: [`README.md`](README.md).
+The suite in `design/37-Benchmarks.md`, measured on one machine. How to run it and how to read it: [`README.md`](README.md). A later run of the tool-dispatch benchmarks alone, not of the whole suite, is the last section ("Tool dispatch, 2026-12-01").
 
 ## Measured on
 
@@ -226,3 +226,56 @@ Load P50:
 **A load of an offloaded row reads the blob as well as the row**: one more query in Postgres, one more command in Redis, and the SHA-256 of 64 KiB to check it. In SQLite, in process, it costs little. The load takes the blob's hash as the value's fingerprint, so it doesn't hash the payload a second time for the cache.
 
 Several loads' P99 against Postgres and Redis reached 8 to 14 ms, a few slow commands among 200; the medians are steady.
+
+## Tool dispatch, 2026-12-01
+
+**Not a full rerun.** Only the tool-dispatch benchmarks (`tool_dispatch`, `ToolDispatch`; `design/37`, "Tool dispatch"), which are new; every section above is the 2026-11-19 run's.
+
+- **Code measured:** the change that added this section, with its dispatch-cost changes in both engines (`design/20-Tool-Dispatch-And-Registry.md`, "Implementation Status"). "Before" is the same change with the benchmarks and nothing else, on `1c21fb7`.
+- **Machine:** as above: Intel Core i9-12900KF (8 performance and 8 efficiency cores, 24 logical), Windows 11 Pro (build 26300), the Balanced power plan. .NET 10.0.15 (SDK 10.0.204, x64 RyuJIT, server GC), BenchmarkDotNet 0.15.8; Rust 1.91.1, `--release`, tokio's multi-threaded runtime.
+- **Pinned to the performance cores.** Each process ran with its affinity set to logical processors 0–15, from Git Bash: `cmd //c "start /affinity FFFF /wait /b <command>"`; cargo's and dotnet's children inherit it. Unpinned, the same benchmarks came out about twice as slow, on the efficiency cores. Nothing else was building or benchmarking; the usual desktop applications were open.
+- **Settings:** criterion's defaults (3 s warm-up, 5 s of samples) and BenchmarkDotNet's default job. The before-and-after figures in finding 4 are from repeated shorter runs, explained there.
+
+### The numbers
+
+One call. Rust is criterion's mean; .NET is BenchmarkDotNet's mean, and the bytes it allocates.
+
+| Level | Rust `add` | Rust `quote` | .NET `add` | .NET `quote` | .NET `add` allocated | .NET `quote` allocated |
+|---|---:|---:|---:|---:|---:|---:|
+| `direct` | 72.2 ns | 159 ns | 43.1 ns | 45.5 ns | 104 B | 104 B |
+| `bind` | 39.1 ns | 185 ns | 308 ns | 492 ns | 280 B | 472 B |
+| `generated` | 221 ns | 381 ns | 364 ns | 576 ns | 456 B | 648 B |
+| `registry` | 551 ns | 726 ns | 546 ns | 768 ns | 776 B | 968 B |
+| `registry_middleware` | 648 ns | 828 ns | 584 ns | 802 ns | 1,000 B | 1,192 B |
+
+Rust counts allocations instead (`rust/strata-bench/tests/allocations.rs`): a call of `add` through its generated handle makes 3, through a registry 4, and through a registry with the middleware 6.
+
+### Method
+
+- **The tools.** `add` takes two numbers and returns their sum as text. `quote` takes six flat fields (`customer` and `sku`, strings; `quantity`, an integer; `unitPrice`, a double; `express`, a bool; `note`, an optional string, given) and returns the line's price as text. Both are async and finish at once. Both engines read the same JSON text: `{"a":2.5,"b":4.25}` and `{"customer":"ACME Corp","sku":"A-100","quantity":3,"unitPrice":12.5,"express":true,"note":"leave it at the back door"}`.
+- **`direct`:** the function, awaited. Rust's `quote` takes its arguments by value, so each call clones ones built outside the loop (two strings and the note); .NET passes the fields of a record read once.
+- **`bind`:** the JSON into the arguments, alone. Rust: `serde_json::from_str` into the struct. .NET: `JsonSerializer.Deserialize` into a twin of the generator's private record, with its options, **and** `JsonSerializer.Serialize(new { result })`, because the generated code does both; a Rust tool returns its text, so its binding has nothing to write.
+- **`generated`:** the entry point the macro or the source generator makes, with no registry: Rust's `<Tool>.execute(json)` (an empty context, the binding, the call, its boxed future); .NET's `DispatchToolAsync(name, json)` (a `switch` on the name, the binding, the call, the result written).
+- **`registry`:** `ToolRegistry` dispatch: the name's lookup, a call id (a UUID v7), the `strata.tool` span or activity, the two metrics, then the tool.
+- **`registry_middleware`:** the same with one middleware that only runs the rest of the chain.
+- **Nothing listens:** no tracing subscriber and no metrics recorder in Rust, no `ActivityListener` and no `MeterListener` in .NET, so no span is recorded and no metric reaches anything. With a listener, each costs what the listener does.
+- **No graph, no node, no store.** A call from a node also carries the node's context, and records two run events when the run is observed.
+- **.NET's allocated bytes** are BenchmarkDotNet's, which match `AllocationTests`' precise figures (456, 776 and 1,000 bytes for `add`). Under the server GC, BenchmarkDotNet reported nonsense for a row (a few thousand bytes, or `-`) whenever a gen1 or gen2 collection fell inside its memory iteration; those rows were taken from another run of the same commit where it didn't, and `quote` through the middleware from the precise measurement.
+- **Two kinds of noise:** a .NET launch runs in one of two modes, about 100 to 130 ns apart on the registry rows, and stays in it; and the Rust benchmarks that allocate most move between processes (`direct` for `quote` measured 157 ns and 322 ns in different runs of the same build: the cost of its clone). The tables are one run each.
+
+### What it shows
+
+1. **The registry adds about 0.33 µs over the generated tool in Rust and 0.19 µs in .NET**, for either shape (Rust 221 to 551 ns for `add`, 381 to 726 for `quote`; .NET 364 to 546 and 576 to 768). It is fixed: the call id, the span or activity, the metrics and the lookup, not the arguments. Before the cuts it was 0.74 µs in Rust and 0.23 µs in .NET.
+2. **Binding is most of what a generated tool adds over the function, and it grows with the arguments.** In .NET, binding and writing `{"result":…}` costs 308 and 492 ns, seven and eleven times the direct call, and is most of the generated entry point (364 and 576 ns). In Rust, binding `add` costs 39 ns and `quote` 185 ns, 4.7 times as much for three strings and four more fields; for `add` the rest of the generated entry point (the empty context's token, the boxed future) weighs more, about 0.1 µs. So compile-time dispatch adds a measurable cost over a direct call: about 0.15 to 0.53 µs at the generated entry point and 0.48 to 0.72 µs through a registry, for these shapes. A model's tool call takes a thousand times longer.
+3. **A middleware chain costs about 0.1 µs in Rust and 35 ns in .NET** (Rust 551 to 648 ns; .NET 546 to 584 ns, and 224 bytes): the call a middleware sees (in Rust, with a copy of its arguments) and the chain's end, which a registry with no middleware now skips. The middleware itself, which only passes the call on, costs next to nothing.
+4. **The cuts saved 0.47 µs and 12 allocations of a Rust registry dispatch, and 50 ns and 224 bytes of a .NET one** (`design/20`, "Implementation Status", has each change). Measured as the fastest of three runs of 2 s each (Rust) and the fastest launch's median of four (.NET), before and after:
+
+   | | Rust before | Rust after | .NET before | .NET after |
+   |---|---:|---:|---:|---:|
+   | `generated`, `add` | 272 ns, 5 allocations | 220 ns, 3 | 359 ns, 456 B | unchanged |
+   | `registry`, `add` | 1,016 ns, 16 allocations | 546 ns, 4 | 594 ns, 1,000 B | 541 ns, 776 B |
+   | `registry`, `quote` | 1,221 ns | 723 ns | 810 ns, 1,192 B | 753 ns, 968 B |
+   | `registry_middleware`, `add` | 1,020 ns, 16 allocations | 646 ns, 6 | 610 ns, 1,096 B | 579 ns, 1,000 B |
+   | `registry_middleware`, `quote` | 1,219 ns | 821 ns | 826 ns, 1,288 B | 794 ns, 1,192 B |
+
+   Rust's registry cost more than twice its generated tool's because it allocated: an empty context's two maps, the call id three times, the tool's name four times, the metric keys' label lists, and a `ToolCall` nobody saw. .NET's path allocated little to begin with.

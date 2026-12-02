@@ -87,12 +87,16 @@ internal sealed class ToolCallScope : IDisposable
             ToolCallResult.Cancelled => "cancelled",
             _ => "refused",
         };
-        var tags = _known
-            ? new TagList { { "gen_ai.tool.name", _tool }, { "strata.tool.result", resultTag } }
-            // The name came from the model, so it can't be a metric tag.
-            : new TagList { { "strata.tool.result", resultTag } };
-        StrataTelemetry.ToolRequests.Add(1, tags);
-        StrataTelemetry.ToolDuration.Record(elapsed.TotalSeconds, tags);
+        // The tags are built only for a listener: with none, the instruments record nothing.
+        if (StrataTelemetry.ToolRequests.Enabled || StrataTelemetry.ToolDuration.Enabled)
+        {
+            var tags = _known
+                ? new TagList { { "gen_ai.tool.name", _tool }, { "strata.tool.result", resultTag } }
+                // The name came from the model, so it can't be a metric tag.
+                : new TagList { { "strata.tool.result", resultTag } };
+            StrataTelemetry.ToolRequests.Add(1, tags);
+            StrataTelemetry.ToolDuration.Record(elapsed.TotalSeconds, tags);
+        }
 
         Activity?.SetTag("strata.tool.result", resultTag);
         if (error is not null)

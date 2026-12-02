@@ -41,8 +41,9 @@ pub(crate) fn insert_service<T: Send + Sync + 'static>(services: &mut Services, 
 pub(crate) static NO_METADATA: LazyLock<Arc<HashMap<String, String>>> =
     LazyLock::new(|| Arc::new(HashMap::new()));
 
-/// What a run with no services shares with its nodes.
-static NO_SERVICES: LazyLock<Arc<Services>> = LazyLock::new(|| Arc::new(HashMap::new()));
+/// What a run with no services shares with its nodes, and an empty tool call
+/// context with its tool.
+pub(crate) static NO_SERVICES: LazyLock<Arc<Services>> = LazyLock::new(|| Arc::new(HashMap::new()));
 
 /// The hop chain of the outermost level: nothing.
 static NO_HOPS: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from(""));
