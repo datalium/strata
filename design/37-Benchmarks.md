@@ -202,13 +202,27 @@ Built 2026-10-11, as specified above, in both engines. The first full run is in 
 - **Totals when this landed:** .NET 842, with Postgres and Redis running, and 2 skipped (the opt-in Cloud live tests), plus the example's 1. `rust/` 777 and `cli/` 80, with `STRATA_REQUIRE_BACKENDS=1` against live Postgres and Redis, and `examples/rust-agent` 1. `cargo fmt`, `clippy -D warnings` and `dotnet format --verify-no-changes` are clean; `versions.sh`, `pack-smoke.sh` and `cargo package` pass with the new crate and project in place (the packaging check now leaves the benchmark crate out: `cargo package --workspace --exclude strata-bench`).
 - **Every benchmark ran:** 17 criterion benchmarks and 17 BenchmarkDotNet ones, and both profiles in full against all four stores. The profiles left no schema in Postgres, no key in Redis and no folder in the temporary directory.
 
+**Tool dispatch, built 2026-12-01.** NFR-P-04 says compile-time tool dispatch adds no measurable overhead over a direct call, and nothing measured it. A criterion group `tool_dispatch` (`benches/engine.rs`) and a BenchmarkDotNet class `ToolDispatch` (`EngineBenchmarks.cs`), twins, call one tool at five levels:
+
+| Level | Rust | .NET |
+|---|---|---|
+| `direct` | The `async fn`, awaited. `quote`'s arguments are cloned from ones built outside the loop, since the function takes them by value. | The method, with arguments read once outside the loop. |
+| `bind` | `serde_json::from_str` into the arguments struct, alone. | `JsonSerializer.Deserialize` into a twin of the generator's private arguments record, with its options, and `Serialize(new { result })`: the generated code does both. |
+| `generated` | The `#[strata_tool]` handle's `execute(json)`. | `((IStrataToolProvider)provider).DispatchToolAsync(name, json)`. |
+| `registry` | `ToolRegistry::dispatch`. | `ToolRegistry.DispatchToolAsync(name, json)`. |
+| `registry_middleware` | The same, with a middleware that returns `next.run(call)`. | The same, with one that returns `next(call, ct)`. |
+
+There are two shapes, both flat because a .NET `[StrataTool]` takes scalars only: `add` (two numbers, their sum as text) and `quote` (six fields: two strings, an int, a double, a bool and an optional string; the line's price as text). Both are async, and both engines read the same JSON text: its property names are the C# parameters' (`unitPrice`), which the Rust arguments read with `#[serde(rename_all = "camelCase")]`. The tools are `rust/strata-bench/src/tools.rs` and `dotnet/benchmarks/Datalium.Strata.Benchmarks/BenchTools.cs`, shared by the benchmarks, a twin scenario test (every level gives the direct call's answer, .NET's unwrapped from `{"result":…}`) and the allocation tests, which now also measure a call of `add` through its generated entry point, through a registry and through a registry with the middleware (`tests/allocations.rs`, a count; `AllocationTests.cs`, bytes). The benchmark project references the source generator as an analyzer, as the test project does, and the test project compiles `BenchTools.cs` in by link.
+
+The first numbers, and what the dispatch path was made to cost less because of them, are in `benchmarks/RESULTS.md` ("Tool dispatch, 2026-12-01") and `design/20-Tool-Dispatch-And-Registry.md`, "Implementation Status". Every timing there was taken with the process pinned to the performance cores: on this machine's hybrid CPU an unpinned run came out about twice as slow.
+
 ## Not built (deliberately out of scope)
 
 - **Any fix for what the first run found.** ~~Profiling the Rust executor's per-node path~~ (built 2026-10-13, `38-Rust-Executor-Overhead.md`), and a connection pool for the Rust Postgres store, are follow-ups of their own.
 - **A regression gate in CI**, and a history of runs.
 - **A results page generated from the profiles' JSON.** `RESULTS.md` is assembled by hand.
 - **A comparison with LangGraph or any other framework.**
-- **Tool dispatch, subgraphs, retries and the drivers** as benchmarks of their own. Tool dispatch is the next candidate.
+- **Subgraphs, retries and the drivers** as benchmarks of their own. ~~Tool dispatch~~ (built 2026-12-01, below).
 - **Load, soak and fuzz tests** (the evaluation's §8 lists them separately).
 - **A network between the engine and its store,** and Strata Cloud.
 - **Linux numbers.** The first run is on Windows; CI runs the benchmarks on Linux but records nothing.
