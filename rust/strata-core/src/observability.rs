@@ -1816,10 +1816,14 @@ impl ToolSeries {
     }
 
     fn record(&self, result: ToolCallResult, duration: Duration) {
-        let index = TOOL_RESULTS
-            .iter()
-            .position(|known| *known == result)
-            .unwrap_or(0);
+        // Exhaustive, so a new result can't be counted as another one: it
+        // fails to compile here until it has its own series.
+        let index = match result {
+            ToolCallResult::Succeeded => 0,
+            ToolCallResult::Failed => 1,
+            ToolCallResult::Cancelled => 2,
+            ToolCallResult::Refused => 3,
+        };
         metrics::with_recorder(|recorder| {
             recorder.register_counter(&self.requests[index], &METRIC_METADATA)
         })

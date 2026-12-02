@@ -231,7 +231,7 @@ Several loads' P99 against Postgres and Redis reached 8 to 14 ms, a few slow com
 
 **Not a full rerun.** Only the tool-dispatch benchmarks (`tool_dispatch`, `ToolDispatch`; `design/37`, "Tool dispatch"), which are new; every section above is the 2026-11-19 run's.
 
-- **Commit measured:** `5690271` on the `tool-dispatch-bench` branch, after the dispatch-cost changes in both engines (`design/20-Tool-Dispatch-And-Registry.md`, "Implementation Status"). "Before" is `e66b5e0`, the same branch with the benchmarks and nothing else.
+- **Code measured:** the change that added this section, with its dispatch-cost changes in both engines (`design/20-Tool-Dispatch-And-Registry.md`, "Implementation Status"). "Before" is the same change with the benchmarks and nothing else, on `1c21fb7`.
 - **Machine:** as above: Intel Core i9-12900KF (8 performance and 8 efficiency cores, 24 logical), Windows 11 Pro (build 26300), the Balanced power plan. .NET 10.0.15 (SDK 10.0.204, x64 RyuJIT, server GC), BenchmarkDotNet 0.15.8; Rust 1.91.1, `--release`, tokio's multi-threaded runtime.
 - **Pinned to the performance cores.** Each process ran with its affinity set to logical processors 0–15, from Git Bash: `cmd //c "start /affinity FFFF /wait /b <command>"`; cargo's and dotnet's children inherit it. Unpinned, the same benchmarks came out about twice as slow, on the efficiency cores. Nothing else was building or benchmarking; the usual desktop applications were open.
 - **Settings:** criterion's defaults (3 s warm-up, 5 s of samples) and BenchmarkDotNet's default job. The before-and-after figures in finding 4 are from repeated shorter runs, explained there.
