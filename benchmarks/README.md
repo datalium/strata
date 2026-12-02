@@ -108,4 +108,4 @@ A metric's name ends with its unit. Percentiles are nearest-rank. Timers on Wind
 
 ## Updating `RESULTS.md`
 
-Run all four commands on a quiet machine, with Postgres and Redis up, and replace the tables and the "Measured on" block. (The file as it stands mixes two days, and says which figure is from which, and ends with a later run of the tool-dispatch benchmarks alone: the next full run should make it one again.) Say what the machine is and what else it was doing. Nothing compares runs automatically: a shared CI runner is too noisy to gate on.
+Run all four commands on a quiet machine, with Postgres and Redis up, and replace the tables and the "Measured on" block. On the machine `RESULTS.md` names, pinned, the four take about 20 minutes, plus about 3 minutes of builds. Say what the machine is and what else it was doing. Where a figure moves against the last file, measure the previous release and this code alternately, pinned the same way, before calling it a change in the engine. Nothing compares runs automatically: a shared CI runner is too noisy to gate on.

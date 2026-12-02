@@ -2,12 +2,14 @@
 
 A type-safe, compiled framework for orchestrating AI agents as state graphs, for .NET and Rust.
 
-**Strata `0.9.0` is a stable release.** No release removes or breaks a public API: one we replace is marked deprecated first, with what to use instead, and removed only in a later major version. The changelog says what each version adds and deprecates.
+**Strata `1.0.0-rc.1` is the first release candidate for 1.0.** From it on, no 1.x release breaks the public API, a wire format or a settings key: one we replace is marked deprecated first, with what to use instead, and removed only in 2.0. It breaks the API of `0.9.0` once, on purpose; the changelog lists every break with its fix, and says what each version adds and deprecates.
 
 ## Install
 
+A release candidate isn't picked by default, so give the version:
+
 ```bash
-dotnet add package Datalium.Strata.Hosting --version 0.9.0
+dotnet add package Datalium.Strata.Hosting --version 1.0.0-rc.1
 ```
 
 | Package | What it is |

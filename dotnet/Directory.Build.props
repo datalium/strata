@@ -4,7 +4,7 @@
        .github/scripts/versions.sh checks that it equals rust/Cargo.toml's and cli/Cargo.toml's, and that a
        release tag is "v" followed by it. -->
   <PropertyGroup>
-    <Version>0.9.0</Version>
+    <Version>1.0.0-rc.1</Version>
     <!-- The last published version, which the API-compatibility checks compare against: packing (src/Package.props)
          and the crates' check, which reads it through versions.sh. It moves to a new version once that is on nuget.org and
          crates.io (design/36, "Checking API compatibility"). -->
