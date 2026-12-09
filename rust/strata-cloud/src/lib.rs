@@ -46,17 +46,17 @@ pub use worker::{DecisionOutcome, DecisionWorker, HandledDecision};
 // them: .NET's names, which they now have, say which client they belong to.
 
 /// The name [`StrataCloudDecisions`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `StrataCloudDecisions`")]
+#[deprecated(since = "1.0.0", note = "renamed to `StrataCloudDecisions`")]
 pub type Decisions = StrataCloudDecisions;
 
 /// The name [`CloudDecisionPage`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `CloudDecisionPage`")]
+#[deprecated(since = "1.0.0", note = "renamed to `CloudDecisionPage`")]
 pub type DecisionPage = CloudDecisionPage;
 
 /// The name [`CloudDecisionQuery`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `CloudDecisionQuery`")]
+#[deprecated(since = "1.0.0", note = "renamed to `CloudDecisionQuery`")]
 pub type DecisionQuery = CloudDecisionQuery;
 
 /// The name [`StrataCloudRetryPolicy`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `StrataCloudRetryPolicy`")]
+#[deprecated(since = "1.0.0", note = "renamed to `StrataCloudRetryPolicy`")]
 pub type RetryPolicy = StrataCloudRetryPolicy;

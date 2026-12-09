@@ -29,7 +29,7 @@ It was written as a blueprint before implementation, and built the same day (202
 | A missing or wrong store | **A clear error, and nothing created.** A missing SQLite file, a database with no Strata log, a Redis prefix with no thread index, a missing blob directory. The messages are shared by both engines and pinned by a fixture. |
 | Writes on a read-only store | **Refused** with `the store was opened read-only: <operation> is refused`. That covers saves, lease changes and purge. Reads, `GetLeaseAsync` / `get_lease` included, work. |
 | The CLI | **Opens every store read-only.** A missing SQLite file becomes an error instead of an empty new database, and a database that is behind is no longer migrated by an inspector. |
-| Wire format | **No change.** No table, column, key, version or checkpoint encoding changes. So it can land in `1.0.0-rc.1` under STRATA-SPEC-005's freeze. |
+| Wire format | **No change.** No table, column, key, version or checkpoint encoding changes. So it can land in `1.0.0` under STRATA-SPEC-005's freeze. |
 | History and memory stores | **Not included.** Desktop and the CLI read checkpoints only. |
 
 ---
@@ -196,7 +196,7 @@ One new test fixture: `schema/fixtures/checkpoint-log/read-only-errors.json`, th
 
 - **Runtimes:** nothing changes. Only the new factories are read-only.
 - **The CLI:** the three changes under "The CLI". A script that relied on `strata thread list` creating a SQLite file must create it another way. None of the repo's examples do.
-- **Release:** `1.0.0-rc.1`. It has no wire change, so it fits STRATA-SPEC-005's rule of no wire-format change from `0.9.0` until `1.0.0-rc.1`. Desktop's M2 (Jan 2027) builds on that release.
+- **Release:** `1.0.0`. It has no wire change, so it fits STRATA-SPEC-005's rule of no wire-format change from `0.9.0` until `1.0.0`. Desktop's M2 (Jan 2027) builds on that release.
 
 ---
 
@@ -258,7 +258,7 @@ Recommendations are in bold.
 1. **Factories or an option flag.** **Factories.** Read-only is decided by how the connection is opened, and the existing constructors take a caller's connection, DbContext, data source or client. A `ReadOnly` flag next to them would be a promise they can't keep.
 2. **The same store type or a reader interface.** **The same store type, with writes refused at run time, and `IsReadOnly`.** A narrower `ICheckpointReader` (query, load, get lease) would let a compiler catch a write. It's a public API addition, so it belongs in the 1.0 API review, and it can be added later without breaking this.
 3. **Older databases.** **Read versions 1 to known; refuse 0.** *Decided 2026-11-23.* DK-1's wording in the Desktop brief is "older or newer than the reader knows". Refusing every older version would stop a newer Desktop or CLI reading the store of an app one framework release behind, which is the normal case for an inspector. Version 1 differs from 2 only by `checkpoint_blobs`, which a version 1 database can't need. Version 0 lacks the head table that listing reads.
-4. **A schema version for Redis checkpoint stores.** **Not now.** The index marker is the check. A version key is a layout change, so it waits for after `1.0.0-rc.1`.
+4. **A schema version for Redis checkpoint stores.** **Not now.** The index marker is the check. A version key is a layout change, so it waits for after `1.0.0`.
 5. **The CLI moves in the same commit.** **Yes.** An inspector that changes what it inspects is the same bug in the CLI as in Desktop, and moving both keeps them reading through the same code.
 6. **A caller's connection, data source or client.** **Not accepted, for now.** The session setting and open mode can't be guaranteed on a connection someone else opened. Desktop and the CLI only need a path, a connection string or a URL.
 7. **Eager checking in .NET.** **Yes, in the factories.** Writable .NET stores prepare lazily so they can be registered in a container (`design/34`, review decision 7). A read-only store is opened by a tool that wants the failure at open, and both engines then behave alike.
@@ -269,7 +269,7 @@ Recommendations are in bold.
 
 ## Implementation Status
 
-Built on 2026-11-23, in both engines and the CLI at one commit, for `1.0.0-rc.1`. The API, semantics and messages are as above, apart from the differences recorded here.
+Built on 2026-11-23, in both engines and the CLI at one commit, for `1.0.0`. The API, semantics and messages are as above, apart from the differences recorded here.
 
 **Code.**
 

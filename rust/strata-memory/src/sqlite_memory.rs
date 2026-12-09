@@ -62,7 +62,7 @@ use crate::support::{Clock, blocking, system_clock};
 /// The table a store uses unless [`SqliteMemoryOptions::with_table`] names
 /// another: [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE), under the
 /// name it had here before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "use `DEFAULT_MEMORY_TABLE`")]
+#[deprecated(since = "1.0.0", note = "use `DEFAULT_MEMORY_TABLE`")]
 pub const DEFAULT_TABLE: &str = crate::DEFAULT_MEMORY_TABLE;
 
 /// The table that records each memory table's dimensions. Identical to the

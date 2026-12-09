@@ -168,7 +168,7 @@ pub enum BackoffJitter {
 }
 
 /// The name [`BackoffJitter`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `BackoffJitter`")]
+#[deprecated(since = "1.0.0", note = "renamed to `BackoffJitter`")]
 pub type Jitter = BackoffJitter;
 
 /// Exponential backoff between retries (`design/25-Retry-Backoff.md`): the
@@ -188,7 +188,7 @@ pub struct RetryBackoff {
 }
 
 /// The name [`RetryBackoff`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `RetryBackoff`")]
+#[deprecated(since = "1.0.0", note = "renamed to `RetryBackoff`")]
 pub type Backoff = RetryBackoff;
 
 impl RetryBackoff {

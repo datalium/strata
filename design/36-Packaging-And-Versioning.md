@@ -19,6 +19,8 @@ It is written as a blueprint before implementation. "Review decisions" lists the
 
 > **Amended 2026-11-29, for the 1.0 API review (STR-128):** CI checks the public API against the last published version, in both languages. "Checking API compatibility", under "Semantics", says how; "Implementation Status" ends with what was built and what the checks found on their first run. It was in "Not built".
 
+> **Amended 2026-12-09, for `1.0.0`:** there is no `1.0.0-rc.1`. The version after `0.9.0` is `1.0.0`, released directly. A release candidate would have protected almost nothing, since `STABILITY.md` froze the API from it on, and it would have added another "not yet" label to a version people ask about. Where this document and the other design docs said `1.0.0-rc.1`, they now say `1.0.0`. The two 1.0 gates that depended on others (a team outside Datalium in production, an independent reproduction of the benchmarks) are now goals after 1.0; the third, a checkpoint schema stable through a release, is met. The release path is unchanged: the tag `v1.0.0` has no `-`, so its GitHub release isn't marked pre-release.
+
 ---
 
 ## Decisions at a glance
@@ -107,18 +109,18 @@ Before either, the version check runs with the tag, and the test jobs must pass.
 
 ### A new package's first version
 
-*(Added 2026-11-26, before `1.0.0-rc.1`, the first release with new packages since `0.9.0-preview.1`.)*
+*(Added 2026-11-26, before `1.0.0`, the first release with new packages since `0.9.0-preview.1`.)*
 
 A tag publishes only packages that already exist on the registry, because both publish jobs log in through trusted publishing. A new package's first version needs a few steps by hand, **after** the tag, not before it:
 
-- **crates.io.** A trusted-publishing token can publish only crates that exist. A new crate can't go up before the tag either: it pins its siblings at exactly the tag's version (`datalium-strata = "=1.0.0-rc.1"`), and crates.io refuses a crate whose dependencies aren't published yet. So a new crate goes **last** in `rust-ci.yml`'s publish list, and on its first tag:
+- **crates.io.** A trusted-publishing token can publish only crates that exist. A new crate can't go up before the tag either: it pins its siblings at exactly the tag's version (`datalium-strata = "=1.0.0"`), and crates.io refuses a crate whose dependencies aren't published yet. So a new crate goes **last** in `rust-ci.yml`'s publish list, and on its first tag:
   1. Push the tag. The job publishes the existing crates in dependency order, then fails on the new one. The GitHub release step after it doesn't run yet.
   2. The release account publishes the new crate by hand, from a clean checkout of the tag (`cargo publish -p <crate>`). It uses a short-lived token scoped to that crate (`publish-new`), revoked afterwards.
   3. On the crate's crates.io settings page, it adds the trusted publisher (`datalium/strata`, `rust-ci.yml`, environment `release`) and ticks **Require trusted publishing for all new versions**, as for the other crates.
   4. Re-run the failed job. The publish step skips each crate already at the version, and the job goes on to the GitHub release.
 - **nuget.org.** The push uses `--skip-duplicate`, so a package already at the version is skipped. Whether the short-lived key may push a new package ID depends on the scope of the trusted publishing policy, which nuget.org's documentation doesn't spell out. If the policy allows new packages, the tag pushes the new one with the rest. If not, upload it by hand after the tag: take it from the tag's `pack-smoke.sh` output, set the owner to `Datalium`, and re-run the job if a package pushed after it was missed. Not before the tag: it would depend on a version of `Datalium.Strata` that isn't on nuget.org yet.
 
-The first packages that need this are `datalium-strata-mcp` and `Datalium.Strata.Mcp`, in `1.0.0-rc.1` (`design/50`).
+The first packages that need this are `datalium-strata-mcp` and `Datalium.Strata.Mcp`, in `1.0.0` (`design/50`).
 
 ### Proving a package works
 
@@ -152,10 +154,10 @@ From `0.9.0`, no release breaks a public API. CI checks that, so the promise doe
 | **Compared with** | Each package at the baseline on nuget.org | Each crate at the baseline on crates.io, with all features |
 | **What it counts as a break** | ApiCompat's rules: a removed or changed member, a type made sealed or abstract, an enum member whose number changed | `--release-type minor`: anything a minor release may not change |
 | **A break made on purpose** | Listed in the project's `CompatibilitySuppressions.xml` (written by packing with `-p:ApiCompatGenerateSuppressionFile=true`), so its pull request shows it | The tool can't suppress one item. The break is listed in the CHANGELOG's "Upgrading" |
-| **Fails the build** | Always | From `1.0.0-rc.1` (`STRATA_API_BREAKS: fail`). Until then it reports in the job summary |
+| **Fails the build** | Always | From `1.0.0` (`STRATA_API_BREAKS: fail`). Until then it reports in the job summary |
 
-- **Why Rust only reports until `1.0.0-rc.1`:** the 1.0 API review (STR-128) breaks the API on purpose until then, and the tool can't accept one break and refuse the next. `--release-type minor` stays on for good: without it, a version of `1.0.0-rc.1` would count as a major release and allow anything.
-- **A package or crate not on the registry at the baseline** is not compared. `Datalium.Strata.Mcp` is validated on its own, and `datalium-strata-mcp` is left out, until both are published in `1.0.0-rc.1`.
+- **Why Rust only reports until `1.0.0`:** the 1.0 API review (STR-128) breaks the API on purpose until then, and the tool can't accept one break and refuse the next. `--release-type minor` stays on for good: without it, a version of `1.0.0` would count as a major release and allow anything.
+- **A package or crate not on the registry at the baseline** is not compared. `Datalium.Strata.Mcp` is validated on its own, and `datalium-strata-mcp` is left out, until both are published in `1.0.0`.
 - **After a release is published,** the next pull request moves the baseline to it and deletes the suppression files, which only describe breaks against the old baseline.
 - **What neither tool sees:** a changed behaviour or default, and the wire formats. Review and the CHANGELOG cover the first two, and the shared fixtures in `schema/` the formats.
 

@@ -5,7 +5,7 @@
 //! another at the current version written with deltas and offload; the other
 //! engine opens them with its current stores, migrates the older one, reads
 //! every checkpoint and resumes threads to the end. It also writes a SQLite
-//! history file, and one as a .NET build before `1.0.0-rc.1` left it, for the
+//! history file, and one as a .NET build before `1.0.0` left it, for the
 //! other engine to read and migrate. The xUnit twin is
 //! `CrossEngineTests`; keep the two in step.
 //!
@@ -828,7 +828,7 @@ fn history_layout(path: &Path) -> (Option<i64>, Value, BTreeSet<String>, bool) {
 }
 
 /// Writes this engine's history file with its store, and the legacy file as a
-/// .NET build before `1.0.0-rc.1` left it, with no store.
+/// .NET build before `1.0.0` left it, with no store.
 async fn write_history(dir: &Path) {
     let history = &scenario()["history"];
     let path = history_file(dir, &history["database"], ENGINE);

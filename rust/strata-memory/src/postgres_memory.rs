@@ -56,7 +56,7 @@ use crate::tls::StoreTls;
 /// The table a store uses unless [`PostgresMemoryOptions::with_table`] names
 /// another: [`DEFAULT_MEMORY_TABLE`](crate::DEFAULT_MEMORY_TABLE), under the
 /// name it had here before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "use `DEFAULT_MEMORY_TABLE`")]
+#[deprecated(since = "1.0.0", note = "use `DEFAULT_MEMORY_TABLE`")]
 pub const DEFAULT_TABLE: &str = crate::DEFAULT_MEMORY_TABLE;
 
 /// The most dimensions pgvector's HNSW index takes.
@@ -367,7 +367,7 @@ impl PostgresMemoryStore {
     /// to be removed at 2.0. Use [`connect`](Self::connect), or
     /// [`from_client`](Self::from_client) for a connection of your own.
     #[deprecated(
-        since = "1.0.0-rc.1",
+        since = "1.0.0",
         note = "use connect(url, options), or from_client for a connection of your own"
     )]
     pub async fn from_pool(

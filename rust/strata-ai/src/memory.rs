@@ -327,7 +327,7 @@ impl RecallOptions {
     }
 
     /// [`Self::with_tenant`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_tenant`")]
     pub fn tenant(self, tenant: impl Into<String>) -> Self {
         self.with_tenant(tenant)
     }
@@ -338,7 +338,7 @@ impl RecallOptions {
     }
 
     /// [`Self::with_limit`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_limit`")]
     pub fn limit(self, limit: usize) -> Self {
         self.with_limit(limit)
     }
@@ -349,7 +349,7 @@ impl RecallOptions {
     }
 
     /// [`Self::with_min_similarity`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_min_similarity`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_min_similarity`")]
     pub fn min_similarity(self, min_similarity: f64) -> Self {
         self.with_min_similarity(min_similarity)
     }
@@ -361,7 +361,7 @@ impl RecallOptions {
     }
 
     /// [`Self::with_exclude`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_exclude`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_exclude`")]
     pub fn exclude(self, id: impl Into<String>) -> Self {
         self.with_exclude(id)
     }

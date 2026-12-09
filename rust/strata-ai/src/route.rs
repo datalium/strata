@@ -526,7 +526,7 @@ impl ModelRoute {
     }
 
     /// [`Self::with_candidate`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_candidate`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_candidate`")]
     pub fn candidate(self, candidate: ModelCandidate) -> Self {
         self.with_candidate(candidate)
     }
@@ -583,7 +583,7 @@ impl ModelRoute {
     }
 
     /// [`Self::with_on_routed`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_on_routed`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_on_routed`")]
     pub fn on_routed(self, on_routed: impl Fn(&ModelRouteResult) + Send + Sync + 'static) -> Self {
         self.with_on_routed(on_routed)
     }

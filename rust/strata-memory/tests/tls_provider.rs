@@ -13,7 +13,10 @@ use rustls::crypto::CryptoProvider;
 
 #[tokio::test]
 async fn a_redis_store_over_tls_picks_a_provider_when_two_are_compiled_in() {
-    // Both are in the build.
+    // Both are in the build. rustls 0.23.48 deprecates `ring`'s provider (it has
+    // no post-quantum key exchange), but the point here is only that it is
+    // compiled in; the stores themselves pick `aws-lc-rs`.
+    #[allow(deprecated)]
     let _ = (
         rustls::crypto::ring::default_provider(),
         rustls::crypto::aws_lc_rs::default_provider(),

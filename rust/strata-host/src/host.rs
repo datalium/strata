@@ -188,7 +188,7 @@ impl WakeDriver {
     }
 
     /// Renamed [`Self::with_run`], as on `WakeOptions`.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_run`")]
     pub fn with_config(self, config: RunOptions) -> Self {
         self.with_run(config)
     }
@@ -329,7 +329,7 @@ impl RecoveryDriver {
     }
 
     /// Renamed [`Self::with_run`], as on `RecoverOptions`.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_run`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_run`")]
     pub fn with_config(self, config: RunOptions) -> Self {
         self.with_run(config)
     }

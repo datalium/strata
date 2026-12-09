@@ -1,8 +1,8 @@
 # Datalium Strata: The 1.0 API Review
 
-From `1.0.0-rc.1`, no 1.x release may break a public API. Anything in the public API that will need to change has to change now, or wait for a 2.0. This review lists the public surface of every `datalium-strata*` crate and `Datalium.Strata.*` package, checks the two engines against each other, and decides each item: keep, rename, hide, deprecate, or change its shape so that 1.x can grow it.
+From `1.0.0`, no 1.x release may break a public API. Anything in the public API that will need to change has to change now, or wait for a 2.0. This review lists the public surface of every `datalium-strata*` crate and `Datalium.Strata.*` package, checks the two engines against each other, and decides each item: keep, rename, hide, deprecate, or change its shape so that 1.x can grow it.
 
-It is STR-128 (Jira), under the `1.0.0-rc.1` epic STR-126. It takes the decisions of STR-130 as given (core brief v1.21, OI-012), and feeds STR-129, the stability promise.
+It is STR-128 (Jira), under the `1.0.0` epic STR-126. It takes the decisions of STR-130 as given (core brief v1.21, OI-012), and feeds STR-129, the stability promise.
 
 Two parts:
 
@@ -17,23 +17,23 @@ It was written against `main` at `55b364b` (2026-11-29), after the API-compatibi
 
 | | Rule or change | Findings | When |
 |:--|:--|:--|:--|
-| R1 | A Rust enum or struct that will grow is `#[non_exhaustive]`, and gets constructors where users build it | AR-EX-2–6, AR-DM-1–5, AR-ST-12, AR-AI-1–4, AR-CH-1–6 | Before rc.1 |
-| R2 | One documented path per Rust item. Other paths are `#[doc(hidden)]`, not removed | AR-EX-1, AR-DM-17, AR-ST-6, AR-AI-9 | Before rc.1 |
-| R3 | Extension points stay open, and every method added in 1.x has a default. Everything else is sealed | AR-DM-7–9, AR-ST-13, AR-AI-5–6, AR-CH-18 | Before rc.1 (the flips); a rule after |
-| R4 | Errors carry their cause: no public `String` errors, a store failure keeps its source | AR-DM-6, AR-EX-11, AR-CH-6, AR-CH-11, AR-AI-15 | Before rc.1 |
-| R5 | Implementation details are not API: DDL, scripts, test hooks, plumbing become internal | AR-ST-3/4/7/8, AR-EX-7/8, AR-DM-10/11, AR-AI-7/8, AR-CH-9/10 | Before rc.1 |
-| R6 | A short list of other libraries' types is accepted as public; the rest come out | AR-EX-12, AR-DM-19, AR-ST-9, AR-AI-10/11/17, AR-CH-7/8 | Before rc.1 (removals); policy in design/36 |
-| R7 | Renames for parity: free in Rust (deprecated aliases), only where needed in .NET | AR-EX-13, AR-DM-15/16/18, AR-ST-10/11, AR-AI-12/14, AR-CH-12/15 | Rust: any time. .NET: before rc.1 or never |
-| S1 | The SQLite history store gets one layout in both engines | AR-ST-1, AR-DM-14 | Before rc.1 |
-| S2 | The .NET SQLite stores stop exposing EF Core | AR-ST-2 | Before rc.1 |
-| S3 | `GraphExecutionResult` can gain a field in Rust | AR-EX-3 | Before rc.1 |
-| S4 | A streaming run returns a named type, chunks first, in both engines | AR-EX-10 | Before rc.1 |
-| S5 | `HumanSignal`: `reviewer`, not `reviewer_token`; `field_overrides` deprecated | AR-EX-6, AR-DM-3, AR-DM-21 | Before rc.1 |
-| S6 | `#[strata_tool]`: generated code is hygienic, and the tool's error reaches the model | AR-DM-12, AR-DM-13 | Before rc.1 |
+| R1 | A Rust enum or struct that will grow is `#[non_exhaustive]`, and gets constructors where users build it | AR-EX-2–6, AR-DM-1–5, AR-ST-12, AR-AI-1–4, AR-CH-1–6 | Before 1.0.0 |
+| R2 | One documented path per Rust item. Other paths are `#[doc(hidden)]`, not removed | AR-EX-1, AR-DM-17, AR-ST-6, AR-AI-9 | Before 1.0.0 |
+| R3 | Extension points stay open, and every method added in 1.x has a default. Everything else is sealed | AR-DM-7–9, AR-ST-13, AR-AI-5–6, AR-CH-18 | Before 1.0.0 (the flips); a rule after |
+| R4 | Errors carry their cause: no public `String` errors, a store failure keeps its source | AR-DM-6, AR-EX-11, AR-CH-6, AR-CH-11, AR-AI-15 | Before 1.0.0 |
+| R5 | Implementation details are not API: DDL, scripts, test hooks, plumbing become internal | AR-ST-3/4/7/8, AR-EX-7/8, AR-DM-10/11, AR-AI-7/8, AR-CH-9/10 | Before 1.0.0 |
+| R6 | A short list of other libraries' types is accepted as public; the rest come out | AR-EX-12, AR-DM-19, AR-ST-9, AR-AI-10/11/17, AR-CH-7/8 | Before 1.0.0 (removals); policy in design/36 |
+| R7 | Renames for parity: free in Rust (deprecated aliases), only where needed in .NET | AR-EX-13, AR-DM-15/16/18, AR-ST-10/11, AR-AI-12/14, AR-CH-12/15 | Rust: any time. .NET: before 1.0.0 or never |
+| S1 | The SQLite history store gets one layout in both engines | AR-ST-1, AR-DM-14 | Before 1.0.0 |
+| S2 | The .NET SQLite stores stop exposing EF Core | AR-ST-2 | Before 1.0.0 |
+| S3 | `GraphExecutionResult` can gain a field in Rust | AR-EX-3 | Before 1.0.0 |
+| S4 | A streaming run returns a named type, chunks first, in both engines | AR-EX-10 | Before 1.0.0 |
+| S5 | `HumanSignal`: `reviewer`, not `reviewer_token`; `field_overrides` deprecated | AR-EX-6, AR-DM-3, AR-DM-21 | Before 1.0.0 |
+| S6 | `#[strata_tool]`: generated code is hygienic, and the tool's error reaches the model | AR-DM-12, AR-DM-13 | Before 1.0.0 |
 | S7 | The state codec: where field-level encryption and AOT will hook in | AR-EX-9, AR-ST-15, AR-DM-21 | Designed now; built after 1.0 |
-| S8 | Settings keys: one documented map across the engines | AR-CH-13, AR-CH-14 | Before rc.1 (the typed fields); docs |
-| S9 | Removals: `ExecutionContext` and its .NET siblings | AR-EX-15, AR-DM-20 | Before rc.1 or never |
-| S10 | MCP, unpublished, takes every change it needs before its first publish | AR-AI-4, 8, 11, 12, 13, 15 | Before rc.1 |
+| S8 | Settings keys: one documented map across the engines | AR-CH-13, AR-CH-14 | Before 1.0.0 (the typed fields); docs |
+| S9 | Removals: `ExecutionContext` and its .NET siblings | AR-EX-15, AR-DM-20 | Before 1.0.0 or never |
+| S10 | MCP, unpublished, takes every change it needs before its first publish | AR-AI-4, 8, 11, 12, 13, 15 | Before 1.0.0 |
 
 Six questions were the maintainer's, and were decided as recommended on 2026-11-29 ("Decisions for the maintainer", below). Everything else follows a recommendation that no reviewer disputed, or one this part settles where two reviewers differed.
 
@@ -145,7 +145,7 @@ Each library type in a public signature ties Strata 1.x to that library's major 
 
 - **Accepted (Rust):** `serde` 1 and `serde_json` 1 (state is JSON by design), `tokio` 1, `futures-core` 0.3 (`Stream`), and three pre-1.0 crates, each the point of its API: `tokio-util` 0.7 (`CancellationToken`, not wrapped: a newtype would re-pin the same version and make users convert the tokens they have), `chrono` 0.4 (timestamps) and `tracing` 0.1 (`NodeContext::span`). A major of any of them is a Strata 2.0. `tokio_postgres::Client` in `from_client` is accepted too, as the way to bring your own connection.
 - **Accepted (.NET):** the BCL, `Microsoft.Extensions.*` abstractions, and `Microsoft.Extensions.AI.Abstractions` 10.x as the model abstraction for all of 1.x (AR-AI-10): NuGet resolves it as a minimum, so an app may run a later one, and a binary-breaking MEAI major would be answered with a Strata 2.0 or a side-by-side package, not a 1.x break.
-- **Removed before rc.1:** `reqwest::Client` from public signatures: `StrataCloudOptions::with_client` (AR-CH-7) and MCP's `HttpServer::client` (AR-AI-11). The reqwest 0.12 → 0.13 move already broke the Cloud one once, in `0.9.0-preview.3`. Specific options (a proxy, root certificates, timeouts) come when users ask; `datalium-strata-ai` already builds its own client and exposes none.
+- **Removed before 1.0.0:** `reqwest::Client` from public signatures: `StrataCloudOptions::with_client` (AR-CH-7) and MCP's `HttpServer::client` (AR-AI-11). The reqwest 0.12 → 0.13 move already broke the Cloud one once, in `0.9.0-preview.3`. Specific options (a proxy, root certificates, timeouts) come when users ask; `datalium-strata-ai` already builds its own client and exposes none.
 - **Deprecated:** `PostgresMemoryStore::from_pool(deadpool_postgres::Pool)` (AR-ST-9), the only `deadpool` type in the API, on one store of three.
 - **A Strata-owned TLS type** (AR-ST-9): when STR-158 adds `with_tls`, its parameter is a Strata type (mode, CA path, optional client certificate and key), never `rustls::ClientConfig` or `native_tls::TlsConnector`, and it goes on the memory stores' options too.
 - **Cargo features are part of the promise** (AR-AI-17): the names and defaults of `openai`, `anthropic`, `stdio` and `http`. `reqwest` becomes optional in `datalium-strata-ai`, behind the two provider features, which is additive.
@@ -154,8 +154,8 @@ Each library type in a public signature ties Strata 1.x to that library's major 
 
 The parity rule asks for the same names where each language allows. A Rust type can be renamed in 1.x without a break (`#[deprecated] pub type Old = New;`), so Rust takes the .NET name wherever the Rust one is the outlier; a .NET rename is a hard break and is made only where the .NET name is wrong, not just different.
 
-- **Rust, with deprecated aliases** (any time, best before rc.1 so the 1.0 docs show one name): `RunConfig` → `RunOptions`; `Jitter` → `BackoffJitter`, `Backoff` → `RetryBackoff`, `Join` → `JoinPolicy`, `SchedulerOptions` → `RunSchedulerOptions`; `with_config` → `with_run`; the six `*Def` → `*Definition`; `Deltas` → `DeltaOptions`, `GroupCommit` → `GroupCommitOptions`, `Offload` → `OffloadOptions`, `StoreRetry` → `StoreRetryPolicy`, `BlobStore` → `CheckpointBlobStore`; `Decisions` → `StrataCloudDecisions`, `DecisionPage` → `CloudDecisionPage`, `DecisionQuery` → `CloudDecisionQuery`, `RetryPolicy` → `StrataCloudRetryPolicy`; builder setters to `with_*` everywhere (AR-AI-12, AR-DM-18); one `Clock` alias instead of three (AR-CH-8, AR-ST-11).
-- **.NET, before rc.1:** `CheckpointRetention` (the static class) → `PurgeStates`, freeing the name (AR-DM-15); `RetentionOptions` → `RetentionDriverOptions` and `MemoryRetentionOptions` → `MemoryRetentionDriverOptions` (AR-CH-15; users meet them only as inferred lambda parameters); the SQLite stores (S2). `CompilationOptions` → `CompileOptions` is Decision 5.
+- **Rust, with deprecated aliases** (any time, best before 1.0.0 so the 1.0 docs show one name): `RunConfig` → `RunOptions`; `Jitter` → `BackoffJitter`, `Backoff` → `RetryBackoff`, `Join` → `JoinPolicy`, `SchedulerOptions` → `RunSchedulerOptions`; `with_config` → `with_run`; the six `*Def` → `*Definition`; `Deltas` → `DeltaOptions`, `GroupCommit` → `GroupCommitOptions`, `Offload` → `OffloadOptions`, `StoreRetry` → `StoreRetryPolicy`, `BlobStore` → `CheckpointBlobStore`; `Decisions` → `StrataCloudDecisions`, `DecisionPage` → `CloudDecisionPage`, `DecisionQuery` → `CloudDecisionQuery`, `RetryPolicy` → `StrataCloudRetryPolicy`; builder setters to `with_*` everywhere (AR-AI-12, AR-DM-18); one `Clock` alias instead of three (AR-CH-8, AR-ST-11).
+- **.NET, before 1.0.0:** `CheckpointRetention` (the static class) → `PurgeStates`, freeing the name (AR-DM-15); `RetentionOptions` → `RetentionDriverOptions` and `MemoryRetentionOptions` → `MemoryRetentionDriverOptions` (AR-CH-15; users meet them only as inferred lambda parameters); the SQLite stores (S2). `CompilationOptions` → `CompileOptions` is Decision 5.
 - **Store construction:** "files `Open`, servers `Connect`" in both engines (AR-ST-10). .NET Postgres stores gain `ConnectAsync` and mark `OpenAsync` `[Obsolete]`. `PostgresCheckpointStore.OpenReadOnlyAsync` becomes `ConnectReadOnlyAsync` now, which is free: it is new since 0.9.0. The prefix-only overloads are deprecated (AR-ST-14).
 - **Recorded, not renamed:** where a .NET name avoids a collision (`StrataMemory` and `System.Memory<T>`, `StrataChat` beside MEAI's types, `CheckpointThreadState` and `System.Threading.ThreadState`) or follows its engine's model (`ToolProvider` / `tool_set`, `Admission` / `RunSlot`). A cross-engine name map goes into design/44's and design/50's Implementation Status (AR-AI-14).
 
@@ -227,7 +227,7 @@ The configuration keys are a public contract. One document configuring both engi
 
 ### S10. MCP before its first publish (AR-AI-4, 8, 11, 12, 13, 15)
 
-`datalium-strata-mcp` and `Datalium.Strata.Mcp` are published for the first time in `1.0.0-rc.1`, so every change is free now and a break after: the struct variants of `McpError` and `TraceContext` marked non-exhaustive (with `TraceContext::new`), the protocol constants hidden (`[&str; 4]` would make a new version a break), `HttpServer::client(reqwest::Client)` removed, the builders renamed to `with_*`, `ToText()` split so the same name means the same in both engines, and `mcp_fault_classifier` dropped in favour of R4's transient tool failure.
+`datalium-strata-mcp` and `Datalium.Strata.Mcp` are published for the first time in `1.0.0`, so every change is free now and a break after: the struct variants of `McpError` and `TraceContext` marked non-exhaustive (with `TraceContext::new`), the protocol constants hidden (`[&str; 4]` would make a new version a break), `HttpServer::client(reqwest::Client)` removed, the builders renamed to `with_*`, `ToText()` split so the same name means the same in both engines, and `mcp_fault_classifier` dropped in favour of R4's transient tool failure.
 
 ---
 
@@ -235,8 +235,8 @@ The configuration keys are a public contract. One document configuring both engi
 
 **Decided 2026-11-29: all six as recommended** (1 yes, 2 yes, 3 yes, 4 yes, 5 no, 6 yes). The rest of Part 1 is written to them.
 
-1. **Break the Rust API broadly in `1.0.0-rc.1`, as the one exception to the `0.9.0` promise?** R1, R4, S3 and the rest touch most Rust users: an exhaustive `match` needs `_`, a struct literal becomes a constructor, `Completed(s)` becomes `Completed { state, .. }` or `result.state()`. The alternative is to keep each type as it is and give up growing it in 1.x. **Recommendation: yes.** Each break is mechanical (the compiler names the fix), goes in the CHANGELOG's one "Upgrading" section with `ValidationErrorKind`'s, and avoids a 2.0 for each type that grows. STR-129 then says rc.1 was the exception.
-2. **Fix the SQLite history layout (S1) and rename the .NET SQLite stores (S2) in `1.0.0-rc.1`?** It breaks every .NET SQLite user once. The alternative is to ship 1.0 with two layouts and say so. **Recommendation: yes.** It is the one place the wire-format rule is broken today, and S2's rename is what lets S1 change the layout safely.
+1. **Break the Rust API broadly in `1.0.0`, as the one exception to the `0.9.0` promise?** R1, R4, S3 and the rest touch most Rust users: an exhaustive `match` needs `_`, a struct literal becomes a constructor, `Completed(s)` becomes `Completed { state, .. }` or `result.state()`. The alternative is to keep each type as it is and give up growing it in 1.x. **Recommendation: yes.** Each break is mechanical (the compiler names the fix), goes in the CHANGELOG's one "Upgrading" section with `ValidationErrorKind`'s, and avoids a 2.0 for each type that grows. STR-129 then says 1.0.0 was the exception.
+2. **Fix the SQLite history layout (S1) and rename the .NET SQLite stores (S2) in `1.0.0`?** It breaks every .NET SQLite user once. The alternative is to ship 1.0 with two layouts and say so. **Recommendation: yes.** It is the one place the wire-format rule is broken today, and S2's rename is what lets S1 change the layout safely.
 3. **Accept R6's dependency list?** It makes `tokio-util` 0.7, `chrono` 0.4 and `tracing` 0.1 (pre-1.0 crates) part of the promise: their next major is a Strata 2.0. And it removes the two `reqwest::Client` options. **Recommendation: yes.** Wrapping them would cost the interop users want, and the reqwest options have already broken once.
 4. **Let a Rust tool's error reach the model (S6)?** Today Rust says only "the tool returned an error"; .NET passes the message. After the change a Rust model reads the error's `Display` text, which may say more than a tool author meant to show. **Recommendation: yes,** for parity, documented as "what your error's `Display` says, the model reads". Now or never: it needs a bound on the tool's error type.
 5. **Rename .NET `CompilationOptions` to `CompileOptions`?** Rust and the docs say "compile", and Roslyn has its own `CompilationOptions`. It is a hard break for every .NET user who compiles a graph with options. **Recommendation: no.** The name is different, not wrong. Record it in the name map, and leave the hard .NET breaks for what is wrong (S2, R5).
@@ -246,7 +246,7 @@ The configuration keys are a public contract. One document configuring both engi
 
 ## Order of the work
 
-**Before `1.0.0-rc.1` (2026-12-14): everything that would be a break later.** One PR per kind of change, each in both engines, each adding its lines to the CHANGELOG's "Upgrading" and fixing the docs samples it breaks:
+**Before `1.0.0` (2026-12-10): everything that would be a break later.** One PR per kind of change, each in both engines, each adding its lines to the CHANGELOG's "Upgrading" and fixing the docs samples it breaks:
 
 1. **Exhaustiveness and constructors (R1, S3, S5's Rust part).** The largest diff, mostly mechanical: the attributes, the constructors, the samples and every exhaustive match in the repository.
 2. **Errors (R4).** The opaque store errors, `StrataError::Store`, the `Error` impls, the transient tool failure.
@@ -258,7 +258,7 @@ Each fix PR runs the checks from `design/36`: the .NET suppression file lists ex
 
 **After 1.0, in 1.x (additive):** the state codec and the .NET serializer options (S7, with NFR-SEC-01 and FR-TC-04), typed refusals, the Rust `StrataCloudSettings`, `with_deadline_at` and a clock option, the smaller parity gaps in Part 2, and the cross-engine name map's remaining additions.
 
-**Scope against the date.** The five fix PRs are larger than any one change since `0.9.0`, and they share the two weeks before rc.1 with STR-158, STR-159 and STR-160. If they don't all fit, the order above is also the order of importance: 1 to 3 can't move past rc.1, while most of 5's renames are free in Rust at any time. **Decided 2026-11-29:** if the work doesn't fit, STR-159 (the CLI's macOS ARM64 and static binaries) and STR-160 (the dispatch benchmark) move past rc.1, since neither touches the API. The fix PRs and STR-158 (TLS, which adds Rust API) come first.
+**Scope against the date.** The five fix PRs are larger than any one change since `0.9.0`, and they share the two weeks before 1.0.0 with STR-158, STR-159 and STR-160. If they don't all fit, the order above is also the order of importance: 1 to 3 can't move past 1.0.0, while most of 5's renames are free in Rust at any time. **Decided 2026-11-29:** if the work doesn't fit, STR-159 (the CLI's macOS ARM64 and static binaries) and STR-160 (the dispatch benchmark) move past 1.0.0, since neither touches the API. The fix PRs and STR-158 (TLS, which adds Rust API) come first.
 
 ---
 
@@ -328,7 +328,7 @@ Review written 2026-11-29, and its six decisions taken the same day. The fixes l
 - **R7 and R6, construction names, by addition and deprecation:**
   - .NET Postgres: `ConnectAsync` on the three stores, `OpenAsync` `[Obsolete]` and forwarding; `PostgresCheckpointStore.OpenReadOnlyAsync` renamed `ConnectReadOnlyAsync` with no alias (`git show v0.9.0:` has no read-only open on either store).
   - .NET Redis: `ConnectAsync(string url, RedisStoreOptions? options = null, CancellationToken cancellationToken = default)` on the checkpoint and history stores. The `0.9.0` `ConnectAsync(url, options = null)` keeps its signature, loses its default so a call with only a URL isn't ambiguous, and forwards. `Connect(url, prefix)` and the `(IDatabase, string prefix)` constructors are `[Obsolete]`; the prefix constructors lost their default and the `(IDatabase, RedisStoreOptions)` ones gained `= null`, so `new RedisCheckpointStore(database)` still compiles with no warning.
-  - Rust: `RedisCheckpointStore::connect_with_prefix` and `RedisHistoryStore::connect_with_prefix` are `#[deprecated(since = "1.0.0-rc.1", note = "use connect_with(url, RedisStoreOptions::new().with_prefix(prefix))")]`, and `PostgresMemoryStore::from_pool` is `#[deprecated]`, pointing at `connect` and `from_client`.
+  - Rust: `RedisCheckpointStore::connect_with_prefix` and `RedisHistoryStore::connect_with_prefix` are `#[deprecated(since = "1.0.0", note = "use connect_with(url, RedisStoreOptions::new().with_prefix(prefix))")]`, and `PostgresMemoryStore::from_pool` is `#[deprecated]`, pointing at `connect` and `from_client`.
   - In-repo callers moved (16 Rust test sites and `strata-bench`, the .NET tests, benchmarks and docs samples). One test per engine keeps the deprecated items, under `#[allow(deprecated)]` / `#pragma warning disable CS0618`: the Redis prefix overloads in both, and .NET's three `OpenAsync`s. `from_pool` had no caller and no test.
 - **Where it diverged:**
   - **Rust folds the legacy table too.** Part 1 (S1) and AR-ST-1 put the migration in .NET only. A `0.9.0` .NET file opened first by a current Rust store would otherwise be recorded at version 1 with its messages still in `"HistoryRecords"`; with the same SQL in both engines either engine opens either engine's file. The cross-engine step proves it both ways.
@@ -347,7 +347,7 @@ Review written 2026-11-29, and its six decisions taken the same day. The fixes l
 
 **Fix PR 5a, Rust names and MCP (R6, R7's Rust renames, S6, S10), 2026-11-30.** Fix PR 5 was split in two (the maintainer's decision, 2026-11-30): this is its first half, the Rust names, the macro, the reqwest removals and MCP. **Fix PR 5b** holds the rest of "Order of the work"'s step 5: S4's `StreamingRun`, S5's .NET `HumanSignal`, S7's metadata fix, S8's settings and R7's .NET renames.
 
-- **R7, Rust takes .NET's names**, each old one kept: a type as `#[deprecated(since = "1.0.0-rc.1")] pub type Old = New;` (a generic one with its parameters), a method as a deprecated forward, the one trait as a `#[doc(hidden)] pub use New as Old;`. Each old name stays at the path it had, hidden paths included; nothing was removed.
+- **R7, Rust takes .NET's names**, each old one kept: a type as `#[deprecated(since = "1.0.0")] pub type Old = New;` (a generic one with its parameters), a method as a deprecated forward, the one trait as a `#[doc(hidden)] pub use New as Old;`. Each old name stays at the path it had, hidden paths included; nothing was removed.
   - `datalium-strata`: `RunConfig` → `RunOptions` (and in the prelude, without fix PR 3's comment; the alias isn't in it), `Jitter` → `BackoffJitter`, `Backoff` → `RetryBackoff`, `Join` → `JoinPolicy`, `SchedulerOptions` → `RunSchedulerOptions`, `RecoverOptions::with_config` and `WakeOptions::with_config` → `with_run`, the six `schema::*Def` → `*Definition`, `ModelCallInfo::with_route_candidate` → `with_candidate`.
   - **One clock:** `datalium_strata::Clock` at the engine's root, beside `BoxFuture`. `memory::MemoryClock` is a deprecated alias of it, and `datalium_strata_memory::Clock` a plain re-export (the `support` module's definition is gone). `Host::with_clock` and every store's `with_clock` take the same type as before.
   - **Builder setters are `with_*`:** `MemoryQuery::{tenant, limit, cursor}`, `MemorySearch::{tenant, limit, min_similarity, exclude}`, `MemoryPurge::{namespace, tenant, limit}`, `ThreadQuery::{updated_after, updated_before, due_by}`, `RecallOptions::{tenant, limit, min_similarity, exclude}` and `ModelRoute::{candidate, on_routed}` each gained the `with_*` and kept the bare name as a deprecated forward. None of those types had a `with_*` sibling already, and no bare name was also a getter: their fields are public, and `ModelRoute`'s getter is `candidates()`.
@@ -381,7 +381,7 @@ Review written 2026-11-29, and its six decisions taken the same day. The fixes l
   - **.NET:** `Graph.StreamingRun<TState>`, a sealed class with an internal constructor, `Chunks` (`ChannelReader<StreamChunk>`), `Completion` (`Task<GraphExecutionResult<TState>>`) and `Deconstruct(out chunks, out completion)`. Generic because `Completion`'s result is.
   - Every in-repo caller moved: 26 Rust files of tests and benchmarks, 8 Rust docs-sample files, and the .NET tests (the .NET samples deconstruct, which compiles unchanged). Tests in both engines: `streaming_run.rs` (5) and `StreamingRunTests` (3): chunks then the result, taking it apart, a resume and a recovery; Rust also tests that `result()` reads past unread chunks and that a node's panic resumes where it is awaited.
 - **S5, `HumanSignal`.**
-  - **Both engines:** `reviewer_token` / `ReviewerToken` is `reviewer` / `Reviewer`. Rust's is a public field, renamed outright, with no accessor (the type has none). `field_overrides` / `with_field_override` (Rust) and `FieldOverrides` (.NET) are `#[deprecated(since = "1.0.0-rc.1")]` / `[Obsolete]`, pointing at `with_override(key, "text")`; the engine still applies them. In-repo callers use `with_override`; the one test per engine that keeps the string map, under a scoped allow, is "a key in both maps is refused before the stamp".
+  - **Both engines:** `reviewer_token` / `ReviewerToken` is `reviewer` / `Reviewer`. Rust's is a public field, renamed outright, with no accessor (the type has none). `field_overrides` / `with_field_override` (Rust) and `FieldOverrides` (.NET) are `#[deprecated(since = "1.0.0")]` / `[Obsolete]`, pointing at `with_override(key, "text")`; the engine still applies them. In-repo callers use `with_override`; the one test per engine that keeps the string map, under a scoped allow, is "a key in both maps is refused before the stamp".
   - **.NET `HumanSignal`** is a non-positional `sealed record`: `IsApproved`, `Reviewer` (empty by default), `FieldOverrides` (`IReadOnlyDictionary<string, string>?`, obsolete) and `Overrides` (`IReadOnlyDictionary<string, JsonNode?>?`, unchanged), all `init`, with `Approve`, `Reject` and `WithOverride`. No `required` member (R1). A test builds one with an initializer.
   - **On the wire:** the engines never serialize a `HumanSignal`. What a checkpoint, a decision and a run event carry is `HumanDecision.reviewer`, unchanged. The one wire that carries a signal is Strata Cloud's decisions API (`schema/fixtures/cloud/decisions-*.json`), which is Cloud's contract, not Strata's: it keeps `reviewer_token` and `field_overrides`, and both clients read `reviewer_token` into `reviewer` and keep the string overrides in the deprecated map, under a scoped allow, so a decision resumes as before. The CLI reads no signal. `checkpoint.schema.json`'s description of `decision.reviewer` names the renamed field; the schema is unchanged.
 - **S7's one fix now:** .NET `RunOptions.Metadata` is an `IReadOnlyDictionary<string, string>` (empty by default) and `Checkpoint.Metadata` an `IReadOnlyDictionary<string, string>?`. A checkpoint copies the map it is given into an internal read-only dictionary (kept as it is when it is one already), so a map the caller still holds, or one a store or the in-memory store hands out, can't change a stored checkpoint, and a cast to `IDictionary` throws on a write. `RunMetadata.Snapshot` and the two places the engine extended a checkpoint's map take the read-only type. Test: `Neither_The_Run_Options_Nor_A_Stored_Checkpoint_Hand_Out_A_Map_That_Changes_It`.
@@ -411,9 +411,9 @@ Review written 2026-11-29, and its six decisions taken the same day. The fixes l
 
 - **The checks from `design/36`** ran on this review's base: .NET has no break against `0.9.0`; Rust has one, the planned `ValidationErrorKind`.
 - **The inventory and parity tools** (the .NET metadata lister and the matching script) were run from a scratch directory, not committed. Whether to commit the listings (`PublicAPI.Shipped.txt`, `cargo public-api` snapshots) so every API change shows in a diff is still open ("Not built", `design/36`).
-- **For STR-129:** the stability promise should cover the Cargo feature names, say that `#[doc(hidden)]` items and the "store author kit"'s internals are outside it (R2, R5), name the accepted dependencies (R6), and say that `1.0.0-rc.1` is the one release after `0.9.0` that breaks the API.
+- **For STR-129:** the stability promise should cover the Cargo feature names, say that `#[doc(hidden)]` items and the "store author kit"'s internals are outside it (R2, R5), name the accepted dependencies (R6), and say that `1.0.0` is the one release after `0.9.0` that breaks the API.
 
-**After fix PR 5b, every item of Part 1 that "Order of the work" puts before `1.0.0-rc.1` is done:** R1 to R7 (R7's store construction names in fix PR 4, the Rust renames in 5a, the .NET ones here), S1 to S6, S7's one fix now, S8's typed fields and documented map, S9 and S10. Two pieces of Part 1 land outside the fix PRs, as planned: R6's Strata-owned TLS type comes with STR-158's `with_tls`, and STR-129 carries design/36's promise (the feature names, the hidden items, the accepted dependencies, rc.1 as the one breaking release) into the public stability promise. **Left for 1.x, all additive:** the state codec and the .NET serializer options (S7, with NFR-SEC-01 and FR-TC-04), typed refusals (`ThreadNotFound`, `NotResumable`, `GraphMismatch`), a Rust `StrataCloudSettings` and .NET's Cloud `Retry` and `GzipThresholdBytes` keys, `with_deadline_at` and a clock option, the smaller parity gaps in Part 2, the cross-engine name map's remaining additions, and a `JsonNode` view of `HumanDecision.Overrides` if one is asked for. Still open in design/36: whether to commit the API listings so every API change shows in a diff.
+**After fix PR 5b, every item of Part 1 that "Order of the work" puts before `1.0.0` is done:** R1 to R7 (R7's store construction names in fix PR 4, the Rust renames in 5a, the .NET ones here), S1 to S6, S7's one fix now, S8's typed fields and documented map, S9 and S10. Two pieces of Part 1 land outside the fix PRs, as planned: R6's Strata-owned TLS type comes with STR-158's `with_tls`, and STR-129 carries design/36's promise (the feature names, the hidden items, the accepted dependencies, 1.0.0 as the one breaking release) into the public stability promise. **Left for 1.x, all additive:** the state codec and the .NET serializer options (S7, with NFR-SEC-01 and FR-TC-04), typed refusals (`ThreadNotFound`, `NotResumable`, `GraphMismatch`), a Rust `StrataCloudSettings` and .NET's Cloud `Retry` and `GzipThresholdBytes` keys, `with_deadline_at` and a clock option, the smaller parity gaps in Part 2, the cross-engine name map's remaining additions, and a `JsonNode` view of `HumanDecision.Overrides` if one is asked for. Still open in design/36: whether to commit the API listings so every API change shows in a diff.
 
 **R6's TLS type, with TLS for the Rust stores (FR-MP-09), 2026-11-30.** As AR-ST-9 recommended: `StoreTls` (a mode, a CA file, a client certificate and key; private fields, a builder, getters) and `TlsMode` (`Require`, `VerifyCa`, `VerifyFull`, `#[non_exhaustive]`), at `datalium-strata-memory`'s root, taken by `with_tls` on `PostgresStoreOptions`, `PostgresMemoryOptions`, `RedisStoreOptions` and `RedisMemoryOptions`. No `rustls`, `tokio_rustls`, `native_tls` or `redis` TLS type is in a signature, and TLS is always compiled in, so there is no new Cargo feature name to promise (design/36). `from_client` keeps `tokio_postgres::Client` for a connection of your own; the deprecated `from_pool` doesn't take TLS. The `test-hooks` `postgres_store::connect` (AR-ST-8) now honours the URL's TLS parameters instead of always using `NoTls`. Additive in the Rust API. In .NET there is no new type: the URL converters read the same TLS parameters. The design, the URL rules and the tests are in `design/34-Storage-Hardening.md`, "TLS".
 
@@ -1076,7 +1076,7 @@ Paths: Rust files are under `rust/strata-memory/src/`, .NET files under `dotnet/
 #### AR-ST-1: The SQLite history store has a different layout in each engine
 - **Items:** Rust `datalium_strata_memory::history::SqliteHistoryStore` (table `history_records`, roles `"user"`) · .NET `Datalium.Strata.Storage.Memory.EfCoreHistoryStore`, `.HistoryTableDdl`, `HistoryDbContext.HistoryRecords`, `HistoryRecordEntity` (table `"HistoryRecords"`, PascalCase columns, roles `"User"`).
 - **Kind:** wire
-- **Recommendation:** Fix this before rc.1, in .NET only.
+- **Recommendation:** Fix this before 1.0.0, in .NET only.
   - **.NET:** the SQLite history store writes Rust's layout: `history_records (session_id, sequence, role, content, timestamp)` with lowercase roles. It can reuse `PostgresHistoryStore.RoleToString`, which already writes that layout. When it opens a file, in one immediate transaction it copies any legacy `"HistoryRecords"` rows into `history_records` with `lower(Role)`, then drops the old table. It reads roles without regard to case.
   - **Both engines:** the SQLite history store records `history` = 1 in `strata_schema_version`, as the Postgres one does.
   - **Shared:** add `schema/fixtures/history-log/sqlite-columns.json`, and a history step in `scenario.json` so the cross-engine test covers SQLite history.
@@ -1294,7 +1294,7 @@ Paths: Rust files are under `rust/strata-memory/src/`, .NET files under `dotnet/
   - **.NET has no rule today:** it says `OpenAsync` for Postgres and SQLite memory but `ConnectAsync` for Redis, and its SQLite checkpoint store can't be opened at all without EF Core.
   - **Adding a `CancellationToken` later would break binaries.** Every other async factory takes one.
 - **Breaks against 0.9.0 if done now:** No, if done as additions plus `[Obsolete]`/`#[deprecated]`. The `OpenReadOnlyAsync` rename is new API.
-- **Can it wait until after 1.0 without a break:** Mostly yes, except `OpenReadOnlyAsync`, which ships in rc.1 under its name.
+- **Can it wait until after 1.0 without a break:** Mostly yes, except `OpenReadOnlyAsync`, which ships in 1.0.0 under its name.
 - **Confidence:** high
 
 #### AR-ST-11: The shared storage types have different names in each engine
@@ -1367,7 +1367,7 @@ No other public enums exist in `datalium-strata-memory`. Every options struct an
 #### AR-ST-14: Overloads that only take a key prefix are superseded
 - **Items:** Rust `RedisCheckpointStore::connect_with_prefix`, `RedisHistoryStore::connect_with_prefix` (`redis_store.rs:665`, `:1923`) · .NET `RedisCheckpointStore(IDatabase, string prefix)`, `RedisHistoryStore(IDatabase, string prefix)`, `RedisCheckpointStore.Connect(string, string prefix)`, `RedisHistoryStore.Connect(string, string prefix)`.
 - **Kind:** obsolete
-- **Recommendation:** mark them `#[deprecated]` / `[Obsolete]` before rc.1, pointing to the options overloads. Remove them at 2.0. These are the same items as in AR-ST-10; they are listed separately so the CHANGELOG can carry one "Deprecated" line.
+- **Recommendation:** mark them `#[deprecated]` / `[Obsolete]` before 1.0.0, pointing to the options overloads. Remove them at 2.0. These are the same items as in AR-ST-10; they are listed separately so the CHANGELOG can carry one "Deprecated" line.
 - **Why:** They predate `RedisStoreOptions`. Each new option, such as TLS, would otherwise invite a `connect_with_prefix_and_*`.
 - **Breaks against 0.9.0 if done now:** No.
 - **Can it wait until after 1.0 without a break:** Yes. Deprecating in 1.0 is cleaner for the docs.
@@ -1395,11 +1395,11 @@ No other public enums exist in `datalium-strata-memory`. Every options struct an
 
 **Looked at:** 124 top-level public items (Rust `datalium-strata-ai` 54 + its `route::` second paths, `datalium-strata-mcp` 23; .NET `Datalium.Strata.AI` 33 types, `Datalium.Strata.Mcp` 14 types), about 1,000 member lines, plus the source behind them.
 **Findings:** 17 (AR-AI-1 to AR-AI-17), and a verdict table for the 8 known-list enums in this area plus 3 related ones.
-**Need a decision before rc.1:** 10 must be decided now or never: 1, 2, 3, 4, 5, 8, 10, 11, 13, 15. Four of them (4, 8, 11, 13) touch only MCP, which is unpublished, so they break nobody. The other 7 can wait.
+**Need a decision before 1.0.0:** 10 must be decided now or never: 1, 2, 3, 4, 5, 8, 10, 11, 13, 15. Four of them (4, 8, 11, 13) touch only MCP, which is unpublished, so they break nobody. The other 7 can wait.
 
 Context that applies throughout:
 - **The Rust AI crate and the .NET AI package are unchanged since `v0.9.0`.** `git diff v0.9.0 HEAD -- rust/strata-ai dotnet/src/Datalium.Strata.AI` shows only a csproj version bump. So every change to them breaks against 0.9.0.
-- **The MCP API is new since 0.9.0 and not published** (CHANGELOG "Unreleased"; design/36 leaves `datalium-strata-mcp` out of semver-checks until rc.1). Every MCP change below breaks no published user.
+- **The MCP API is new since 0.9.0 and not published** (CHANGELOG "Unreleased"; design/36 leaves `datalium-strata-mcp` out of semver-checks until 1.0.0). Every MCP change below breaks no published user.
 - **Field-level encryption hook:** the state-serialization path isn't in this area. One note for whoever designs it: `Memory` / `StrataMemory` write `MemoryEntry.text` / `content` to the memory store without going through the state serializer (`rust/strata-ai/src/memory.rs:114`). If NFR-SEC-01 covers memory records, the option belongs on the memory store options, not here.
 
 ### Exhaustiveness
@@ -1770,7 +1770,7 @@ Scope note: neither crate defines a trait, and there's no axum, tower or Microso
 - **Items:** Rust `datalium_strata_cloud::StrataCloudOptions::with_client` (datalium-strata-cloud) · .NET `StrataCloudCheckpointStore(…, HttpClient?)`, `StrataCloudDecisions(…, HttpClient?)` (a BCL type, fine)
 - **Kind:** dependency-type
 - **Recommendation:**
-  - Rust: remove `with_client` before rc.1. Add specific options instead when a user asks for one: a proxy, extra root certificates, a user agent.
+  - Rust: remove `with_client` before 1.0.0. Add specific options instead when a user asks for one: a proxy, extra root certificates, a user agent.
   - If a user-built client must stay, put it behind an opt-in feature such as `reqwest-client`, and document that feature as outside the semver promise.
   - Coordinate with the AI reviewer: `datalium-strata-ai` has the same seam.
   - .NET: keep.

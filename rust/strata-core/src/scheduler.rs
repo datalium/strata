@@ -110,7 +110,7 @@ pub struct RunSchedulerOptions {
 
 /// The name [`RunSchedulerOptions`] had before 1.0, kept for code written
 /// against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `RunSchedulerOptions`")]
+#[deprecated(since = "1.0.0", note = "renamed to `RunSchedulerOptions`")]
 pub type SchedulerOptions = RunSchedulerOptions;
 
 impl Default for RunSchedulerOptions {

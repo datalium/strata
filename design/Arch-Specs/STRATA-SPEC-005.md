@@ -107,7 +107,7 @@ Each SQL database records the layout it holds in `strata_schema_version`, one ro
 | Component | Tables | Current version | Steps |
 |:--|:--|:--|:--|
 | `checkpoints` | the log, its head table, the leases; `checkpoint_blobs` from 2 | **2** | 0 → 1 the baseline (creates the tables, or adds what an older layout lacks); 1 → 2 creates `checkpoint_blobs` |
-| `history` | the history log (Postgres and SQLite) | **1** | 0 → 1 the baseline (creates `history_records`; in SQLite, folds in the `"HistoryRecords"` table a .NET build before `1.0.0-rc.1` wrote) |
+| `history` | the history log (Postgres and SQLite) | **1** | 0 → 1 the baseline (creates `history_records`; in SQLite, folds in the `"HistoryRecords"` table a .NET build before `1.0.0` wrote) |
 | `memory` | the memory store's table (`design/45`) | **1** | created at 1; in Redis, the key `{prefix}:memory:schema` |
 
 The rules:
@@ -142,7 +142,7 @@ Each release's `CHANGELOG.md` entry has this table, under "Wire formats".
 
 ### 8. The Stability Promise for 0.9.0
 
-- **No wire-format change from `0.9.0` until `1.0.0-rc.1`.** No version in between adds a record schema version, a database step or a change to a store's layout. A change that needs one waits for `1.0.0-rc.1`.
+- **No wire-format change from `0.9.0` until `1.0.0`.** No version in between adds a record schema version, a database step or a change to a store's layout. A change that needs one waits for `1.0.0`.
 - **Everything `0.9.0` writes stays readable** by every later version (rule 4 in section 4). Dropping a schema version is a major version.
 - Previews before `0.9.0` promised nothing between previews. A database or record a preview wrote is still readable by `0.9.0`.
 
@@ -164,7 +164,7 @@ Two kinds of test prove an implementation conforms. Both run in CI on every pull
 - **an older database**, at the `checkpoints` component's version 1, holding every `checkpoint-lifecycle` fixture (`1.0.0` to `1.7.0`), and
 - **a current database**, written by a store with deltas and offload on, holding a run that died mid-way: rows at `1.9.0`, `1.8.0` and `1.8.0`.
 
-And in SQLite, **a history file** written by its history store, and **a legacy history file** as a .NET build before `1.0.0-rc.1` left it (the `"HistoryRecords"` table, roles `"User"`), written with no store.
+And in SQLite, **a history file** written by its history store, and **a legacy history file** as a .NET build before `1.0.0` left it (the `"HistoryRecords"` table, roles `"User"`), written with no store.
 
 Then the other engine opens them with its current stores. It must migrate the older database to version 2, load every checkpoint exactly as its fixture, list every thread, and resume or recover a thread at `1.0.0`, `1.6.0` and `1.7.0` to completion. For the current database, it must decode the other engine's deltas and offloaded values and recover the run, with the node in flight running again under the idempotency key the writer's hop count gives it. It must read the history file's sessions as written, and migrate the legacy one to `history_records` at version 1 and read it. Last, the CLI reads the .NET engine's databases after the Rust engine has continued them. Without the job's variables, each engine runs the same test against databases it wrote itself, so the code runs in every build.
 
@@ -176,7 +176,7 @@ A new record version, database step or store encoding must come with fixtures fo
 
 ### 10. Crash Recovery and the Idempotency Key
 
-A thread one engine wrote may be recovered by the other, so what a recovery runs again, and the key it runs it under, must be the same in both. This section is normative for an engine that runs or recovers a durable thread, and for a store or tool that derives a key from a checkpoint. It describes what both engines do from checkpoint `1.7.0` (`design/33`), with the escaping of ids and the refusal of `/` in names (10.2) from `1.0.0-rc.1`. It adds no field: it needs only `thread_id`, `status`, `next_node`, `nested` and the `strata.hops` metadata key.
+A thread one engine wrote may be recovered by the other, so what a recovery runs again, and the key it runs it under, must be the same in both. This section is normative for an engine that runs or recovers a durable thread, and for a store or tool that derives a key from a checkpoint. It describes what both engines do from checkpoint `1.7.0` (`design/33`), with the escaping of ids and the refusal of `/` in names (10.2) from `1.0.0`. It adds no field: it needs only `thread_id`, `status`, `next_node`, `nested` and the `strata.hops` metadata key.
 
 A **durable run** is one whose outermost graph is compiled with `CheckpointPolicy.EveryNode` (Rust `CheckpointPolicy::EveryNode`). The outermost graph's policy is the run's, at every depth. Any other run, including one under the default, `Boundaries`, is not durable.
 
@@ -271,15 +271,15 @@ Written after the build: it describes what `0.9.0-preview.3` writes and reads, a
 
 **Added 2026-11-26: section 10**, the crash contract and the idempotency key's format, from `design/33` and checked against both engines' code. It changes no wire format and no behaviour. Writing it down found one wording error, in `design/33`, now fixed: the run id ends a key whenever the run isn't durable, not only "when hops aren't stored". A `Boundaries` level with a hop limit stores its hops and still adds the run id. The `idempotency-key` fixtures (section 9) come with it.
 
-**Changed 2026-11-27, for `1.0.0-rc.1`: keys are unique by construction.** Writing section 10.3 found that a `/` in a thread id, a node name or a branch name could give two executions one key. Only map item keys were refused for it. Both engines now:
+**Changed 2026-11-27, for `1.0.0`: keys are unique by construction.** Writing section 10.3 found that a `/` in a thread id, a node name or a branch name could give two executions one key. Only map item keys were refused for it. Both engines now:
 
 - **refuse a node or branch name with `/`** when the graph compiles: `STRATA_ERR_INVALID_NAME`, from the shared validator, so `strata graph validate` refuses one in a definition file too. `/` already separated the names in every node path (events, errors, telemetry, the CLI), which such a name made ambiguous. No graph in this repository, its examples or its docs samples had one;
 - **escape `%`, `/` and `#` in the thread id and the run id** inside the key. A key whose ids hold none of them is unchanged.
 
-Thread ids aren't refused, because they are the caller's data and `/` is common in them. The one cost is at the upgrade: a durable thread whose id holds `%`, `/` or `#`, started before `1.0.0-rc.1` and recovered after it, runs its node in flight under a key its earlier attempt didn't use, so a system that deduplicates on the key sees a new request once. Checked by breaking it, then restoring it: with the escaping removed, the three new `idempotency-key` cases fail in each engine.
+Thread ids aren't refused, because they are the caller's data and `/` is common in them. The one cost is at the upgrade: a durable thread whose id holds `%`, `/` or `#`, started before `1.0.0` and recovered after it, runs its node in flight under a key its earlier attempt didn't use, so a system that deduplicates on the key sees a new request once. Checked by breaking it, then restoring it: with the escaping removed, the three new `idempotency-key` cases fail in each engine.
 
-**Changed 2026-11-30, for `1.0.0-rc.1`: one SQLite history layout** (`design/52`, fix PR 4, S1). The .NET SQLite history store wrote a table of its own (`"HistoryRecords"`, PascalCase columns, roles `"User"`), so section 3's "the history stores" held for Postgres and Redis only. It now writes `history_records` with lowercase roles, as Rust always did, both engines record the `history` component in SQLite (section 6), and a .NET file from before is migrated on open. The cross-engine test gained the history step (section 9), and `schema/fixtures/history-log/sqlite-columns.json` pins the table.
+**Changed 2026-11-30, for `1.0.0`: one SQLite history layout** (`design/52`, fix PR 4, S1). The .NET SQLite history store wrote a table of its own (`"HistoryRecords"`, PascalCase columns, roles `"User"`), so section 3's "the history stores" held for Postgres and Redis only. It now writes `history_records` with lowercase roles, as Rust always did, both engines record the `history` component in SQLite (section 6), and a .NET file from before is migrated on open. The cross-engine test gained the history step (section 9), and `schema/fixtures/history-log/sqlite-columns.json` pins the table.
 
-**Changed 2026-11-30, for `1.0.0-rc.1`: blank names are refused** (STRATA-SPEC-006, D10). Section 10.2's grammar gives a segment one or more characters, but Rust's builder accepted an empty node or branch name, which ran at a path with an empty segment (`G/`, key `t/G/#1`). The shared validator now reports a node or branch name that is empty or only whitespace as `STRATA_ERR_INVALID_NAME`, beside a name with `/`, so neither engine nor `strata graph validate` accepts one (STRATA-SPEC-004, "Implementation Status"). No key changes for a graph that compiled before, since such a graph no longer compiles.
+**Changed 2026-11-30, for `1.0.0`: blank names are refused** (STRATA-SPEC-006, D10). Section 10.2's grammar gives a segment one or more characters, but Rust's builder accepted an empty node or branch name, which ran at a path with an empty segment (`G/`, key `t/G/#1`). The shared validator now reports a node or branch name that is empty or only whitespace as `STRATA_ERR_INVALID_NAME`, beside a name with `/`, so neither engine nor `strata graph validate` accepts one (STRATA-SPEC-004, "Implementation Status"). No key changes for a graph that compiled before, since such a graph no longer compiles.
 
 **Not covered:** Redis has no migrations to test (section 6, rule 5), and the Cloud store's wire contract is Cloud's (`design/30`, `design/43`).

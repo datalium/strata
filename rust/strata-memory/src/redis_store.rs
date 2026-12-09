@@ -759,7 +759,7 @@ impl RedisCheckpointStore {
     /// the way to share one Redis between applications or environments. Indexes
     /// the prefix's existing threads the first time any store connects to it.
     #[deprecated(
-        since = "1.0.0-rc.1",
+        since = "1.0.0",
         note = "use connect_with(url, RedisStoreOptions::new().with_prefix(prefix))"
     )]
     pub async fn connect_with_prefix(
@@ -2014,7 +2014,7 @@ impl RedisHistoryStore {
 
     /// Like [`connect`](Self::connect), but keys are `{prefix}:history:…`.
     #[deprecated(
-        since = "1.0.0-rc.1",
+        since = "1.0.0",
         note = "use connect_with(url, RedisStoreOptions::new().with_prefix(prefix))"
     )]
     pub async fn connect_with_prefix(url: &str, prefix: &str) -> Result<Self, HistoryStoreError> {

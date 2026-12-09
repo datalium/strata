@@ -20,7 +20,7 @@ namespace Datalium.Strata.Tests.Backends;
 /// checkpoints component's schema version 1, holding a checkpoint at every engine-visible version, and another at
 /// the current version written with deltas and offload; the other engine opens them with its current stores,
 /// migrates the older one, reads every checkpoint and resumes threads to the end. It also writes a SQLite history file,
-/// and one as a .NET build before <c>1.0.0-rc.1</c> left it, for the other engine to read and migrate. Mirrors <c>strata-memory</c>'s
+/// and one as a .NET build before <c>1.0.0</c> left it, for the other engine to read and migrate. Mirrors <c>strata-memory</c>'s
 /// <c>tests/cross_engine.rs</c>; keep the two in step.
 /// <para>
 /// <c>STRATA_INTEROP_DIR</c> names the directory the engines share and <c>STRATA_INTEROP_STEP</c> what this run
@@ -671,7 +671,7 @@ public sealed class CrossEngineTests
         return (found, columns, roles, (long)(await legacy.ExecuteScalarAsync())! == 1);
     }
 
-    /// <summary>Writes this engine's history file with its store, and the legacy file as a .NET build before <c>1.0.0-rc.1</c> left it, with no store.</summary>
+    /// <summary>Writes this engine's history file with its store, and the legacy file as a .NET build before <c>1.0.0</c> left it, with no store.</summary>
     private static async Task WriteHistoryAsync(string dir)
     {
         var history = Scenario["history"]!;

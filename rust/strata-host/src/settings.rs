@@ -765,7 +765,7 @@ pub struct SlotReservationSettings {
 }
 
 /// Renamed [`SlotReservationSettings`], as .NET's `StrataSlotReservation`.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `SlotReservationSettings`")]
+#[deprecated(since = "1.0.0", note = "renamed to `SlotReservationSettings`")]
 pub type ReservationSettings = SlotReservationSettings;
 
 impl Default for SchedulerSettings {

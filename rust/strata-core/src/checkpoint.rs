@@ -102,7 +102,7 @@ pub struct HumanSignal {
     /// Deprecated: [`Self::with_override`]`(key, "text")` writes the same JSON
     /// string.
     #[deprecated(
-        since = "1.0.0-rc.1",
+        since = "1.0.0",
         note = "use `with_override(key, \"text\")` or `overrides`, which write the same JSON string"
     )]
     pub field_overrides: HashMap<String, String>,
@@ -154,7 +154,7 @@ impl HumanSignal {
     /// This signal with one more override written as a JSON string. Deprecated:
     /// [`Self::with_override`] with a string writes the same JSON string.
     #[deprecated(
-        since = "1.0.0-rc.1",
+        since = "1.0.0",
         note = "use `with_override(key, \"text\")`, which writes the same JSON string"
     )]
     #[allow(deprecated)]
@@ -725,19 +725,19 @@ impl ThreadEnd {
 }
 
 /// Moved to [`ThreadEnd::REASON_KEY`], as .NET's `ThreadEnd.ReasonKey`.
-#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::REASON_KEY`")]
+#[deprecated(since = "1.0.0", note = "use `ThreadEnd::REASON_KEY`")]
 pub const END_REASON_KEY: &str = ThreadEnd::REASON_KEY;
 
 /// Moved to [`ThreadEnd::ENDED_BY_KEY`], as .NET's `ThreadEnd.EndedByKey`.
-#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::ENDED_BY_KEY`")]
+#[deprecated(since = "1.0.0", note = "use `ThreadEnd::ENDED_BY_KEY`")]
 pub const ENDED_BY_KEY: &str = ThreadEnd::ENDED_BY_KEY;
 
 /// Moved to [`ThreadEnd::REQUESTED`], as .NET's `ThreadEnd.Requested`.
-#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::REQUESTED`")]
+#[deprecated(since = "1.0.0", note = "use `ThreadEnd::REQUESTED`")]
 pub const END_REQUESTED: &str = ThreadEnd::REQUESTED;
 
 /// Moved to [`ThreadEnd::TIMED_OUT`], as .NET's `ThreadEnd.TimedOut`.
-#[deprecated(since = "1.0.0-rc.1", note = "use `ThreadEnd::TIMED_OUT`")]
+#[deprecated(since = "1.0.0", note = "use `ThreadEnd::TIMED_OUT`")]
 pub const END_TIMED_OUT: &str = ThreadEnd::TIMED_OUT;
 
 /// How many times an end reloads a thread that changed under it before giving

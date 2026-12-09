@@ -571,8 +571,8 @@ created table against `fixtures/history-log/sqlite-columns.json`.
 - **The `history` component** (see "Schema versions"): a store records it at
   version 1 when it opens a file, refuses a file at a newer version, and
   creates the table when the file is at 0. A Rust file written before
-  `1.0.0-rc.1` has the table and no row; it reaches 1 unchanged.
-- **The .NET layout before `1.0.0-rc.1`** was a table of its own, written
+  `1.0.0` has the table and no row; it reaches 1 unchanged.
+- **The .NET layout before `1.0.0`** was a table of its own, written
   through EF Core: `"HistoryRecords" ("SessionId", "Sequence", "Role",
   "Content", "Timestamp")`, roles by their .NET name (`"User"`), timestamps
   in .NET's `O` format. A store in either engine that opens a file with that
@@ -789,7 +789,7 @@ CREATE TABLE IF NOT EXISTS strata_schema_version ( CREATE TABLE IF NOT EXISTS st
   advisory lock `0x535452415441`, SQLite's immediate transaction), so two
   stores opening one database at once don't interleave.
 - The SQLite history stores record the `history` component too, since
-  `1.0.0-rc.1`, when the two runtimes' SQLite history files came to share one
+  `1.0.0`, when the two runtimes' SQLite history files came to share one
   layout (see "SQLite history log"). A runtime from before this table ignores
   it.
 - Identical DDL in both runtimes (`SCHEMA_VERSION_DDL` /

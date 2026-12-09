@@ -673,27 +673,27 @@ pub struct GraphEdgeDefinition {
 // against them. `Definition`, as the whole and .NET's records are named.
 
 /// The name [`GraphNodeDefinition`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphNodeDefinition`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GraphNodeDefinition`")]
 pub type GraphNodeDef = GraphNodeDefinition;
 
 /// The name [`GraphEdgeDefinition`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphEdgeDefinition`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GraphEdgeDefinition`")]
 pub type GraphEdgeDef = GraphEdgeDefinition;
 
 /// The name [`GraphJoinDefinition`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphJoinDefinition`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GraphJoinDefinition`")]
 pub type GraphJoinDef = GraphJoinDefinition;
 
 /// The name [`GraphWaitDefinition`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphWaitDefinition`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GraphWaitDefinition`")]
 pub type GraphWaitDef = GraphWaitDefinition;
 
 /// The name [`GraphInterruptDefinition`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphInterruptDefinition`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GraphInterruptDefinition`")]
 pub type GraphInterruptDef = GraphInterruptDefinition;
 
 /// The name [`GraphBranchDefinition`] had before 1.0.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GraphBranchDefinition`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GraphBranchDefinition`")]
 pub type GraphBranchDef = GraphBranchDefinition;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,12 +1,12 @@
 # Stability and support
 
-What Datalium Strata promises from `1.0.0-rc.1` on: what a release may change, how we retire an API, which formats every 1.x version keeps reading, what we support and where to get help.
+What Datalium Strata promises from `1.0.0` on: what a release may change, how we retire an API, which formats every 1.x version keeps reading, what we support and where to get help.
 
 It covers the NuGet packages `Datalium.Strata*`, the crates `datalium-strata*` and the `strata` CLI. They share one version and are released together.
 
 ## The promise
 
-**From `1.0.0-rc.1`, no 1.x release breaks the public API, a wire format or a settings key.** A minor version adds; a patch version fixes. Anything that has to break waits for 2.0.
+**From `1.0.0`, no 1.x release breaks the public API, a wire format or a settings key.** A minor version adds; a patch version fixes. Anything that has to break waits for 2.0.
 
 | Version | What it may do |
 |:--|:--|
@@ -15,9 +15,7 @@ It covers the NuGet packages `Datalium.Strata*`, the crates `datalium-strata*` a
 | Major (`2.0.0`) | Remove what was deprecated, and make the breaking changes that waited for it. |
 | Pre-release (`1.1.0-rc.1`) | The same as the version it previews. It may still change before that version ships. |
 
-**Between `1.0.0-rc.1` and `1.0.0`**, the API is frozen too. A release candidate exists to find problems, so a break is made only if it fixes a bug found in the release candidate, and the changelog says why.
-
-**`1.0.0-rc.1` is the one exception.** `0.9.0` promised no breaking change, and `1.0.0-rc.1` breaks the API once, on purpose: a review of every public item in both engines, so that 1.x can grow without breaking you. Every break is in the [changelog](CHANGELOG.md)'s "Upgrading" section, with its fix. The review is [design/52](design/52-API-Review-1.0.md).
+**`1.0.0` is the one exception.** `0.9.0` promised no breaking change, and `1.0.0` breaks the API once, on purpose: a review of every public item in both engines, so that 1.x can grow without breaking you. Every break is in the [changelog](CHANGELOG.md)'s "Upgrading" section, with its fix. The review is [design/52](design/52-API-Review-1.0.md).
 
 ### What it covers
 
@@ -79,7 +77,7 @@ A thread outlives a deployment: a checkpoint written today may be resumed by nex
 | **PostgreSQL** | 16 | The version CI tests against. The memory store needs the `pgvector` extension. |
 | **Redis** | 8 | The version CI tests against. The memory store needs Redis's query engine. |
 | **SQLite** | Bundled | Both engines ship their own SQLite, so nothing needs installing. |
-| **The `strata` CLI** | Linux x86-64, macOS x86-64, Windows x86-64 | Built for each release. Other platforms can build it from source. |
+| **The `strata` CLI** | Linux x86-64 and ARM64, macOS x86-64 and ARM64, Windows x86-64 | Built for each release, each binary statically linked. Other platforms can build it from source. |
 
 **Fixes go to the latest 1.x minor version,** as a patch release. Security fixes also go to the minor version before it, for 3 months after the next one is released. [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 

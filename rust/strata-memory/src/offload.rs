@@ -31,7 +31,7 @@ pub struct OffloadOptions {
 }
 
 /// The name [`OffloadOptions`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `OffloadOptions`")]
+#[deprecated(since = "1.0.0", note = "renamed to `OffloadOptions`")]
 pub type Offload = OffloadOptions;
 
 impl Default for OffloadOptions {
@@ -140,10 +140,7 @@ pub struct InMemoryCheckpointBlobStore {
 }
 
 /// The name [`InMemoryCheckpointBlobStore`] had before 1.0, kept for code written against it.
-#[deprecated(
-    since = "1.0.0-rc.1",
-    note = "renamed to `InMemoryCheckpointBlobStore`"
-)]
+#[deprecated(since = "1.0.0", note = "renamed to `InMemoryCheckpointBlobStore`")]
 pub type InMemoryBlobStore = InMemoryCheckpointBlobStore;
 
 impl InMemoryCheckpointBlobStore {
@@ -219,10 +216,7 @@ pub struct FileSystemCheckpointBlobStore {
 }
 
 /// The name [`FileSystemCheckpointBlobStore`] had before 1.0, kept for code written against it.
-#[deprecated(
-    since = "1.0.0-rc.1",
-    note = "renamed to `FileSystemCheckpointBlobStore`"
-)]
+#[deprecated(since = "1.0.0", note = "renamed to `FileSystemCheckpointBlobStore`")]
 pub type FileSystemBlobStore = FileSystemCheckpointBlobStore;
 
 impl FileSystemCheckpointBlobStore {

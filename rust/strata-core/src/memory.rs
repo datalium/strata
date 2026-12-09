@@ -248,7 +248,7 @@ impl MemorySearch {
     }
 
     /// [`Self::with_tenant`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_tenant`")]
     pub fn tenant(self, tenant: impl Into<String>) -> Self {
         self.with_tenant(tenant)
     }
@@ -259,7 +259,7 @@ impl MemorySearch {
     }
 
     /// [`Self::with_limit`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_limit`")]
     pub fn limit(self, limit: usize) -> Self {
         self.with_limit(limit)
     }
@@ -270,7 +270,7 @@ impl MemorySearch {
     }
 
     /// [`Self::with_min_similarity`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_min_similarity`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_min_similarity`")]
     pub fn min_similarity(self, min_similarity: f64) -> Self {
         self.with_min_similarity(min_similarity)
     }
@@ -282,7 +282,7 @@ impl MemorySearch {
     }
 
     /// [`Self::with_exclude`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_exclude`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_exclude`")]
     pub fn exclude(self, id: impl Into<String>) -> Self {
         self.with_exclude(id)
     }
@@ -370,7 +370,7 @@ impl MemoryQuery {
     }
 
     /// [`Self::with_tenant`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_tenant`")]
     pub fn tenant(self, tenant: impl Into<String>) -> Self {
         self.with_tenant(tenant)
     }
@@ -386,7 +386,7 @@ impl MemoryQuery {
     }
 
     /// [`Self::with_limit`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_limit`")]
     pub fn limit(self, limit: usize) -> Self {
         self.with_limit(limit)
     }
@@ -397,7 +397,7 @@ impl MemoryQuery {
     }
 
     /// [`Self::with_cursor`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_cursor`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_cursor`")]
     pub fn cursor(self, cursor: impl Into<String>) -> Self {
         self.with_cursor(cursor)
     }
@@ -487,7 +487,7 @@ impl MemoryPurge {
     }
 
     /// [`Self::with_namespace`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_namespace`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_namespace`")]
     pub fn namespace(self, namespace: impl Into<String>) -> Self {
         self.with_namespace(namespace)
     }
@@ -498,7 +498,7 @@ impl MemoryPurge {
     }
 
     /// [`Self::with_tenant`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_tenant`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_tenant`")]
     pub fn tenant(self, tenant: impl Into<String>) -> Self {
         self.with_tenant(tenant)
     }
@@ -509,7 +509,7 @@ impl MemoryPurge {
     }
 
     /// [`Self::with_limit`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_limit`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_limit`")]
     pub fn limit(self, limit: usize) -> Self {
         self.with_limit(limit)
     }
@@ -694,7 +694,7 @@ pub fn metadata_matches(
 /// The name [`Clock`](crate::Clock) had here before 1.0, when
 /// [`InMemoryMemoryStore::with_clock`] took a clock of its own; it was always
 /// the same type.
-#[deprecated(since = "1.0.0-rc.1", note = "use `datalium_strata::Clock`")]
+#[deprecated(since = "1.0.0", note = "use `datalium_strata::Clock`")]
 pub type MemoryClock = crate::Clock;
 
 /// The in-memory store's records, keyed by (namespace, tenant, id), so one

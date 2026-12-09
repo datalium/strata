@@ -71,7 +71,7 @@ pub struct RunOptions {
 }
 
 /// The name [`RunOptions`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `RunOptions`")]
+#[deprecated(since = "1.0.0", note = "renamed to `RunOptions`")]
 pub type RunConfig = RunOptions;
 
 impl RunOptions {

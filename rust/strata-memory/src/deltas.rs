@@ -43,7 +43,7 @@ pub struct DeltaOptions {
 }
 
 /// The name [`DeltaOptions`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `DeltaOptions`")]
+#[deprecated(since = "1.0.0", note = "renamed to `DeltaOptions`")]
 pub type Deltas = DeltaOptions;
 
 impl Default for DeltaOptions {
