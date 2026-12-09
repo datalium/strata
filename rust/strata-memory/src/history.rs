@@ -100,7 +100,7 @@ impl HistoryStore for InMemoryHistoryStore {
 /// wrote. Opening a file brings its `history` component up to date
 /// ([`migrate`]): it records version 1 in `strata_schema_version`, refuses a
 /// file newer than this build, and folds in the rows of the table a .NET
-/// build before `1.0.0-rc.1` wrote (`"HistoryRecords"`, roles `"User"`).
+/// build before `1.0.0` wrote (`"HistoryRecords"`, roles `"User"`).
 pub struct SqliteHistoryStore {
     conn: Arc<Mutex<rusqlite::Connection>>,
 }
@@ -117,7 +117,7 @@ pub(crate) const SQLITE_HISTORY_DDL: &str = "CREATE TABLE IF NOT EXISTS history_
     PRIMARY KEY (session_id, sequence)
 )";
 
-/// The table a .NET SQLite history store wrote before `1.0.0-rc.1`, through
+/// The table a .NET SQLite history store wrote before `1.0.0`, through
 /// EF Core: PascalCase columns, roles by their .NET name (`"User"`).
 const LEGACY_HISTORY_TABLE: &str = "HistoryRecords";
 
@@ -174,7 +174,7 @@ impl SqliteHistoryStore {
 /// a file from before this table or an empty one), refuses a file newer than
 /// this build, at 0 creates `history_records` (version 1, the baseline), then
 /// folds in a legacy `"HistoryRecords"` table if the file has one, whatever
-/// its version (a .NET build from before `1.0.0-rc.1` that opened it since
+/// its version (a .NET build from before `1.0.0` that opened it since
 /// would have made one again), and drops it. A no-op on a current file.
 fn migrate(conn: &mut rusqlite::Connection) -> Result<(), HistoryStoreError> {
     let known = schema_versions::HISTORY_VERSION;
@@ -319,7 +319,7 @@ mod tests {
     use serde_json::json;
     use std::path::PathBuf;
 
-    /// The table a .NET build before `1.0.0-rc.1` made, as EF Core emitted it.
+    /// The table a .NET build before `1.0.0` made, as EF Core emitted it.
     const LEGACY_DDL: &str = r#"CREATE TABLE "HistoryRecords" (
         "SessionId" TEXT NOT NULL,
         "Sequence" INTEGER NOT NULL,
@@ -516,7 +516,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_legacy_table_beside_the_current_one_is_appended_after_its_rows() {
-        // A file with both tables: a .NET build from before 1.0.0-rc.1 opened
+        // A file with both tables: a .NET build from before 1.0.0 opened
         // a migrated file and made its table again, or the two engines shared
         // a file before they shared a layout. An empty legacy table is just
         // dropped.

@@ -299,7 +299,7 @@ pub struct JoinPolicy<S> {
 }
 
 /// The name [`JoinPolicy`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `JoinPolicy`")]
+#[deprecated(since = "1.0.0", note = "renamed to `JoinPolicy`")]
 pub type Join<S> = JoinPolicy<S>;
 
 impl<S> Clone for JoinPolicy<S> {

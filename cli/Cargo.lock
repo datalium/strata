@@ -376,7 +376,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "cli"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "clap",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "datalium-strata"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "datalium-strata-macros"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "datalium-strata-memory"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "datalium-strata",

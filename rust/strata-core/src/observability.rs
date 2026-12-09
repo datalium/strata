@@ -2099,7 +2099,7 @@ impl ModelCallInfo {
     }
 
     /// [`Self::with_candidate`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_candidate`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_candidate`")]
     pub fn with_route_candidate(self, candidate: impl Into<String>) -> Self {
         self.with_candidate(candidate)
     }

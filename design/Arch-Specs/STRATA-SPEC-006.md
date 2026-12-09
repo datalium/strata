@@ -386,7 +386,7 @@ A rule changed in one engine must come with its twin test changed in the other, 
 
 ### 19. Differences Found, and the Decisions
 
-Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0-rc.1`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0-rc.1`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D6, D7, D8, D9, D10 and D11 are fixed, and every test gap, T1 to T11, is closed. The tests that closed them found two more differences, D13 and D14, decided and fixed in the same pull request. Line numbers are at `0e592d6`, and D13's and D14's at `55252dc`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
+Writing this spec found the differences and test gaps below. None changes a wire format. Each was decided on 2026-11-30: D1–D3 and D6–D11 are fixed in both engines before `1.0.0`, each fix bringing the tests for its own gaps; D4, D5 and D12 are allowed differences, now in section 17's table; the remaining test gaps get their tests in one pull request before `1.0.0`. A fix that lands updates this section and the rule it changes: D1, D2, D3, D6, D7, D8, D9, D10 and D11 are fixed, and every test gap, T1 to T11, is closed. The tests that closed them found two more differences, D13 and D14, decided and fixed in the same pull request. Line numbers are at `0e592d6`, and D13's and D14's at `55252dc`. "Run" means confirmed by a throwaway program run against both engines; "read" means confirmed by reading both code paths.
 
 #### Behaviour that differs between the engines
 
@@ -394,14 +394,14 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - Rust: `StrataError::NoMatchingEdge(node)` (`rust/strata-core/src/checkpoint.rs:3219`, `lib.rs:214`).
 - .NET: a plain `Failed("no outgoing edge condition matched for node '<node>'")` (`dotnet/src/Datalium.Strata/Graph/CompiledGraph.Interruption.cs:1525` and `:1592`), so a caller can only match the message. The message is the same in both. (Run.)
 - Options: (a) add `GraphExecutionResult<TState>.NoMatchingEdge(string Node) : Failed` in .NET, as `NodeFailed` is; (b) record it as an allowed difference.
-- **Recommendation: (a).** It is additive (code matching `Failed` still catches it), so it can land before rc.1 or in a 1.x.
+- **Recommendation: (a).** It is additive (code matching `Failed` still catches it), so it can land before 1.0.0 or in a 1.x.
 - **Fixed** (this pull request): .NET returns `GraphExecutionResult<TState>.NoMatchingEdge(Node) : Failed` from both sites, after a node commits and at a boundary or wait as it freezes, with the same message; a subgraph child's routing gap still fails its node fatally with that message (sections 5 and 15).
 
 **D2. A resume, end or recovery of a thread with no checkpoint.**
 - Rust: `StrataError::NodeNotFound("no checkpoint found for thread '<id>'")` (`checkpoint.rs:1608`, `:3320`, `:3545`). Its `Display`, which the run event, the span and the logs carry, wraps the message again: `node 'no checkpoint found for thread '<id>'' not found` (`observability.rs:2621`).
 - .NET: `Failed("no checkpoint found for thread '<id>'")` (`CompiledGraph.Interruption.cs:367`, `CompiledGraph.End.cs:71`, `CompiledGraph.Recovery.cs:102`). (Run.)
 - Options: (a) Rust returns `ExecutionAborted` with the .NET message, as for its other refusals; (b) keep `NodeNotFound` but give it the plain message; (c) record it.
-- **Recommendation: (a), before rc.1:** it changes what a Rust caller matches, which rc.1 is the last chance to do. The doubled text is a defect either way.
+- **Recommendation: (a), before 1.0.0:** it changes what a Rust caller matches, which 1.0.0 is the last chance to do. The doubled text is a defect either way.
 - **Fixed** (this pull request): Rust returns `ExecutionAborted("no checkpoint found for thread '<id>'")` from all three paths, the text .NET's `Failed` has, and the run event and span carry it once. `NodeNotFound` is left for a node the run can't find (section 15).
 
 **D3. A subgraph's child that fails for a reason other than a node failure.** The message goes into the parent's `failed` checkpoint (`error`), so the other engine and the CLI read it.
@@ -430,7 +430,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - .NET migrates to check the thread (`CompiledGraph.Recovery.cs:388`) but passes the stored one (`:401`), so the recovery migrates it again (`CompiledGraph.Interruption.cs:470`): the migration runs twice per thread, and `RunStarted`'s node and the adopted run metadata are the stored level's, not the migrated one's. .NET's own wake driver passes the migrated one (`CompiledGraph.Waits.cs:174`). (Read.)
 - Options: (a) .NET passes the migrated checkpoint; (b) record it.
 - **Recommendation: (a).** A migration must be pure, so the outcome is the same today, but the events differ and the fix is one line. No test covers a migration through a recovery in either engine (T10).
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Decided: fix before `1.0.0`, as recommended.**
 - **Fixed** (this pull request): .NET's `RecoverStaleAsync` hands the recovery the migrated checkpoint with the sequence it loaded, so the migration runs once per thread and `RunStarted`'s node and the adopted metadata are the migrated level's; the claim is still conditional on that sequence (section 13, rule 4). Twin tests now cover a migration through `recover_stale`, `recover` and `end`, and the identity on `running`, `completed` and claim checkpoints.
 
 **D7. A `FirstMatching` join's predicate.**
@@ -438,7 +438,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - A predicate that fails: in Rust only a panic, which unwinds and completes every branch's events; in .NET a `NodeException` from it becomes the group's recovery-managed failure, and another exception leaves the other branches without `BranchCompleted` (`FanOutRunner.cs:176`; `Observability/RunTelemetry.cs` has no fallback for an unfinished branch). (Read.)
 - Options: (a) both call the predicate only before the join is decided, and treat a throwing predicate as a bug that still completes every branch; (b) record it.
 - **Recommendation: (a)** for the call count and the events; the `NodeException` case can be recorded as .NET idiom.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Decided: fix before `1.0.0`, as recommended.**
 - **Fixed** (this pull request): Rust asks the predicate only until the join is decided, as .NET did. A predicate that fails as a bug ends the group as a branch's bug does (section 8, rule 12): every branch that started is completed, then it propagates; in Rust the panic is caught and re-raised that way, in .NET the exception is rethrown. A `NodeException` from a .NET predicate still fails the group (section 17), now after completing every branch too.
 
 **D8. Branches that had already settled when a group gives up.**
@@ -446,7 +446,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - The order such branches are reported in: .NET declaration order (`FanOutRunner.cs:356`), as `design/26` says; Rust the order they settled in (`parallel.rs:996`). (Read.) Both need two branches to settle in the same instant.
 - Options: (a) both re-raise the bug and report in declaration order; (b) record it.
 - **Recommendation: (a).** A bug should never be swallowed, and event order is cheap to make the same.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Decided: fix before `1.0.0`, as recommended.**
 - **Fixed** (this pull request): .NET reports such a branch as failed and rethrows its bug once every branch that started is completed, as Rust re-raised it; Rust records the settled branches in declaration order, as .NET did, so their `BranchCompleted` events come in the same order (section 8, rules 5 and 12).
 
 **D9. A map item that succeeds as its own `item_timeout` / `ItemTimeout` fires.**
@@ -454,14 +454,14 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - .NET reports it `Succeeded` (`FanOutRunner.cs:465`, `:481`), as `design/27` says. (Read.)
 - Options: (a) Rust counts a success as a success; (b) record it.
 - **Recommendation: (a).** The work is done and its result is in hand.
-- **Decided: fix before `1.0.0-rc.1`, as recommended.**
+- **Decided: fix before `1.0.0`, as recommended.**
 - **Fixed** (this pull request): Rust counts an item whose child completed as its timeout fired as succeeded, and its state reaches the reducer; a child that stopped any other way is timed out, or cancelled if its siblings were told to stop too, as .NET decides it (section 8, rule 8).
 
 **D10. A blank node or branch name.**
 - .NET refuses a null, empty or whitespace name when it is added (`StateGraph.cs:90` and every `Add*`; `ParallelBranches.cs:60`).
 - Rust accepts it (`graph.rs:398-412`, `parallel.rs:114-120`): a node named `""` compiles and runs, and a branch named `""` runs at path `G/` with the key `t/G/#1`, which STRATA-SPEC-005's key grammar (a segment of one or more characters) doesn't allow. The validator checks neither, so `strata graph validate` accepts both. (Run.)
 - Options: (a) the shared validator reports a blank node or branch name as `STRATA_ERR_INVALID_NAME`, with a fixture in `graph-validation/`, so both engines and the CLI refuse it; (b) only Rust's builder refuses it; (c) record it.
-- **Recommendation: (a), before rc.1.** It is a refusal that could break a graph that compiles today, which is rc.1's to make.
+- **Recommendation: (a), before 1.0.0.** It is a refusal that could break a graph that compiles today, which is 1.0.0's to make.
 - **Fixed** (this pull request): both validators report a node or branch name that is empty or only whitespace as `STRATA_ERR_INVALID_NAME`, beside the `/` check, with one text in both engines; the fixture `graph-validation/blank-name.json` is read by both engines and the CLI. .NET's builder still refuses one when it is added (STRATA-SPEC-004, "Implementation Status").
 
 **D11. Which configuration error `compile` reports first.**
@@ -482,7 +482,7 @@ Writing this spec found the differences and test gaps below. None changes a wire
 - .NET: `NotAdmitted(Reason, Waited) : Failed(MessageFor(Reason))` (`dotnet/src/Datalium.Strata/Interruption/GraphExecutionResult.cs:78-88`): the run's `Message` is `run not admitted: the scheduler's queue is full`, as section 14, rule 3 says. (Run: `a_run_not_admitted_reads_as_its_refusal`, which passed in .NET and failed in Rust.)
 - No run event or span carries it, since a run not admitted makes neither (section 16, rule 5); it reaches a caller and their logs.
 - Options: (a) `error_message` gives `NotAdmitted` the refusal's message, `run not admitted: <why>`, as it does `HopLimitExceeded`'s; (b) record it.
-- **Recommendation: (a).** It is one arm, it changes no API and no wire format, and the `Debug` form carries a duration that differs from run to run. It can land before rc.1 or in a 1.x.
+- **Recommendation: (a).** It is one arm, it changes no API and no wire format, and the `Debug` form carries a duration that differs from run to run. It can land before 1.0.0 or in a 1.x.
 - **Decided** (2026-11-30): (a).
 - **Fixed** (this pull request): Rust's `error_message` reads `StrataError::NotAdmitted` as `scheduler::NotAdmitted`'s message, `run not admitted: <why>`, the text .NET's `NotAdmitted.Message` has (section 14, rule 3); the twin test runs in both engines.
 
@@ -506,7 +506,7 @@ None remain. T1 to T11 are closed, each by twin tests in both engines (section 1
 | ID | Change |
 |:---|:-------|
 | FR-SG-01 to FR-SG-13 | None. This spec states them normatively, from what both engines do |
-| FR-SG-02 | None. .NET gained a `NoMatchingEdge` result before `1.0.0-rc.1` (D1, fixed) |
+| FR-SG-02 | None. .NET gained a `NoMatchingEdge` result before `1.0.0` (D1, fixed) |
 | FR-SG-07 | None. No default hop limit, and no 1.x release may add one (section 6) |
 | FR-SG-08 | Wording: a `NodeContext` has no deadline of its own. The deadline reaches a node through its cancellation token (section 4.2) |
 | OI-006 | Resolved. The open decisions (section 19) are decided one by one |
@@ -532,7 +532,7 @@ Written after the build, from both engines' code at `0e592d6`. It changes no beh
 - `design/49`: the Rust twin of the .NET cancelled-run test exists.
 - STRATA-SPEC-002: the checkpoint store is asynchronous.
 
-**Changed 2026-11-30, for `1.0.0-rc.1`: D1, D2, D3, D10 and D11 fixed** in both engines, each with twin tests (section 19). What changed:
+**Changed 2026-11-30, for `1.0.0`: D1, D2, D3, D10 and D11 fixed** in both engines, each with twin tests (section 19). What changed:
 
 - **D1:** .NET's `GraphExecutionResult<TState>.NoMatchingEdge(Node)`, a `Failed`, for a routing gap (sections 5 and 15). Additive.
 - **D2:** Rust's resume, end and recovery of a thread with no checkpoint return `ExecutionAborted` with .NET's message, not `NodeNotFound`, whose `Display` doubled it (section 15). A Rust caller that matched `NodeNotFound` for it must match `ExecutionAborted`.
@@ -550,7 +550,7 @@ Written after the build, from both engines' code at `0e592d6`. It changes no beh
 | D10 | The blank check removed from each validator | 2 | 1 |
 | D11 | Rust back to hash order; .NET back to dictionary order and the first duplicated name | 1 | 2 |
 
-**Changed 2026-11-30, for `1.0.0-rc.1`: D6, D7, D8 and D9 fixed, and the test gaps T7 and T10 closed,** in both engines, with twin tests (section 19). What changed:
+**Changed 2026-11-30, for `1.0.0`: D6, D7, D8 and D9 fixed, and the test gaps T7 and T10 closed,** in both engines, with twin tests (section 19). What changed:
 
 - **D6:** .NET's `RecoverStaleAsync` continues the migrated checkpoint: one migration per thread, and the run starts at the migrated level (section 13, rule 4).
 - **D7:** Rust asks a `FirstMatching` predicate only until the join is decided; a .NET predicate that throws completes every branch before its exception propagates (section 8, rules 4 and 12).
@@ -568,7 +568,7 @@ The race tests (D7, D8, D9) settle their branches with gates and tokio's paused 
 | D8 | Each engine's sort of the settled branches removed; the settled bug dropped | 1 + 1 | 1 + 1 |
 | D9 | Rust reports `TimedOut` again; .NET reports a success after its timer fired as stopped | 1 | 1 |
 
-**Changed 2026-11-30, for `1.0.0-rc.1`: the test gaps T1 to T6, T8, T9 and T11 closed,** with twin tests in both engines and no change to either engine's behaviour (section 19). What the tests pin:
+**Changed 2026-11-30, for `1.0.0`: the test gaps T1 to T6, T8, T9 and T11 closed,** with twin tests in both engines and no change to either engine's behaviour (section 19). What the tests pin:
 
 - **T1:** the six `NotAdmitted` messages in full, in both engines (`a_refusal_reads_the_same_in_both_engines`, which was Rust's `a_refusal_reads_like_the_dotnet_engines`).
 - **T2:** each refused lease option's text in .NET too: Rust's sentence, with the parameter's name that an `ArgumentException` adds (section 17, refused options), and no lease taken.
@@ -596,7 +596,7 @@ The race tests (T8) force the race with a store that saves the thread again just
 | T9 | `was already resumed` reworded | 7 | 7 |
 | T11 | The lease kept after a failure or a bug; a span made for a run not admitted; the durable check removed from `recover_stale`; the recovery-limit check removed | 1 + 2 + 1 + 1 | 1 + 1 + 1 + 1 |
 
-**Changed 2026-11-30, for `1.0.0-rc.1`: D13 and D14 fixed,** the two differences the tests above found, decided the same day (section 19):
+**Changed 2026-11-30, for `1.0.0`: D13 and D14 fixed,** the two differences the tests above found, decided the same day (section 19):
 
 - **D13:** a Rust run not admitted reads `run not admitted: <why>` from `result.error().to_string()`, as .NET's `Message` does (section 14, rule 3), where it read as the error's `Debug` form.
 - **D14:** .NET refuses a resume with no node to start at with Rust's text, `has no next_node to resume from`, where it said `next node`.

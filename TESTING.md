@@ -144,9 +144,9 @@ Each engine's public API is compared with the last release, the baseline (`<Stra
 | Engine | How | When it fails |
 |:--|:--|:--|
 | .NET | Package validation, run by `dotnet pack` inside `pack-smoke.sh`, against each package's baseline on nuget.org | Always, on any break. A break made on purpose is listed in the project's `CompatibilitySuppressions.xml`, so its pull request shows it. |
-| Rust | `cargo-semver-checks`, in `rust-ci.yml`'s "Rust API Compatibility" job, against each crate's baseline on crates.io, holding the change to what a minor release may do | It writes every break to the job summary. With `STRATA_API_BREAKS: report`, as now, a break is a warning and the job passes; with `fail` it fails. It moves to `fail` once `1.0.0-rc.1` is on crates.io. |
+| Rust | `cargo-semver-checks`, in `rust-ci.yml`'s "Rust API Compatibility" job, against each crate's baseline on crates.io, holding the change to what a minor release may do | It writes every break to the job summary. With `STRATA_API_BREAKS: report`, as now, a break is a warning and the job passes; with `fail` it fails. It moves to `fail` once `1.0.0` is on crates.io. |
 
-The MCP package and crate aren't on the registries yet, so they are compared from `1.0.0-rc.1` on. `cargo-semver-checks` leaves out proc-macro crates, so `datalium-strata-macros` isn't compared.
+The MCP package and crate aren't on the registries yet, so they are compared from `1.0.0` on. `cargo-semver-checks` leaves out proc-macro crates, so `datalium-strata-macros` isn't compared.
 
 ## Benchmarks
 
@@ -218,4 +218,4 @@ Every check must pass before a pull request is merged.
 
 ## How many tests
 
-For scale, not as a target. On 2026-11-30, before the 1.0 release candidate: `rust/` 1,373 tests, `cli/` 98, the .NET test project 1,658, and the docs samples 132 in each engine. They grow with every feature.
+For scale, not as a target. On 2026-11-30, before 1.0: `rust/` 1,373 tests, `cli/` 98, the .NET test project 1,658, and the docs samples 132 in each engine. They grow with every feature.

@@ -8,7 +8,7 @@ namespace Datalium.Strata.Storage;
 /// The one mapping between <see cref="MessageRole"/> and its wire name, the lowercase name every history store
 /// writes (<c>schema/history-record.schema.json</c>), as <c>strata-memory</c>'s <c>MessageRole::as_str</c> and
 /// <c>parse</c>. Reads ignore case, so a role written as <c>"User"</c> (a .NET SQLite history store before
-/// <c>1.0.0-rc.1</c>) still reads.
+/// <c>1.0.0</c>) still reads.
 /// </summary>
 internal static class HistoryRoles
 {

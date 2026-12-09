@@ -813,7 +813,7 @@ impl ThreadQuery {
     }
 
     /// [`Self::with_updated_after`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_updated_after`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_updated_after`")]
     pub fn updated_after(self, time: DateTime<Utc>) -> Self {
         self.with_updated_after(time)
     }
@@ -824,7 +824,7 @@ impl ThreadQuery {
     }
 
     /// [`Self::with_updated_before`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_updated_before`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_updated_before`")]
     pub fn updated_before(self, time: DateTime<Utc>) -> Self {
         self.with_updated_before(time)
     }
@@ -836,7 +836,7 @@ impl ThreadQuery {
     }
 
     /// [`Self::with_due_by`]'s name before 1.0.
-    #[deprecated(since = "1.0.0-rc.1", note = "renamed to `with_due_by`")]
+    #[deprecated(since = "1.0.0", note = "renamed to `with_due_by`")]
     pub fn due_by(self, time: DateTime<Utc>) -> Self {
         self.with_due_by(time)
     }

@@ -9,12 +9,12 @@ namespace Datalium.Strata.Tests.Memory;
 /// <summary>
 /// The SQLite history file (<c>schema/README.md</c>, "SQLite history log"): the table both engines write, pinned by
 /// <c>schema/fixtures/history-log/sqlite-columns.json</c>, the <c>history</c> component's version, and the migration of
-/// the table a .NET build before <c>1.0.0-rc.1</c> wrote. Mirrors the tests of <c>strata-memory</c>'s
+/// the table a .NET build before <c>1.0.0</c> wrote. Mirrors the tests of <c>strata-memory</c>'s
 /// <c>history.rs</c>; the cross-engine test reads each engine's files with the other.
 /// </summary>
 public sealed class SqliteHistoryStoreTests : IDisposable
 {
-    /// <summary>The table a .NET build before <c>1.0.0-rc.1</c> made, as EF Core emitted it for its model.</summary>
+    /// <summary>The table a .NET build before <c>1.0.0</c> made, as EF Core emitted it for its model.</summary>
     private const string LegacyDdl = """
         CREATE TABLE "HistoryRecords" (
             "SessionId" TEXT NOT NULL,

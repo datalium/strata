@@ -6,7 +6,7 @@ Security fixes go to the latest release.
 
 | Version | Supported |
 |---|---|
-| Latest `1.x`, from `1.0.0-rc.1` | Yes |
+| Latest `1.x`, from `1.0.0` | Yes |
 | `0.9.x`, and any `0.9.0-preview.N` | No. Upgrade to the latest release |
 
 A fix ships as a new patch version on nuget.org, on crates.io and as a GitHub release. The [changelog](CHANGELOG.md) says what it fixes.

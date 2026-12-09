@@ -36,7 +36,7 @@ pub struct GroupCommitOptions {
 }
 
 /// The name [`GroupCommitOptions`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `GroupCommitOptions`")]
+#[deprecated(since = "1.0.0", note = "renamed to `GroupCommitOptions`")]
 pub type GroupCommit = GroupCommitOptions;
 
 impl Default for GroupCommitOptions {

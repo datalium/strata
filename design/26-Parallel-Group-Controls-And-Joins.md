@@ -480,7 +480,7 @@ Built 2026-10-05 in both engines, the shared validator, the schema and the CLI, 
 
 **The 1.0 API review (`design/52-API-Review-1.0.md`, fix PR 5a, 2026-11-30):** Rust's `Join<S>` is `JoinPolicy<S>`, .NET's name; `Join` is a deprecated alias.
 
-**Changed 2026-11-30, for `1.0.0-rc.1` (STRATA-SPEC-006, D7 and D8):** the engines agree on the predicate and on the branches that had settled when a group gave up.
+**Changed 2026-11-30, for `1.0.0` (STRATA-SPEC-006, D7 and D8):** the engines agree on the predicate and on the branches that had settled when a group gave up.
 
 - **D7:** Rust asked the predicate about every success it recorded, also after the join was decided; it now asks only until then, as .NET did. A .NET predicate that threw left the other branches without their `BranchCompleted`; it now completes every branch first, as a Rust predicate's panic did unwinding. Rust now catches that panic and raises it the same way.
 - **D8:** .NET dropped a bug from a branch that had settled as the group gave up, and that branch got no `BranchCompleted`; it now reports the branch failed and rethrows the bug once every branch is completed, as Rust re-raised it. Rust recorded such branches in the order they settled; it now records them in declaration order, as .NET did. Both engines end a fan-out for a bug in one place (`raise` / `Raise`).

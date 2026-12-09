@@ -14,7 +14,7 @@ namespace Datalium.Strata.Storage.Sqlite;
 ///
 /// Opening a file brings its <c>history</c> component up to date in one immediate transaction
 /// (<c>design/34-Storage-Hardening.md</c>, "Migrations"): it records version 1 in <c>strata_schema_version</c>,
-/// refuses a file newer than this build, and folds in the table a .NET build before <c>1.0.0-rc.1</c> wrote
+/// refuses a file newer than this build, and folds in the table a .NET build before <c>1.0.0</c> wrote
 /// (<c>"HistoryRecords"</c>, roles <c>"User"</c>): its rows are copied, each session's after any it already has,
 /// with the role lowercased, and the old table is dropped. A SQLite store always migrates.
 ///
@@ -37,7 +37,7 @@ public sealed class SqliteHistoryStore : IHistoryStore, IDisposable
         )
         """;
 
-    /// <summary>The table a .NET SQLite history store wrote before <c>1.0.0-rc.1</c>, through EF Core.</summary>
+    /// <summary>The table a .NET SQLite history store wrote before <c>1.0.0</c>, through EF Core.</summary>
     internal const string LegacyTable = "HistoryRecords";
 
     /// <summary>
@@ -74,7 +74,7 @@ public sealed class SqliteHistoryStore : IHistoryStore, IDisposable
 
     /// <summary>
     /// Opens the SQLite database <paramref name="dataSource"/> and brings its history table up to date: creates it in
-    /// a new file, migrates an older one (a .NET file from before <c>1.0.0-rc.1</c> included), and refuses one newer
+    /// a new file, migrates an older one (a .NET file from before <c>1.0.0</c> included), and refuses one newer
     /// than this build. The store keeps the connection until it is disposed.
     /// </summary>
     /// <param name="dataSource">
@@ -101,7 +101,7 @@ public sealed class SqliteHistoryStore : IHistoryStore, IDisposable
     /// Brings the history component up to date in one immediate transaction, so concurrent first opens can't
     /// interleave: reads its version (no row: 0), refuses a file newer than this build, at 0 creates
     /// <c>history_records</c> (version 1, the baseline), then folds in a legacy <c>"HistoryRecords"</c> table if the
-    /// file has one, whatever its version (a .NET build from before <c>1.0.0-rc.1</c> that opened it since would have
+    /// file has one, whatever its version (a .NET build from before <c>1.0.0</c> that opened it since would have
     /// made one again), and drops it. A no-op on a current file.
     /// </summary>
     private static void Migrate(SqliteConnection connection)

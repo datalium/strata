@@ -31,7 +31,7 @@ pub struct StoreRetryPolicy {
 }
 
 /// The name [`StoreRetryPolicy`] had before 1.0, kept for code written against it.
-#[deprecated(since = "1.0.0-rc.1", note = "renamed to `StoreRetryPolicy`")]
+#[deprecated(since = "1.0.0", note = "renamed to `StoreRetryPolicy`")]
 pub type StoreRetry = StoreRetryPolicy;
 
 impl Default for StoreRetryPolicy {
