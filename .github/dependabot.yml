@@ -17,6 +17,14 @@ updates:
           # rusqlite 0.41 and later need Rust 1.89; the crates declare 1.88. Remove when that rises.
           - dependency-name: 'rusqlite'
             versions: ['>= 0.41']
+          # Held for 1.x (STABILITY.md, design/36): the deprecated from_pool takes a deadpool_postgres::Pool,
+          # and an application's recorder sees Strata's metrics only through the same `metrics` version.
+          - dependency-name: 'deadpool-postgres'
+            update-types: ['version-update:semver-minor']
+          - dependency-name: 'metrics'
+            update-types: ['version-update:semver-minor']
+          - dependency-name: 'metrics-util'
+            update-types: ['version-update:semver-minor']
     - package-ecosystem: cargo
       directory: /cli
       schedule:

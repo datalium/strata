@@ -41,10 +41,12 @@ It covers the NuGet packages `Datalium.Strata*`, the crates `datalium-strata*` a
 
 Some public signatures use another library's types. Each one ties Strata 1.x to that library's major version, so the list is short and fixed for 1.x:
 
-- **Rust:** `serde` 1, `serde_json` 1, `tokio` 1, `futures-core` 0.3, `tokio-util` 0.7 (`CancellationToken`), `chrono` 0.4, `tracing` 0.1, and `tokio_postgres::Client` in the Postgres stores' `from_client`.
+- **Rust:** `serde` 1, `serde_json` 1, `tokio` 1, `futures-core` 0.3, `tokio-util` 0.7 (`CancellationToken`), `chrono` 0.4, `tracing` 0.1, `tokio_postgres::Client` in the Postgres stores' `from_client`, and `deadpool_postgres::Pool` 0.14 in the deprecated `PostgresMemoryStore::from_pool`, until 2.0 removes it.
 - **.NET:** the BCL, the `Microsoft.Extensions.*` abstractions, `Microsoft.Extensions.AI.Abstractions` 10.x, and the connection types the stores accept from you: Npgsql's `NpgsqlDataSource`, and StackExchange.Redis's `IDatabase`, `IConnectionMultiplexer` and `ConfigurationOptions`.
 
 A new major version of one of these is a Strata 2.0, not a 1.x break. No other library's type is added to the public API in 1.x.
+
+Rust's metrics go through the `metrics` crate's global facade, at version 0.24. A recorder you install, such as a Prometheus exporter, receives Strata's metrics only if it uses `metrics` 0.24 too, so that version is part of the API as well. Strata 1.x stays on it. If it ever moves, it moves in a minor version, never a patch, and the changelog says so.
 
 ## How we retire an API
 
