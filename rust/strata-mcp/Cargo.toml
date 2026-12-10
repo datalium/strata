@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-keywords = ["agents", "mcp", "model-context-protocol", "llm", "tools"]
+keywords = ["agents", "mcp", "mcp-client", "llm", "tools"]
 categories.workspace = true
 
 # design/50-MCP-Client.md: Strata implements the MCP spec itself, with no MCP dependency. `stdio`
