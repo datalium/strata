@@ -6,6 +6,12 @@ Every NuGet package, every crate and the `strata` CLI share one version and are 
 
 Each entry ends with the wire formats that version writes and reads. The rules behind them are in `design/Arch-Specs/STRATA-SPEC-005.md`, and the formats in `schema/README.md`.
 
+## Unreleased
+
+### Changes
+
+- **`STABILITY.md` names two more library versions that 1.x keeps.** Rust's metrics go through the `metrics` 0.24 facade, so a recorder you install receives them only if it uses `metrics` 0.24 too. Strata 1.x stays on it, and if it ever moves, it moves in a minor version with an entry here. And the deprecated `PostgresMemoryStore::from_pool` takes a `deadpool_postgres::Pool` 0.14, which stays until 2.0 removes the method. No code changed.
+
 ## 1.0.0 (2026-12-10)
 
 Strata 1.0: ready and stable, and supported. Every public item in both engines was reviewed (`design/52-API-Review-1.0.md`), and from this version no 1.x release breaks the public API, a wire format or a settings key ([STABILITY.md](STABILITY.md)). To get there, this version breaks the API once, which `0.9.0` said no release would do: "Upgrading" below lists every break with its fix. It also adds an MCP client in both engines, in the new `Datalium.Strata.Mcp` and `datalium-strata-mcp`; opening checkpoint stores read-only, which the `strata` CLI now does for every store; TLS in Rust's Postgres and Redis stores and the CLI; and CLI binaries for five targets, each statically linked.
