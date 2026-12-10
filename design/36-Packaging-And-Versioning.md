@@ -157,7 +157,7 @@ From `0.9.0`, no release breaks a public API. CI checks that, so the promise doe
 | **Fails the build** | Always | From `1.0.0` (`STRATA_API_BREAKS: fail`). Until then it reports in the job summary |
 
 - **Why Rust only reports until `1.0.0`:** the 1.0 API review (STR-128) breaks the API on purpose until then, and the tool can't accept one break and refuse the next. `--release-type minor` stays on for good: without it, a version of `1.0.0` would count as a major release and allow anything.
-- **A package or crate not on the registry at the baseline** is not compared. `Datalium.Strata.Mcp` is validated on its own, and `datalium-strata-mcp` is left out, until both are published in `1.0.0`.
+- **A package or crate not on the registry at the baseline** is not compared. That was `Datalium.Strata.Mcp` and `datalium-strata-mcp` until the baseline moved to `1.0.0`, their first version; from then every package and crate is compared, and the Rust check fails the build.
 - **After a release is published,** the next pull request moves the baseline to it and deletes the suppression files, which only describe breaks against the old baseline.
 - **What neither tool sees:** a changed behaviour or default, and the wire formats. Review and the CHANGELOG cover the first two, and the shared fixtures in `schema/` the formats.
 

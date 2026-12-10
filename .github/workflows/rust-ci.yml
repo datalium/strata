@@ -141,16 +141,13 @@ jobs:
     # public API with its version on crates.io at the baseline (versions.sh --baseline), as packing does for
     # the NuGet packages. --release-type minor holds every change to what a minor release may do, whatever
     # the manifests' version says: 1.0.0 would otherwise count as a major release and allow anything.
-    # A crate not yet on crates.io at the baseline is left out (datalium-strata-mcp, first published in
-    # 1.0.0).
     api-compatibility:
         name: Rust API Compatibility
         runs-on: ubuntu-latest
         env:
-            # "report" until 1.0.0 is on crates.io: the 1.0 API review (STR-128) breaks the API on
-            # purpose until then, and each break is listed in CHANGELOG.md's "Upgrading". Then the baseline
-            # moves to 1.0.0 and this becomes "fail".
-            STRATA_API_BREAKS: report
+            # "fail" from 1.0.0 (STABILITY.md): no 1.x release breaks the public API. It was "report" until
+            # 1.0.0 was on crates.io, while the 1.0 API review (STR-128) broke the API on purpose.
+            STRATA_API_BREAKS: fail
         steps:
             - uses: actions/checkout@v4
 
@@ -174,7 +171,7 @@ jobs:
               run: |
                   baseline=$(.github/scripts/versions.sh --baseline)
                   set +e
-                  (cd rust && cargo semver-checks --workspace --exclude strata-bench --exclude datalium-strata-mcp \
+                  (cd rust && cargo semver-checks --workspace --exclude strata-bench \
                       --baseline-version "$baseline" --release-type minor --all-features) 2>&1 | tee "$RUNNER_TEMP/semver.txt"
                   status=${PIPESTATUS[0]}
                   set -e
@@ -288,7 +285,7 @@ jobs:
     # links nothing it shouldn't, and it opens a SQLite file.
     build-cli-artifacts:
         name: Build Cross-Platform CLI
-        # The API check gates a release once STRATA_API_BREAKS is "fail"; until then it always passes.
+        # The API check gates a release: STRATA_API_BREAKS is "fail".
         needs: [quality-and-test, api-compatibility, msrv, cli-changes]
         if: needs.cli-changes.outputs.build == 'true'
         runs-on: ${{ matrix.os }}
