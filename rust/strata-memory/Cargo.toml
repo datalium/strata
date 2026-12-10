@@ -21,8 +21,8 @@ test-hooks = []
 [dependencies]
 chrono = "0.4"
 datalium-strata = { workspace = true }
-deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
-metrics = "0.24"
+deadpool-postgres = { version = "0.15", default-features = false, features = ["rt_tokio_1"] }
+metrics = "0.25"
 # TLS (design/34-Storage-Hardening.md, "TLS"): rustls only, with aws-lc-rs as the provider the workspace's HTTPS
 # uses, and the operating system's roots. Always compiled in: a feature's name would be API (design/36).
 # `tls-rustls-insecure` is what `TlsMode::Require` and `rediss://…#insecure` need.
@@ -45,7 +45,7 @@ tracing = "0.1"
 [dev-dependencies]
 # This crate itself, with its test hooks, for its integration tests (a path only, so `cargo package` drops it).
 datalium-strata-memory = { path = ".", features = ["test-hooks"] }
-metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
+metrics-util = { version = "0.21", default-features = false, features = ["debugging"] }
 # Sync client for test sandboxes only (schema setup, raw row inspection), run on
 # a thread of its own: it panics inside a tokio runtime.
 postgres = { version = "0.19.14", features = ["with-serde_json-1"] }

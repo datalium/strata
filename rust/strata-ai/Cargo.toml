@@ -32,7 +32,7 @@ tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [dev-dependencies]
 datalium-strata-memory = { workspace = true }
-metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
+metrics-util = { version = "0.21", default-features = false, features = ["debugging"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "sync", "time", "test-util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }

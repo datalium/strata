@@ -22,7 +22,7 @@ http = ["dep:reqwest"]
 [dependencies]
 base64 = "0.23"
 datalium-strata = { workspace = true }
-metrics = "0.24"
+metrics = "0.25"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"], optional = true }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }
@@ -33,7 +33,7 @@ libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
 datalium-strata-ai = { workspace = true }
-metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
+metrics-util = { version = "0.21", default-features = false, features = ["debugging"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["io-std", "macros", "net", "process", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }

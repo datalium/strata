@@ -31,7 +31,7 @@ datalium-strata = { workspace = true }
 # This crate isn't published.
 datalium-strata-memory = { workspace = true, features = ["test-hooks"] }
 # Only to read what the stores record of each checkpoint they write (large_state's stored_bytes).
-metrics = "0.24"
+metrics = "0.25"
 # Only to sweep the profile's own key prefix out of Redis when it is done.
 redis = { version = "1.7.0", default-features = false, features = ["aio", "tokio-comp"] }
 serde = { version = "1", features = ["derive"] }

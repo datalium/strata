@@ -16,7 +16,7 @@ categories.workspace = true
 chrono = "0.4"
 datalium-strata = { workspace = true }
 datalium-strata-memory = { workspace = true }
-metrics = "0.24"
+metrics = "0.25"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt", "time"] }
 tracing = "0.1"
@@ -24,7 +24,7 @@ tracing = "0.1"
 [dev-dependencies]
 # The stores' test hooks (design/52-API-Review-1.0.md, R5), for the settings tests.
 datalium-strata-memory = { workspace = true, features = ["test-hooks"] }
-metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
+metrics-util = { version = "0.21", default-features = false, features = ["debugging"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 # For the settings tests' sandboxes: a schema of their own in Postgres, and cleaning up their Redis keys.
