@@ -134,7 +134,7 @@ Most run without an API key. The ones that need a model say so at the top of the
 
 **The wire formats:** one change from `0.9.0`, the .NET SQLite history file, which now has Rust's layout and is migrated when a store opens it. Checkpoints are unchanged.
 
-**What 1.0 no longer waits for.** We had planned 1.0 for once a team outside Datalium runs Strata in production, someone outside Datalium has reproduced the [benchmarks](benchmarks/RESULTS.md), and the checkpoint schema has stayed stable through a release. The third is met: `0.9.0` to `1.0.0` changes no checkpoint format. The first two are now goals after 1.0, and we'll say when each is met. 1.0 doesn't wait for Strata Cloud either.
+**What's still ahead.** Two things can only come from outside Datalium: a team running Strata in production, and someone reproducing the [benchmarks](benchmarks/RESULTS.md). If you run Strata in production, need something it doesn't do yet, or rerun the benchmarks on your own hardware, [tell us](https://github.com/datalium/strata/discussions). Strata Cloud, the hosted service, has its own schedule.
 
 The [Known limitations](https://strata.datalium.dev/reference/known-limitations/) page lists what isn't built yet, and what to do in the meantime.
 
