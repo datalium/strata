@@ -8,7 +8,7 @@
     <!-- The last published version, which the API-compatibility checks compare against: packing (src/Package.props)
          and the crates' check, which reads it through versions.sh. It moves to a new version once that is on nuget.org and
          crates.io (design/36, "Checking API compatibility"). -->
-    <StrataApiBaseline>0.9.0</StrataApiBaseline>
+    <StrataApiBaseline>1.0.0</StrataApiBaseline>
     <Authors>Datalium</Authors>
     <Company>Datalium</Company>
     <Copyright>Copyright (c) Datalium</Copyright>

@@ -22,11 +22,9 @@
 
     <!-- API compatibility (design/36, "Checking API compatibility"): packing compares each package with its
          version on nuget.org at StrataApiBaseline (Directory.Build.props) and fails on a break. A break made on
-         purpose is listed in the project's CompatibilitySuppressions.xml, which its pull request shows. A
-         package not yet on nuget.org at the baseline (Datalium.Strata.Mcp, first published in 1.0.0) is
-         validated on its own, with no baseline. -->
+         purpose is listed in the project's CompatibilitySuppressions.xml, which its pull request shows. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion Condition="'$(MSBuildProjectName)' != 'Datalium.Strata.Mcp'">$(StrataApiBaseline)</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>$(StrataApiBaseline)</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
