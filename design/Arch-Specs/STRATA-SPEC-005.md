@@ -140,11 +140,13 @@ Each release's `CHANGELOG.md` entry has this table, under "Wire formats".
 
 ---
 
-### 8. The Stability Promise for 0.9.0
+### 8. The Stability Promise for 1.x
 
-- **No wire-format change from `0.9.0` until `1.0.0`.** No version in between adds a record schema version, a database step or a change to a store's layout. A change that needs one waits for `1.0.0`.
-- **Everything `0.9.0` writes stays readable** by every later version (rule 4 in section 4). Dropping a schema version is a major version.
-- Previews before `0.9.0` promised nothing between previews. A database or record a preview wrote is still readable by `0.9.0`.
+From `1.0.0`, the wire formats are part of the 1.x promise ([`STABILITY.md`](../../STABILITY.md)):
+
+- **Every 1.x version reads everything every earlier version wrote,** from `0.9.0` on: every record schema version and every database schema version (rule 4 in section 4). Dropping support for one is 2.0.
+- **A 1.x version may add to a wire format, never change or remove what is there.** A new field is a new minor `schema_version` (rule 5), and a writer uses it only for what needs it (rule 1). A reader older than the new version refuses it (rule 3), so every reader is upgraded before any writer (section 7).
+- **Before 1.0.0.** `0.9.0` promised no wire-format change until `1.0.0`, and no version in between made one. `1.0.0` made one: the .NET SQLite history file takes the layout Rust's always had, and a store migrates an older file when it opens it. Checkpoints are unchanged from `0.9.0`. Previews before `0.9.0` promised nothing between previews; a database or record a preview wrote is still readable.
 
 ---
 
@@ -270,6 +272,8 @@ Written after the build: it describes what `0.9.0-preview.3` writes and reads, a
 - **`schema/README.md`:** links here; "Records" lists the memory record; "Versioning" no longer says every record is at `1.0.0`; "Schema versions" lists the `memory` component.
 
 **Added 2026-11-26: section 10**, the crash contract and the idempotency key's format, from `design/33` and checked against both engines' code. It changes no wire format and no behaviour. Writing it down found one wording error, in `design/33`, now fixed: the run id ends a key whenever the run isn't durable, not only "when hops aren't stored". A `Boundaries` level with a hop limit stores its hops and still adds the run id. The `idempotency-key` fixtures (section 9) come with it.
+
+**Changed 2026-12-10, after `1.0.0`: section 8 states the 1.x promise.** It was "The Stability Promise for 0.9.0", which ran until `1.0.0`. The rules it rests on (section 4) and the upgrade order (section 7) are unchanged; it now says how they hold through 1.x, as `STABILITY.md` does.
 
 **Changed 2026-11-27, for `1.0.0`: keys are unique by construction.** Writing section 10.3 found that a `/` in a thread id, a node name or a branch name could give two executions one key. Only map item keys were refused for it. Both engines now:
 
