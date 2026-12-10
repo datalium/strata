@@ -10,6 +10,7 @@ Each entry ends with the wire formats that version writes and reads. The rules b
 
 ### Changes
 
+- **Dependencies are updated before each release, not weekly.** Dependabot's weekly version updates are off; its alerts and security updates stay on. `design/36` lists what the release's update covers and what stays where it is. Nothing you use changes.
 - **`STABILITY.md` names two more library versions that 1.x keeps.** Rust's metrics go through the `metrics` 0.24 facade, so a recorder you install receives them only if it uses `metrics` 0.24 too. Strata 1.x stays on it, and if it ever moves, it moves in a minor version with an entry here. And the deprecated `PostgresMemoryStore::from_pool` takes a `deadpool_postgres::Pool` 0.14, which stays until 2.0 removes the method. No code changed.
 
 ## 1.0.0 (2026-12-10)
