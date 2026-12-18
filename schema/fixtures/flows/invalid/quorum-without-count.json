@@ -1,0 +1,32 @@
+{
+  "description": "A quorum join needs count: the pointer is the join.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "group",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "a",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "quorum"
+        }
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/join"
+    }
+  ]
+}

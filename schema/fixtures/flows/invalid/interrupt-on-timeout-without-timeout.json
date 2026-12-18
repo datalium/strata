@@ -1,0 +1,26 @@
+{
+  "description": "on_timeout needs timeout_ms: the pointer is the on_timeout key.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass",
+        "interrupt": {
+          "on_timeout": "only"
+        }
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/interrupt/on_timeout"
+    }
+  ]
+}

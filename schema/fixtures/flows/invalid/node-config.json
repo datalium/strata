@@ -1,0 +1,95 @@
+{
+  "description": "Config that fails its type's config_schema: one diagnostic per failing instance pointer under the node's `config`. A node with no `config` is checked as `{}`. A node whose config fails isn't described, so its inputs and output aren't checked (checks 5 and 7): `customer_id: 42` and the agent's missing `prompt` aren't reported.",
+  "catalog": [
+    "acme.crm.lookup",
+    "strata.agent",
+    "acme.text.summarize"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "customer"
+      ],
+      "properties": {
+        "customer": {
+          "type": "string"
+        },
+        "tier": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookup",
+        "config": {
+          "region": 5,
+          "regoin": "eu"
+        },
+        "inputs": {
+          "customer_id": {
+            "value": 42
+          }
+        },
+        "output": "tier"
+      },
+      {
+        "name": "ask",
+        "type": "strata.agent",
+        "output": "answer"
+      },
+      {
+        "name": "summarize",
+        "type": "acme.text.summarize",
+        "config": {
+          "max_words": 0,
+          "style": "short"
+        },
+        "inputs": {
+          "text": {
+            "path": "customer"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "ask"
+      },
+      {
+        "from": "ask",
+        "to": "summarize"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/0/config/region"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/0/config/regoin"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/1/config/model"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/2/config/max_words"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/2/config/style"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "description": "Refused keywords in the state schema, reported where they are written. Since check 2 refused something, checks 6 and 7 don't run: the output path `nme` isn't reported.",
+  "catalog": [
+    "acme.crm.lookup"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "code"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLenght": 10
+        },
+        "tier": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookup",
+        "inputs": {
+          "customer_id": {
+            "path": "code"
+          }
+        },
+        "output": "nme"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/state/properties/code/pattern"
+    },
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/state/properties/name/maxLenght"
+    }
+  ]
+}

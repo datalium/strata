@@ -1,0 +1,85 @@
+{
+  "description": "A missing entry point inside: an inline sub-flow with no nodes (reported at its `nodes`), and a map template whose `entry_point` names no node (its orphan and dangling edge aren't reported). The top level is still checked.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "rows"
+      ],
+      "properties": {
+        "rows": {
+          "type": "array"
+        },
+        "out": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "start",
+        "type": "strata.pass"
+      },
+      {
+        "name": "empty",
+        "kind": "subflow",
+        "flow": {
+          "nodes": [],
+          "edges": []
+        }
+      },
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "path": "rows"
+        },
+        "flow": {
+          "entry_point": "nope",
+          "nodes": [
+            {
+              "name": "x",
+              "type": "strata.pass"
+            },
+            {
+              "name": "y",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": [
+            {
+              "from": "x",
+              "to": "ghost"
+            }
+          ]
+        },
+        "output": "out"
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "empty"
+      },
+      {
+        "from": "empty",
+        "to": "each"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_MISSING_ENTRY",
+      "pointer": "/nodes/1/flow/nodes"
+    },
+    {
+      "code": "STRATA_ERR_MISSING_ENTRY",
+      "pointer": "/nodes/2/flow/entry_point"
+    }
+  ]
+}

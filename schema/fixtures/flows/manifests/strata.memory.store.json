@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.memory.store",
+  "title": "Store a memory",
+  "description": "Embeds `text` and writes the record `id` of a namespace, in the run's tenant, replacing one with that id (FR-MP-11, FR-AI-04). Returns null.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "namespace"
+    ],
+    "properties": {
+      "namespace": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "inputs": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text": {
+      "type": "string"
+    },
+    "content": {
+      "type": "object"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Each value is a string."
+    }
+  },
+  "required_inputs": [
+    "id",
+    "text"
+  ],
+  "output": {
+    "type": "null"
+  },
+  "streams": false
+}

@@ -1,0 +1,116 @@
+{
+  "description": "Paths that name no property. A step must be declared in `properties`: `account.id` isn't, `meta.note` isn't (an open object declares nothing), `profile.tier` steps into a string, and `closed.b` isn't. A `dyn` step resolves, and so does every step after it (`extra.lang.code`). A nullable object is fine (`owner.name`).",
+  "catalog": [
+    "acme.crm.lookup",
+    "acme.text.summarize",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "account"
+      ],
+      "properties": {
+        "account": {
+          "type": "object",
+          "required": [
+            "number"
+          ],
+          "properties": {
+            "number": {
+              "type": "string"
+            }
+          }
+        },
+        "profile": {
+          "type": "string"
+        },
+        "meta": {
+          "type": "object"
+        },
+        "extra": {},
+        "owner": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "closed": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookup",
+        "inputs": {
+          "customer_id": {
+            "path": "account.id"
+          }
+        },
+        "output": "profile.tier"
+      },
+      {
+        "name": "note",
+        "type": "acme.text.summarize",
+        "inputs": {
+          "text": {
+            "path": "meta.note"
+          },
+          "language": {
+            "path": "extra.lang.code"
+          }
+        },
+        "output": "owner.name"
+      },
+      {
+        "name": "last",
+        "type": "strata.pass",
+        "output": "closed.b"
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "note"
+      },
+      {
+        "from": "note",
+        "to": "last"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/inputs/customer_id/path"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/1/inputs/text/path"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/2/output"
+    }
+  ]
+}

@@ -1,0 +1,432 @@
+{
+  "description": "valid/batch-enrichment.flow.json, with its warnings: the group's only edge has a when, and two bindings are expressions. The sub-flow ref is built with report-writer's own identity; the map's template derives its own.",
+  "catalog": [
+    "acme.batch.dedupe_check",
+    "acme.billing.quota_check",
+    "acme.company.enrich",
+    "strata.http",
+    "strata.pass"
+  ],
+  "resolver": [
+    {
+      "schema_version": "1.0.0",
+      "id": "report-writer",
+      "version": "2",
+      "state": {
+        "type": "object",
+        "required": [
+          "batch_id",
+          "format"
+        ],
+        "properties": {
+          "batch_id": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "nodes": [
+        {
+          "name": "render",
+          "type": "strata.pass"
+        }
+      ],
+      "edges": []
+    }
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "batch-enrichment",
+    "version": "1",
+    "$defs": {
+      "company": {
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "employees": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": [
+        "batch_id",
+        "companies",
+        "region"
+      ],
+      "properties": {
+        "batch_id": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "companies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/company"
+          },
+          "maxItems": 10000
+        },
+        "enriched": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/company"
+          }
+        },
+        "summary": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "object",
+          "properties": {
+            "dedupe": {
+              "type": "boolean"
+            },
+            "quota": {
+              "type": "boolean"
+            }
+          }
+        },
+        "report_url": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "preflight",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "dedupe",
+            "type": "acme.batch.dedupe_check",
+            "inputs": {
+              "batch": {
+                "path": "batch_id"
+              }
+            },
+            "output": "checks.dedupe"
+          },
+          {
+            "name": "quota",
+            "type": "acme.billing.quota_check",
+            "inputs": {
+              "count": {
+                "expr": "size(state.companies)"
+              }
+            },
+            "output": "checks.quota"
+          }
+        ],
+        "join": {
+          "policy": "all",
+          "partial": "fail_group"
+        },
+        "branch_timeout_ms": 30000
+      },
+      {
+        "name": "enrich",
+        "kind": "map",
+        "items": {
+          "path": "companies"
+        },
+        "inputs": {
+          "region": {
+            "path": "region"
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string"
+              },
+              "profile": {
+                "$ref": "#/$defs/company"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "lookup",
+              "type": "acme.company.enrich",
+              "config": {
+                "source": "clearbit"
+              },
+              "inputs": {
+                "domain": {
+                  "expr": "state.item.domain"
+                },
+                "region": {
+                  "path": "region"
+                }
+              },
+              "output": "profile",
+              "retry": {
+                "max_attempts": 5,
+                "backoff": {
+                  "initial_ms": 1000,
+                  "max_ms": 30000,
+                  "jitter": "equal"
+                }
+              },
+              "timeout_ms": 20000
+            }
+          ],
+          "edges": []
+        },
+        "output": "enriched",
+        "result": "profile",
+        "join": {
+          "policy": "all",
+          "partial": "keep_succeeded"
+        },
+        "concurrency": 16,
+        "max_items": 10000,
+        "item_timeout_ms": 120000
+      },
+      {
+        "name": "write_report",
+        "kind": "subflow",
+        "flow": {
+          "ref": {
+            "id": "report-writer",
+            "version": "2"
+          }
+        },
+        "inputs": {
+          "batch_id": {
+            "path": "batch_id"
+          },
+          "format": {
+            "value": "markdown"
+          }
+        },
+        "output": "report_url",
+        "result": "url",
+        "timeout_ms": 600000
+      },
+      {
+        "name": "wait_for_ack",
+        "kind": "wait",
+        "wait": {
+          "event_type": "report.acknowledged",
+          "timeout_ms": 259200000,
+          "on_timeout": "remind"
+        }
+      },
+      {
+        "name": "remind",
+        "type": "strata.http",
+        "config": {
+          "method": "POST",
+          "secret_headers": {
+            "Authorization": "NOTIFY_TOKEN"
+          }
+        },
+        "inputs": {
+          "url": {
+            "value": "https://notify.example.com/batches"
+          },
+          "body": {
+            "template": "Batch {{ state.batch_id }} is ready: {{ state.report_url }}"
+          }
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "preflight",
+        "to": "enrich",
+        "when": "state.checks.dedupe && state.checks.quota"
+      },
+      {
+        "from": "enrich",
+        "to": "write_report"
+      },
+      {
+        "from": "write_report",
+        "to": "wait_for_ack"
+      },
+      {
+        "from": "wait_for_ack",
+        "to": "done"
+      },
+      {
+        "from": "remind",
+        "to": "done"
+      }
+    ],
+    "metadata": {
+      "owner": "growth-team"
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_WARN_NO_DEFAULT_EDGE",
+      "pointer": "/nodes/0"
+    },
+    {
+      "code": "STRATA_WARN_UNTYPED_BINDING",
+      "pointer": "/nodes/0/branches/1/inputs/count"
+    },
+    {
+      "code": "STRATA_WARN_UNTYPED_BINDING",
+      "pointer": "/nodes/1/flow/nodes/0/inputs/domain"
+    }
+  ],
+  "definition": {
+    "schema_version": "1.5.0",
+    "identity": {
+      "id": "batch-enrichment",
+      "version": "1"
+    },
+    "entry_point": "preflight",
+    "nodes": [
+      {
+        "name": "preflight",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "dedupe",
+            "metadata": null
+          },
+          {
+            "name": "quota",
+            "metadata": null
+          }
+        ]
+      },
+      {
+        "name": "enrich",
+        "metadata": null,
+        "kind": "map",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "batch-enrichment/enrich",
+            "version": "1"
+          },
+          "entry_point": "lookup",
+          "nodes": [
+            {
+              "name": "lookup",
+              "metadata": null
+            }
+          ],
+          "edges": []
+        },
+        "join": {
+          "policy": "all",
+          "count": null,
+          "condition": null,
+          "partial": "keep_succeeded"
+        }
+      },
+      {
+        "name": "write_report",
+        "metadata": null,
+        "kind": "subgraph",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "report-writer",
+            "version": "2"
+          },
+          "entry_point": "render",
+          "nodes": [
+            {
+              "name": "render",
+              "metadata": null
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "wait_for_ack",
+        "metadata": null,
+        "kind": "wait",
+        "wait": {
+          "kind": "event",
+          "event_type": "report.acknowledged",
+          "delay_ms": null,
+          "timeout_ms": 259200000
+        }
+      },
+      {
+        "name": "remind",
+        "metadata": null
+      },
+      {
+        "name": "done",
+        "metadata": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "preflight",
+        "to": "enrich",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "enrich",
+        "to": "write_report",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "write_report",
+        "to": "wait_for_ack",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "wait_for_ack",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "remind",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "wait_for_ack",
+        "to": "remind",
+        "guarded": true,
+        "condition": "on_timeout"
+      }
+    ]
+  }
+}

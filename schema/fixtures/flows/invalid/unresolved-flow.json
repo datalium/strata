@@ -1,0 +1,148 @@
+{
+  "description": "The resolver knows `report-writer` version 2 and `broken` version 1. Version 3 doesn't resolve, so the node's `result` isn't checked; its `inputs` paths, read against the parent's state, still are. `broken` resolves but fails its own check, so it is reported once, at the `ref`.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "resolver": [
+    {
+      "schema_version": "1.0.0",
+      "id": "report-writer",
+      "version": "2",
+      "state": {
+        "type": "object",
+        "required": [
+          "batch_id"
+        ],
+        "properties": {
+          "batch_id": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "nodes": [
+        {
+          "name": "write",
+          "type": "strata.pass"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "schema_version": "1.0.0",
+      "id": "broken",
+      "version": "1",
+      "state": {
+        "type": "object"
+      },
+      "nodes": [
+        {
+          "name": "x",
+          "type": "acme.nope.missing"
+        }
+      ],
+      "edges": []
+    }
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "batch_id"
+      ],
+      "properties": {
+        "batch_id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "r2": {
+          "type": "string"
+        },
+        "r3": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "write",
+        "kind": "subflow",
+        "flow": {
+          "ref": {
+            "id": "report-writer",
+            "version": "2"
+          }
+        },
+        "inputs": {
+          "batch_id": {
+            "path": "batch_id"
+          }
+        },
+        "output": "url",
+        "result": "url"
+      },
+      {
+        "name": "write3",
+        "kind": "subflow",
+        "flow": {
+          "ref": {
+            "id": "report-writer",
+            "version": "3"
+          }
+        },
+        "inputs": {
+          "batch_id": {
+            "path": "batch_idd"
+          }
+        },
+        "output": "r2",
+        "result": "nope"
+      },
+      {
+        "name": "broken",
+        "kind": "subflow",
+        "flow": {
+          "ref": {
+            "id": "broken",
+            "version": "1"
+          }
+        },
+        "output": "r3",
+        "result": "x"
+      }
+    ],
+    "edges": [
+      {
+        "from": "write",
+        "to": "write3"
+      },
+      {
+        "from": "write3",
+        "to": "broken"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_UNRESOLVED_FLOW",
+      "pointer": "/nodes/1/flow/ref"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/1/inputs/batch_id/path"
+    },
+    {
+      "code": "STRATA_ERR_UNRESOLVED_FLOW",
+      "pointer": "/nodes/2/flow/ref"
+    }
+  ]
+}

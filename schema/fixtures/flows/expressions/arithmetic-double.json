@@ -1,0 +1,29 @@
+{
+  "description": "Double arithmetic: IEEE 754, no implicit conversion, no %. Results that aren't finite are tested through comparisons, since JSON can't hold them (§3.7 \"Double arithmetic\").",
+  "cases": [
+    {"name": "add", "expr": "1.5 + 2.25", "result": 3.75},
+    {"name": "add-inexact", "expr": "0.1 + 0.2", "result": 0.30000000000000004},
+    {"name": "add-inexact-not-equal", "expr": "0.1 + 0.2 == 0.3", "result": false},
+    {"name": "subtract", "expr": "1.0 - 3.0", "result": -2.0},
+    {"name": "multiply", "expr": "1.5 * 2.0", "result": 3.0},
+    {"name": "divide", "expr": "1.0 / 4.0", "result": 0.25},
+    {"name": "divide-repeating", "expr": "1.0 / 3.0", "result": 0.3333333333333333},
+    {"name": "negate", "expr": "-state.d", "state": {"d": 1.5}, "result": -1.5},
+    {"name": "convert-then-add", "expr": "double(1) + 1.5", "result": 2.5},
+    {"name": "divide-by-zero-is-infinity", "expr": "1.0 / 0.0 > 1.7976931348623157e308", "result": true},
+    {"name": "infinity-equals-infinity", "expr": "1.0 / 0.0 == 2.0 / 0.0", "result": true},
+    {"name": "divide-negative-by-zero", "expr": "-1.0 / 0.0 < -1.7976931348623157e308", "result": true},
+    {"name": "divide-by-negative-zero", "expr": "1.0 / -0.0 < 0.0", "result": true, "note": "-0.0 is a literal: negative zero"},
+    {"name": "nan-not-equal-to-itself", "expr": "0.0 / 0.0 == 0.0 / 0.0", "result": false},
+    {"name": "nan-not-equal-is-true", "expr": "0.0 / 0.0 != 0.0 / 0.0", "result": true},
+    {"name": "infinity-minus-infinity-is-nan", "expr": "(1.0 / 0.0 - 1.0 / 0.0) != (1.0 / 0.0 - 1.0 / 0.0)", "result": true},
+    {"name": "overflow-to-infinity", "expr": "1.7976931348623157e308 * 10.0 == 1.0 / 0.0", "result": true, "note": "no overflow error for doubles"},
+    {"name": "underflow-to-zero", "expr": "5e-324 / 2.0 == 0.0", "result": true},
+    {"name": "negative-zero-equals-zero", "expr": "-0.0 == 0.0", "result": true},
+    {"name": "max-double", "expr": "1.7976931348623157e308", "result": 1.7976931348623157e+308},
+    {"name": "min-subnormal", "expr": "5e-324", "result": 5e-324},
+    {"name": "modulo", "expr": "1.5 % 1.0", "error": "no_matching_overload"},
+    {"name": "double-plus-string", "expr": "1.5 + 'a'", "error": "no_matching_overload"},
+    {"name": "double-plus-null", "expr": "1.5 + null", "error": "no_matching_overload"}
+  ]
+}

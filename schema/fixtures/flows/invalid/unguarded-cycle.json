@@ -1,0 +1,103 @@
+{
+  "description": "Unguarded cycles are reported at each edge that closes one, as the engine's Tarjan walk finds them: `c -> b` and the self-loop `c -> c`. `d -> a` has a `when`, so it is guarded. `g -> a` has no `when`, but it leaves a parallel group after an edge with one, so it is built guarded (§3.5) and closes no unguarded cycle.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "a",
+        "type": "strata.pass"
+      },
+      {
+        "name": "b",
+        "type": "strata.pass"
+      },
+      {
+        "name": "c",
+        "type": "strata.pass"
+      },
+      {
+        "name": "d",
+        "type": "strata.pass"
+      },
+      {
+        "name": "out",
+        "type": "strata.pass"
+      },
+      {
+        "name": "g",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "x",
+            "type": "strata.pass"
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "a",
+        "to": "b"
+      },
+      {
+        "from": "b",
+        "to": "c"
+      },
+      {
+        "from": "c",
+        "to": "b"
+      },
+      {
+        "from": "c",
+        "to": "out"
+      },
+      {
+        "from": "c",
+        "to": "c"
+      },
+      {
+        "from": "a",
+        "to": "d"
+      },
+      {
+        "from": "d",
+        "to": "a",
+        "when": "state.retry"
+      },
+      {
+        "from": "d",
+        "to": "out"
+      },
+      {
+        "from": "a",
+        "to": "g"
+      },
+      {
+        "from": "g",
+        "to": "out",
+        "when": "state.done"
+      },
+      {
+        "from": "g",
+        "to": "a"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_UNGUARDED_CYCLE",
+      "pointer": "/edges/2"
+    },
+    {
+      "code": "STRATA_ERR_UNGUARDED_CYCLE",
+      "pointer": "/edges/4"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "description": "properties, required and additionalProperties, with each failure at its own pointer (§4.2 \"What a failed check reports\").",
+  "cases": [
+    {"name": "property-pass", "schema": {"properties": {"a": {"type": "integer"}}}, "value": {"a": 1}, "failures": []},
+    {"name": "property-fail", "schema": {"properties": {"a": {"type": "integer"}}}, "value": {"a": "x"}, "failures": [{"instance": "/a", "keyword": "type", "schema": "/properties/a/type"}]},
+    {"name": "property-optional-missing", "schema": {"properties": {"a": {"type": "integer"}}}, "value": {}, "failures": []},
+    {"name": "property-other-allowed", "schema": {"properties": {"a": {"type": "integer"}}}, "value": {"b": "x"}, "failures": []},
+    {"name": "required-pass", "schema": {"required": ["a"]}, "value": {"a": 0}, "failures": []},
+    {"name": "required-null-counts", "schema": {"required": ["a"]}, "value": {"a": null}, "failures": []},
+    {"name": "required-missing-each", "schema": {"required": ["b", "a"]}, "value": {}, "failures": [{"instance": "/a", "keyword": "required", "schema": "/required"}, {"instance": "/b", "keyword": "required", "schema": "/required"}], "note": "one failure per missing property, at its own location"},
+    {"name": "required-ignores-non-object", "schema": {"required": ["a"]}, "value": "x", "failures": []},
+    {"name": "required-nested", "schema": {"properties": {"a": {"required": ["b"]}}}, "value": {"a": {}}, "failures": [{"instance": "/a/b", "keyword": "required", "schema": "/properties/a/required"}]},
+    {"name": "required-escaped-keys", "schema": {"required": ["m~n", "a/b"]}, "value": {}, "failures": [{"instance": "/a~1b", "keyword": "required", "schema": "/required"}, {"instance": "/m~0n", "keyword": "required", "schema": "/required"}], "note": "RFC 6901 escapes; sorted by the unescaped keys"},
+    {"name": "required-empty-key", "schema": {"required": [""]}, "value": {}, "failures": [{"instance": "/", "keyword": "required", "schema": "/required"}]},
+    {"name": "required-non-ascii-key", "schema": {"required": ["é"]}, "value": {}, "failures": [{"instance": "/é", "keyword": "required", "schema": "/required"}]},
+    {"name": "closed-pass", "schema": {"properties": {"a": {}}, "additionalProperties": false}, "value": {"a": 1}, "failures": []},
+    {"name": "closed-extra-each", "schema": {"properties": {"a": {}}, "additionalProperties": false}, "value": {"c": 3, "a": 1, "b": 2}, "failures": [{"instance": "/b", "keyword": "additionalProperties", "schema": "/additionalProperties"}, {"instance": "/c", "keyword": "additionalProperties", "schema": "/additionalProperties"}]},
+    {"name": "closed-no-properties", "schema": {"additionalProperties": false}, "value": {}, "failures": []},
+    {"name": "open-explicit", "schema": {"properties": {"a": {}}, "additionalProperties": true}, "value": {"b": 1}, "failures": []},
+    {"name": "object-keys-code-point-order", "schema": {"properties": {"10": {"type": "string"}, "2": {"type": "string"}}}, "value": {"2": 0, "10": 0}, "failures": [{"instance": "/10", "keyword": "type", "schema": "/properties/10/type"}, {"instance": "/2", "keyword": "type", "schema": "/properties/2/type"}], "note": "object keys compare by code point, even when they look like numbers"},
+    {"name": "map-pass", "schema": {"additionalProperties": {"type": "string"}}, "value": {"a": "x", "b": "y"}, "failures": []},
+    {"name": "map-empty", "schema": {"additionalProperties": {"type": "string"}}, "value": {}, "failures": []},
+    {"name": "map-fail-each", "schema": {"additionalProperties": {"type": "string"}}, "value": {"c": true, "a": "x", "b": 1}, "failures": [{"instance": "/b", "keyword": "type", "schema": "/additionalProperties/type"}, {"instance": "/c", "keyword": "type", "schema": "/additionalProperties/type"}], "note": "additionalProperties never fails itself; its schema fails, at each property"},
+    {"name": "map-beside-properties", "schema": {"properties": {"n": {"type": "integer"}}, "additionalProperties": {"type": "string"}}, "value": {"n": "x", "s": 2}, "failures": [{"instance": "/n", "keyword": "type", "schema": "/properties/n/type"}, {"instance": "/s", "keyword": "type", "schema": "/additionalProperties/type"}], "note": "a declared property is checked against properties only"},
+    {"name": "map-nested-failure", "schema": {"additionalProperties": {"type": "object", "required": ["id"]}}, "value": {"a": {}}, "failures": [{"instance": "/a/id", "keyword": "required", "schema": "/additionalProperties/required"}]},
+    {"name": "map-constraints", "schema": {"additionalProperties": {"type": "string", "minLength": 1}}, "value": {"a": "", "b": "x"}, "failures": [{"instance": "/a", "keyword": "minLength", "schema": "/additionalProperties/minLength"}]},
+    {"name": "map-integer-written", "schema": {"additionalProperties": {"type": "integer"}}, "value": {"a": 1.0}, "failures": [], "written": {"a": 1}, "note": "the write rule applies inside a map"},
+    {"name": "map-dyn-values", "schema": {"additionalProperties": {}}, "value": {"a": 1, "b": "x"}, "failures": []},
+    {"name": "map-ignores-non-object", "schema": {"additionalProperties": {"type": "string"}}, "value": [1], "failures": []}
+  ]
+}

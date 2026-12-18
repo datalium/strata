@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.tool",
+  "title": "Tool",
+  "description": "Calls one registered tool by name (FR-TC-06, FR-TC-07). Its inputs are its tool's parameters, so this manifest lists none: the check takes them from the tool (SPEC-007 §3.6). Its output is the tool's result, dyn unless output_schema gives its schema.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "tool"
+    ],
+    "properties": {
+      "tool": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The name of a tool in the catalog."
+      },
+      "output_schema": {
+        "type": "object"
+      }
+    }
+  },
+  "inputs": {},
+  "output": {
+    "from_config": "output_schema"
+  },
+  "streams": false
+}

@@ -1,0 +1,29 @@
+{
+  "description": "How a JSON state becomes CEL values (§3.7 \"Values\", §7 \"Numbers\"): int or double by how the number is written, the 64-bit edges, strings, lists, maps and null.",
+  "cases": [
+    {"name": "int-from-plain-number", "expr": "state.n + 1", "state": {"n": 3}, "result": 4},
+    {"name": "double-from-point", "expr": "state.d + 1", "state": {"d": 3.0}, "error": "no_matching_overload", "note": "3.0 is a double; no implicit conversion"},
+    {"name": "double-from-point-adds-double", "expr": "state.d + 1.0", "state": {"d": 3.0}, "result": 4.0},
+    {"name": "double-from-exponent", "expr": "state.d + 1", "state": {"d": 1e+20}, "error": "no_matching_overload", "note": "written 1e+20: an exponent makes a double, even with no fraction"},
+    {"name": "int-max", "expr": "state.n", "state": {"n": 9223372036854775807}, "result": 9223372036854775807},
+    {"name": "int-max-plus-one-overflows", "expr": "state.n + 1", "state": {"n": 9223372036854775807}, "error": "overflow"},
+    {"name": "int-min", "expr": "state.n", "state": {"n": -9223372036854775808}, "result": -9223372036854775808},
+    {"name": "int-min-minus-one-overflows", "expr": "state.n - 1", "state": {"n": -9223372036854775808}, "error": "overflow"},
+    {"name": "past-int-max-is-double", "expr": "state.n + 1", "state": {"n": 9223372036854775808}, "error": "no_matching_overload", "note": "written without . or e but outside 64 bits: a double"},
+    {"name": "past-int-max-double-value", "expr": "state.n == 9223372036854775808.0", "state": {"n": 9223372036854775808}, "result": true},
+    {"name": "past-int-min-is-double", "expr": "state.n - 1", "state": {"n": -9223372036854775809}, "error": "no_matching_overload"},
+    {"name": "big-integer-text-is-double", "expr": "state.n == 1e20", "state": {"n": 100000000000000000000}, "result": true},
+    {"name": "double-negative-zero", "expr": "state.d == 0.0", "state": {"d": -0.0}, "result": true},
+    {"name": "string", "expr": "state.s", "state": {"s": "héllo"}, "result": "héllo"},
+    {"name": "bool", "expr": "state.b", "state": {"b": true}, "result": true},
+    {"name": "null", "expr": "state.z == null", "state": {"z": null}, "result": true},
+    {"name": "null-value", "expr": "state.z", "state": {"z": null}, "result": null},
+    {"name": "list-keeps-int-and-double", "expr": "state.l[0] + 1", "state": {"l": [1, 2.0]}, "result": 2},
+    {"name": "list-double-element", "expr": "state.l[1] + 1", "state": {"l": [1, 2.0]}, "error": "no_matching_overload"},
+    {"name": "map", "expr": "state.m", "state": {"m": {"a": 1, "b": [true, null]}}, "result": {"a": 1, "b": [true, null]}},
+    {"name": "whole-state", "expr": "state", "state": {"a": 1}, "result": {"a": 1}},
+    {"name": "empty-state", "expr": "state", "result": {}},
+    {"name": "size-of-state", "expr": "size(state)", "state": {"a": 1, "b": 2}, "result": 2},
+    {"name": "nested-number-kinds", "expr": "state.m.i + 1 == 2 && state.m.d + 1.0 == 2.5", "state": {"m": {"i": 1, "d": 1.5}}, "result": true}
+  ]
+}

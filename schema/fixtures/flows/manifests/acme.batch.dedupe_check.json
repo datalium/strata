@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "type": "acme.batch.dedupe_check",
+  "title": "Dedupe check",
+  "description": "Checks that a batch hasn't been processed before. A branch of the batch-enrichment fixture's preflight group.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "inputs": {
+    "batch": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required_inputs": [
+    "batch"
+  ],
+  "output": {
+    "type": "boolean"
+  },
+  "streams": false
+}

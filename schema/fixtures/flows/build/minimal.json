@@ -1,0 +1,36 @@
+{
+  "description": "The smallest flow. Every level of a built flow has an identity, so it is schema_version 1.5.0 (1.6.0 with an approval). A flow without a version has a null identity version.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [],
+  "definition": {
+    "schema_version": "1.5.0",
+    "identity": {
+      "id": "minimal",
+      "version": null
+    },
+    "entry_point": "only",
+    "nodes": [
+      {
+        "name": "only",
+        "metadata": null
+      }
+    ],
+    "edges": []
+  }
+}

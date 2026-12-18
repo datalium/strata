@@ -1,0 +1,170 @@
+{
+  "description": "Typed nodes' bindings and outputs that don't fit. A nullable path fits an input with a `default` (`language`), not one without (`text`). A `value` has its literal's type and a `template` is a string. `strata.pass` writes `null`, which fits only a nullable place. The agent's output is its config's `output_schema`.",
+  "catalog": [
+    "acme.crm.lookup",
+    "acme.text.summarize",
+    "strata.agent",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "count"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tier": {
+          "type": "string"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "integer"
+        },
+        "nothing": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookup",
+        "inputs": {
+          "customer_id": {
+            "path": "count"
+          }
+        },
+        "output": "flag"
+      },
+      {
+        "name": "sum",
+        "type": "acme.text.summarize",
+        "inputs": {
+          "text": {
+            "path": "text"
+          },
+          "language": {
+            "path": "note"
+          }
+        },
+        "output": "summary"
+      },
+      {
+        "name": "sum2",
+        "type": "acme.text.summarize",
+        "inputs": {
+          "text": {
+            "value": 5
+          },
+          "language": {
+            "template": "en"
+          }
+        },
+        "output": "tier"
+      },
+      {
+        "name": "ask",
+        "type": "strata.agent",
+        "config": {
+          "model": "m",
+          "output_schema": {
+            "type": "object"
+          }
+        },
+        "inputs": {
+          "prompt": {
+            "value": {
+              "a": 1
+            }
+          }
+        },
+        "output": "nothing"
+      },
+      {
+        "name": "skip",
+        "type": "strata.pass",
+        "output": "nothing"
+      },
+      {
+        "name": "ok",
+        "type": "strata.pass",
+        "output": "note"
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "sum"
+      },
+      {
+        "from": "sum",
+        "to": "sum2"
+      },
+      {
+        "from": "sum2",
+        "to": "ask"
+      },
+      {
+        "from": "ask",
+        "to": "skip"
+      },
+      {
+        "from": "skip",
+        "to": "ok"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/inputs/customer_id"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/inputs/text"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/2/inputs/text"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/3/inputs/prompt"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/3/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/4/output"
+    }
+  ]
+}

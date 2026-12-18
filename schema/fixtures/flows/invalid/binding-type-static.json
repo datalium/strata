@@ -1,0 +1,251 @@
+{
+  "description": "Static bindings (a map's `items` and `inputs`, a sub-flow's `inputs`) need a `value`, or a path whose every step is required and non-null. A map's `items` must also name an array.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "batch",
+        "tags",
+        "owner",
+        "settings"
+      ],
+      "properties": {
+        "batch": {
+          "type": "object",
+          "required": [
+            "rows"
+          ],
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "extra": {
+              "type": "array"
+            }
+          }
+        },
+        "tags": {
+          "type": "string"
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "region": {
+              "type": "string"
+            }
+          }
+        },
+        "maybe": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "out1": {
+          "type": "array"
+        },
+        "out2": {
+          "type": "array"
+        },
+        "out3": {
+          "type": "array"
+        },
+        "out4": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "a",
+        "kind": "map",
+        "items": {
+          "path": "batch.rows"
+        },
+        "inputs": {
+          "who": {
+            "path": "owner"
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "out1"
+      },
+      {
+        "name": "b",
+        "kind": "map",
+        "items": {
+          "path": "maybe"
+        },
+        "inputs": {
+          "region": {
+            "path": "settings.region"
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "out2"
+      },
+      {
+        "name": "c",
+        "kind": "map",
+        "items": {
+          "path": "tags"
+        },
+        "flow": {
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "out3"
+      },
+      {
+        "name": "d",
+        "kind": "map",
+        "items": {
+          "path": "batch.extra"
+        },
+        "flow": {
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "out4"
+      },
+      {
+        "name": "e",
+        "kind": "subflow",
+        "inputs": {
+          "who": {
+            "path": "owner"
+          },
+          "n": {
+            "value": 3
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "n": {
+                "type": "integer"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "a",
+        "to": "b"
+      },
+      {
+        "from": "b",
+        "to": "c"
+      },
+      {
+        "from": "c",
+        "to": "d"
+      },
+      {
+        "from": "d",
+        "to": "e"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/inputs/who"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/inputs/region"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/items"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/2/items"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/3/items"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/4/inputs/who"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "description": "minimum, maximum, exclusiveMinimum and exclusiveMaximum, compared by exact value (§4.2 \"Numbers compare by exact value\").",
+  "cases": [
+    {"name": "minimum-equal", "schema": {"minimum": 1}, "value": 1, "failures": []},
+    {"name": "minimum-equal-double", "schema": {"minimum": 1}, "value": 1.0, "failures": []},
+    {"name": "minimum-below", "schema": {"minimum": 1}, "value": 0, "failures": [{"instance": "", "keyword": "minimum", "schema": "/minimum"}]},
+    {"name": "minimum-below-fraction", "schema": {"minimum": 1}, "value": 0.5, "failures": [{"instance": "", "keyword": "minimum", "schema": "/minimum"}]},
+    {"name": "maximum-equal", "schema": {"maximum": 10}, "value": 10, "failures": []},
+    {"name": "maximum-above", "schema": {"maximum": 10}, "value": 10.5, "failures": [{"instance": "", "keyword": "maximum", "schema": "/maximum"}]},
+    {"name": "exclusive-minimum-equal", "schema": {"exclusiveMinimum": 0}, "value": 0, "failures": [{"instance": "", "keyword": "exclusiveMinimum", "schema": "/exclusiveMinimum"}]},
+    {"name": "exclusive-minimum-negative-zero", "schema": {"exclusiveMinimum": 0}, "value": -0.0, "failures": [{"instance": "", "keyword": "exclusiveMinimum", "schema": "/exclusiveMinimum"}]},
+    {"name": "exclusive-minimum-above", "schema": {"exclusiveMinimum": 0}, "value": 0.001, "failures": []},
+    {"name": "exclusive-maximum-equal", "schema": {"exclusiveMaximum": 1}, "value": 1, "failures": [{"instance": "", "keyword": "exclusiveMaximum", "schema": "/exclusiveMaximum"}]},
+    {"name": "exclusive-maximum-below", "schema": {"exclusiveMaximum": 1}, "value": 0.999, "failures": []},
+    {"name": "same-double", "schema": {"maximum": 0.1}, "value": 0.1, "failures": []},
+    {"name": "exact-past-2-53", "schema": {"type": "integer", "maximum": 9007199254740992}, "value": 9007199254740993, "failures": [{"instance": "", "keyword": "maximum", "schema": "/maximum"}], "note": "as doubles both are 2^53"},
+    {"name": "exact-past-2-53-double-bound", "schema": {"maximum": 9007199254740992.0}, "value": 9007199254740993, "failures": [{"instance": "", "keyword": "maximum", "schema": "/maximum"}]},
+    {"name": "exact-near-max", "schema": {"minimum": 9223372036854775807}, "value": 9223372036854775806, "failures": [{"instance": "", "keyword": "minimum", "schema": "/minimum"}]},
+    {"name": "exact-2-63-above-max", "schema": {"maximum": 9223372036854775807}, "value": 9223372036854775808, "failures": [{"instance": "", "keyword": "maximum", "schema": "/maximum"}], "note": "the value is the double 2^63; rounding the bound to a double would pass it"},
+    {"name": "exact-min-double", "schema": {"minimum": -9223372036854775808}, "value": -9.223372036854776e+18, "failures": []},
+    {"name": "bound-ignores-string", "schema": {"minimum": 5}, "value": "a", "failures": []},
+    {"name": "bound-ignores-null", "schema": {"maximum": 5}, "value": null, "failures": []},
+    {"name": "type-and-bound-both-fail", "schema": {"type": "integer", "minimum": 5}, "value": 1.5, "failures": [{"instance": "", "keyword": "minimum", "schema": "/minimum"}, {"instance": "", "keyword": "type", "schema": "/type"}], "note": "keywords sorted by code point"},
+    {"name": "type-fails-bound-skipped", "schema": {"type": "integer", "minimum": 5}, "value": "a", "failures": [{"instance": "", "keyword": "type", "schema": "/type"}]}
+  ]
+}
