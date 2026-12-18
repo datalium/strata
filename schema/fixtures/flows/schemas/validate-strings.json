@@ -1,0 +1,19 @@
+{
+  "description": "minLength and maxLength in Unicode code points; format and the annotations never check (§4.2).",
+  "cases": [
+    {"name": "min-length-code-points", "schema": {"minLength": 2}, "value": "é😀", "failures": [], "note": "2 code points; 3 UTF-16 units"},
+    {"name": "min-length-astral-short", "schema": {"minLength": 2}, "value": "😀", "failures": [{"instance": "", "keyword": "minLength", "schema": "/minLength"}], "note": "1 code point, though 2 UTF-16 units and 4 bytes"},
+    {"name": "max-length-astral", "schema": {"maxLength": 1}, "value": "😀", "failures": []},
+    {"name": "max-length-past", "schema": {"maxLength": 1}, "value": "é😀", "failures": [{"instance": "", "keyword": "maxLength", "schema": "/maxLength"}]},
+    {"name": "max-length-decomposed", "schema": {"maxLength": 2}, "value": "éx", "failures": [{"instance": "", "keyword": "maxLength", "schema": "/maxLength"}], "note": "3 code points: no normalisation"},
+    {"name": "min-length-zero-empty", "schema": {"minLength": 0}, "value": "", "failures": []},
+    {"name": "max-length-zero-empty", "schema": {"maxLength": 0}, "value": "", "failures": []},
+    {"name": "min-length-whole-double", "schema": {"minLength": 1.0}, "value": "", "failures": [{"instance": "", "keyword": "minLength", "schema": "/minLength"}], "note": "1.0 is accepted as the integer 1"},
+    {"name": "length-ignores-number", "schema": {"minLength": 3}, "value": 1, "failures": []},
+    {"name": "format-email-not-checked", "schema": {"type": "string", "format": "email"}, "value": "not an email", "failures": []},
+    {"name": "format-date-time-not-checked", "schema": {"type": "string", "format": "date-time"}, "value": "x", "failures": []},
+    {"name": "annotations-ignored", "schema": {"type": "string", "title": "T", "description": "D", "examples": [1], "$comment": "c", "default": 5}, "value": "a", "failures": []},
+    {"name": "schema-uri-accepted", "schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "string"}, "value": "a", "failures": []},
+    {"name": "length-and-enum", "schema": {"type": "string", "maxLength": 3, "enum": ["abcd"]}, "value": "abcd", "failures": [{"instance": "", "keyword": "maxLength", "schema": "/maxLength"}]}
+  ]
+}

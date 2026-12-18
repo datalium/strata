@@ -42,6 +42,7 @@ A change to one engine's test comes with the same change to its twin, in the sam
 | `scheduler/` | Admission, priorities, reservations, tenant limits, shedding | `scheduler.rs`, `RunSchedulerTests.cs` |
 | `memory/`, `ai/`, `tools/`, `mcp/`, `cloud/` | Long-term memory, agents and model routes, tool argument errors, the MCP client, the Cloud store's wire | the matching tests in each crate and folder |
 | `cross-engine/` | The cross-engine test's scenario (below) | `cross_engine.rs` (memory crate and CLI), `CrossEngineTests.cs` |
+| `flows/` | Flow files ([STRATA-SPEC-007](design/Arch-Specs/STRATA-SPEC-007.md)): what the checks report, what a built flow exports, expressions and the JSON Schema subset | Nothing yet. The flows layer isn't built; its tests will run every one in both engines |
 
 **A new wire version comes with a fixture.** A new field in a record gets a new minor `schema_version`, a new fixture, and the same change in both engines in the same pull request, and both engines must read the new version explicitly ([STRATA-SPEC-005](design/Arch-Specs/STRATA-SPEC-005.md), "Versioning Rules"; [schema/README.md](schema/README.md), "Adding or changing a record"). If it changes what a store leaves in a database, it also gets a case in `cross-engine/scenario.json`.
 

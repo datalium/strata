@@ -1,0 +1,370 @@
+{
+  "description": "Parallel groups and maps. Branches keep their order and metadata. A join is exported only when it isn't the default (all, fail_group), whether the default is written or left out. A first_matching join's condition is its when, as written. Concurrency, timeouts, cancel_siblings_on_failure and a map's item limit aren't exported.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "joins",
+    "version": "2",
+    "state": {
+      "type": "object",
+      "required": [
+        "regions"
+      ],
+      "properties": {
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "region_results": {
+          "type": "array"
+        },
+        "found": {
+          "type": "boolean"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "fan_default",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "x",
+            "type": "strata.pass",
+            "metadata": {
+              "team": "ops"
+            }
+          },
+          {
+            "name": "y",
+            "type": "strata.pass"
+          }
+        ],
+        "concurrency": 2,
+        "branch_timeout_ms": 1000,
+        "cancel_siblings_on_failure": false
+      },
+      {
+        "name": "fan_all",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "p",
+            "type": "strata.pass"
+          },
+          {
+            "name": "q",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "all",
+          "partial": "fail_group"
+        }
+      },
+      {
+        "name": "fan_quorum",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "r",
+            "type": "strata.pass"
+          },
+          {
+            "name": "s",
+            "type": "strata.pass"
+          },
+          {
+            "name": "t",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "quorum",
+          "count": 2
+        }
+      },
+      {
+        "name": "fan_first",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "u",
+            "type": "strata.pass"
+          },
+          {
+            "name": "v",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "first_matching",
+          "when": "state.found == true"
+        },
+        "metadata": {
+          "stage": "search"
+        }
+      },
+      {
+        "name": "fan_keep",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "w",
+            "type": "strata.pass"
+          },
+          {
+            "name": "z",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "all",
+          "partial": "keep_succeeded"
+        }
+      },
+      {
+        "name": "per_region",
+        "kind": "map",
+        "items": {
+          "path": "regions"
+        },
+        "flow": {
+          "state": {
+            "type": "object"
+          },
+          "nodes": [
+            {
+              "name": "probe",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "region_results",
+        "join": {
+          "policy": "quorum",
+          "count": 5,
+          "partial": "keep_succeeded"
+        },
+        "concurrency": 4,
+        "max_items": 100,
+        "item_timeout_ms": 5000
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "fan_default",
+        "to": "fan_all"
+      },
+      {
+        "from": "fan_all",
+        "to": "fan_quorum"
+      },
+      {
+        "from": "fan_quorum",
+        "to": "fan_first"
+      },
+      {
+        "from": "fan_first",
+        "to": "fan_keep"
+      },
+      {
+        "from": "fan_keep",
+        "to": "per_region"
+      },
+      {
+        "from": "per_region",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [],
+  "definition": {
+    "schema_version": "1.5.0",
+    "identity": {
+      "id": "joins",
+      "version": "2"
+    },
+    "entry_point": "fan_default",
+    "nodes": [
+      {
+        "name": "fan_default",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "x",
+            "metadata": {
+              "team": "ops"
+            }
+          },
+          {
+            "name": "y",
+            "metadata": null
+          }
+        ]
+      },
+      {
+        "name": "fan_all",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "p",
+            "metadata": null
+          },
+          {
+            "name": "q",
+            "metadata": null
+          }
+        ]
+      },
+      {
+        "name": "fan_quorum",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "r",
+            "metadata": null
+          },
+          {
+            "name": "s",
+            "metadata": null
+          },
+          {
+            "name": "t",
+            "metadata": null
+          }
+        ],
+        "join": {
+          "policy": "quorum",
+          "count": 2,
+          "condition": null,
+          "partial": "fail_group"
+        }
+      },
+      {
+        "name": "fan_first",
+        "metadata": {
+          "stage": "search"
+        },
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "u",
+            "metadata": null
+          },
+          {
+            "name": "v",
+            "metadata": null
+          }
+        ],
+        "join": {
+          "policy": "first_matching",
+          "count": null,
+          "condition": "state.found == true",
+          "partial": "fail_group"
+        }
+      },
+      {
+        "name": "fan_keep",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "w",
+            "metadata": null
+          },
+          {
+            "name": "z",
+            "metadata": null
+          }
+        ],
+        "join": {
+          "policy": "all",
+          "count": null,
+          "condition": null,
+          "partial": "keep_succeeded"
+        }
+      },
+      {
+        "name": "per_region",
+        "metadata": null,
+        "kind": "map",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "joins/per_region",
+            "version": "2"
+          },
+          "entry_point": "probe",
+          "nodes": [
+            {
+              "name": "probe",
+              "metadata": null
+            }
+          ],
+          "edges": []
+        },
+        "join": {
+          "policy": "quorum",
+          "count": 5,
+          "condition": null,
+          "partial": "keep_succeeded"
+        }
+      },
+      {
+        "name": "done",
+        "metadata": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "fan_default",
+        "to": "fan_all",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "fan_all",
+        "to": "fan_quorum",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "fan_quorum",
+        "to": "fan_first",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "fan_first",
+        "to": "fan_keep",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "fan_keep",
+        "to": "per_region",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "per_region",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      }
+    ]
+  }
+}

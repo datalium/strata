@@ -1,0 +1,103 @@
+{
+  "description": "Paths in and around a map: `items` and `inputs` against the parent's state, `result` and the template's own paths against the template's. Because `items` fails, `item` is `dyn` in the template, so `item.domian` resolves.",
+  "catalog": [
+    "acme.company.enrich"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "companies",
+        "region"
+      ],
+      "properties": {
+        "companies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "domain"
+            ],
+            "properties": {
+              "domain": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "region": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "enrich",
+        "kind": "map",
+        "items": {
+          "path": "companys"
+        },
+        "inputs": {
+          "region": {
+            "path": "regoin"
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "object"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "lookup",
+              "type": "acme.company.enrich",
+              "inputs": {
+                "domain": {
+                  "path": "item.domian"
+                },
+                "region": {
+                  "path": "regon"
+                }
+              },
+              "output": "profile"
+            }
+          ],
+          "edges": []
+        },
+        "output": "results",
+        "result": "profil"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/flow/nodes/0/inputs/region/path"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/inputs/region/path"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/items/path"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/result"
+    }
+  ]
+}

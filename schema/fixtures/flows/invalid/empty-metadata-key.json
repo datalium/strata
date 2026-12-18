@@ -1,0 +1,26 @@
+{
+  "description": "A metadata key may not be empty: the engines' SetNodeMetadata refuses one. The pointer is the key, here the empty string, so it ends with /.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass",
+        "metadata": {
+          "": "x"
+        }
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/metadata/"
+    }
+  ]
+}

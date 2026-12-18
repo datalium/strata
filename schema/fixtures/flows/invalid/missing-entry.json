@@ -1,0 +1,53 @@
+{
+  "description": "The entry point names no node. As in the engine, that level then gets no other check-11 or check-12 diagnostic, and nor do the levels inside it: the dangling edge and the inline flow's orphan aren't reported.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "entry_point": "strat",
+    "nodes": [
+      {
+        "name": "start",
+        "type": "strata.pass"
+      },
+      {
+        "name": "sub",
+        "kind": "subflow",
+        "flow": {
+          "nodes": [
+            {
+              "name": "a",
+              "type": "strata.pass"
+            },
+            {
+              "name": "b",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "nowhere"
+      },
+      {
+        "from": "start",
+        "to": "sub"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_MISSING_ENTRY",
+      "pointer": "/entry_point"
+    }
+  ]
+}

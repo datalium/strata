@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.pass",
+  "title": "Pass",
+  "description": "Does nothing and returns null. For approval steps, joins and branch points. With an `output`, it writes null there.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "inputs": {},
+  "required_inputs": [],
+  "output": {
+    "type": "null"
+  },
+  "streams": false
+}

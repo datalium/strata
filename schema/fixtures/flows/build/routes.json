@@ -1,0 +1,371 @@
+{
+  "description": "Fallbacks, approvals and timeouts. They aren't edges in the flow file; the engine adds them after the edges: every on_failure edge in node order, then every on_reject edge, then every on_timeout edge. An approval carries interrupt, with its timeout or null, and puts its level at 1.6.0, inside a sub-flow too. Retries, timeouts and branch options aren't exported.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "routes",
+    "version": "1",
+    "state": {
+      "type": "object",
+      "properties": {
+        "draft": {
+          "type": "string"
+        }
+      }
+    },
+    "entry_point": "write",
+    "nodes": [
+      {
+        "name": "approve",
+        "type": "strata.pass",
+        "interrupt": {
+          "timeout_ms": 3600000,
+          "on_reject": "rejected",
+          "on_timeout": "escalate"
+        },
+        "metadata": {
+          "role": "legal"
+        }
+      },
+      {
+        "name": "write",
+        "type": "strata.pass",
+        "retry": {
+          "max_attempts": 3,
+          "backoff": {
+            "initial_ms": 100,
+            "max_ms": 1000
+          }
+        },
+        "fallback": "manual"
+      },
+      {
+        "name": "sign",
+        "type": "strata.pass",
+        "interrupt": {}
+      },
+      {
+        "name": "pack",
+        "kind": "subflow",
+        "flow": {
+          "state": {
+            "type": "object"
+          },
+          "nodes": [
+            {
+              "name": "prepare",
+              "type": "strata.pass",
+              "fallback": "patch"
+            },
+            {
+              "name": "confirm",
+              "type": "strata.pass",
+              "interrupt": {
+                "on_reject": "patch"
+              }
+            },
+            {
+              "name": "patch",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": [
+            {
+              "from": "prepare",
+              "to": "confirm"
+            }
+          ]
+        }
+      },
+      {
+        "name": "notify_all",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "email",
+            "type": "strata.pass"
+          }
+        ],
+        "timeout_ms": 30000,
+        "fallback": "manual"
+      },
+      {
+        "name": "ack",
+        "kind": "wait",
+        "wait": {
+          "event_type": "report.acknowledged",
+          "timeout_ms": 86400000,
+          "on_timeout": "escalate"
+        }
+      },
+      {
+        "name": "escalate",
+        "type": "strata.pass",
+        "fallback": "manual"
+      },
+      {
+        "name": "rejected",
+        "type": "strata.pass"
+      },
+      {
+        "name": "manual",
+        "type": "strata.pass"
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "write",
+        "to": "approve"
+      },
+      {
+        "from": "approve",
+        "to": "sign"
+      },
+      {
+        "from": "sign",
+        "to": "pack"
+      },
+      {
+        "from": "pack",
+        "to": "notify_all"
+      },
+      {
+        "from": "notify_all",
+        "to": "ack"
+      },
+      {
+        "from": "ack",
+        "to": "done"
+      },
+      {
+        "from": "escalate",
+        "to": "done"
+      },
+      {
+        "from": "rejected",
+        "to": "done"
+      },
+      {
+        "from": "manual",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [],
+  "definition": {
+    "schema_version": "1.6.0",
+    "identity": {
+      "id": "routes",
+      "version": "1"
+    },
+    "entry_point": "write",
+    "nodes": [
+      {
+        "name": "approve",
+        "metadata": {
+          "role": "legal"
+        },
+        "interrupt": {
+          "timeout_ms": 3600000
+        }
+      },
+      {
+        "name": "write",
+        "metadata": null
+      },
+      {
+        "name": "sign",
+        "metadata": null,
+        "interrupt": {
+          "timeout_ms": null
+        }
+      },
+      {
+        "name": "pack",
+        "metadata": null,
+        "kind": "subgraph",
+        "graph": {
+          "schema_version": "1.6.0",
+          "identity": {
+            "id": "routes/pack",
+            "version": "1"
+          },
+          "entry_point": "prepare",
+          "nodes": [
+            {
+              "name": "prepare",
+              "metadata": null
+            },
+            {
+              "name": "confirm",
+              "metadata": null,
+              "interrupt": {
+                "timeout_ms": null
+              }
+            },
+            {
+              "name": "patch",
+              "metadata": null
+            }
+          ],
+          "edges": [
+            {
+              "from": "prepare",
+              "to": "confirm",
+              "guarded": false,
+              "condition": null
+            },
+            {
+              "from": "prepare",
+              "to": "patch",
+              "guarded": true,
+              "condition": "on_failure"
+            },
+            {
+              "from": "confirm",
+              "to": "patch",
+              "guarded": true,
+              "condition": "on_reject"
+            }
+          ]
+        }
+      },
+      {
+        "name": "notify_all",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "email",
+            "metadata": null
+          }
+        ]
+      },
+      {
+        "name": "ack",
+        "metadata": null,
+        "kind": "wait",
+        "wait": {
+          "kind": "event",
+          "event_type": "report.acknowledged",
+          "delay_ms": null,
+          "timeout_ms": 86400000
+        }
+      },
+      {
+        "name": "escalate",
+        "metadata": null
+      },
+      {
+        "name": "rejected",
+        "metadata": null
+      },
+      {
+        "name": "manual",
+        "metadata": null
+      },
+      {
+        "name": "done",
+        "metadata": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "write",
+        "to": "approve",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "approve",
+        "to": "sign",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "sign",
+        "to": "pack",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "pack",
+        "to": "notify_all",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "notify_all",
+        "to": "ack",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "ack",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "escalate",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "rejected",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "manual",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "write",
+        "to": "manual",
+        "guarded": true,
+        "condition": "on_failure"
+      },
+      {
+        "from": "notify_all",
+        "to": "manual",
+        "guarded": true,
+        "condition": "on_failure"
+      },
+      {
+        "from": "escalate",
+        "to": "manual",
+        "guarded": true,
+        "condition": "on_failure"
+      },
+      {
+        "from": "approve",
+        "to": "rejected",
+        "guarded": true,
+        "condition": "on_reject"
+      },
+      {
+        "from": "approve",
+        "to": "escalate",
+        "guarded": true,
+        "condition": "on_timeout"
+      },
+      {
+        "from": "ack",
+        "to": "escalate",
+        "guarded": true,
+        "condition": "on_timeout"
+      }
+    ]
+  }
+}

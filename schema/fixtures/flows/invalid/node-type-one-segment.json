@@ -1,0 +1,23 @@
+{
+  "description": "A node type needs at least two dot-separated segments.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "pass"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/type"
+    }
+  ]
+}

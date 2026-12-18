@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.transform",
+  "title": "Transform",
+  "description": "Builds a JSON object from expressions (FR-XL-06): each field of `fields` is an expression on the state. Its output is dyn in 1.0, as an expr binding is.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "fields"
+    ],
+    "properties": {
+      "fields": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Output field → an expression on the state (SPEC-007 §3.7), as a string."
+      }
+    }
+  },
+  "inputs": {},
+  "output": null,
+  "streams": false
+}

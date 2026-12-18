@@ -1,0 +1,84 @@
+{
+  "description": "A required input not bound is reported at its own place in `inputs`, even with no `inputs` key. An input the type doesn't have is reported at its binding, and check 7 skips it. `customer` sorts before `customer_id`.",
+  "catalog": [
+    "acme.crm.lookup",
+    "acme.text.summarize",
+    "strata.agent"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookup",
+        "inputs": {
+          "customer": {
+            "path": "id"
+          }
+        }
+      },
+      {
+        "name": "summarize",
+        "type": "acme.text.summarize"
+      },
+      {
+        "name": "ask",
+        "type": "strata.agent",
+        "config": {
+          "model": "m"
+        },
+        "inputs": {
+          "prompt": {
+            "path": "text"
+          },
+          "temperature": {
+            "value": 0.2
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "summarize"
+      },
+      {
+        "from": "summarize",
+        "to": "ask"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/0/inputs/customer"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/0/inputs/customer_id"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/1/inputs/text"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/2/inputs/temperature"
+    }
+  ]
+}

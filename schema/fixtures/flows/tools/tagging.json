@@ -1,0 +1,24 @@
+[
+  {
+    "name": "tag_record",
+    "description": "Sets tags on a record. Its tags argument is a map: a Rust HashMap<String, String>, which StrataSchema describes as an object whose additionalProperties is the value's schema.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "record_id": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "record_id",
+        "tags"
+      ]
+    }
+  }
+]

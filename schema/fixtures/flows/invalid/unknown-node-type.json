@@ -1,0 +1,75 @@
+{
+  "description": "A type the catalog doesn't have, on a node and on a branch. The node has no signature, so its config, inputs and output aren't checked (checks 4, 5 and 7). Its paths still are (check 6).",
+  "catalog": [
+    "strata.pass",
+    "acme.crm.lookup"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "customer": {
+          "type": "string"
+        },
+        "tier": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookpu",
+        "config": {
+          "regoin": "eu"
+        },
+        "inputs": {
+          "customer_id": {
+            "value": 5
+          },
+          "extra": {
+            "path": "custmer"
+          }
+        },
+        "output": "tier"
+      },
+      {
+        "name": "group",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "a",
+            "type": "strata.pas",
+            "output": "customer"
+          },
+          {
+            "name": "b",
+            "type": "strata.pass"
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "group"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/0/inputs/extra/path"
+    },
+    {
+      "code": "STRATA_ERR_UNKNOWN_NODE_TYPE",
+      "pointer": "/nodes/0/type"
+    },
+    {
+      "code": "STRATA_ERR_UNKNOWN_NODE_TYPE",
+      "pointer": "/nodes/1/branches/0/type"
+    }
+  ]
+}

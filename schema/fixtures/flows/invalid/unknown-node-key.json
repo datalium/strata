@@ -1,0 +1,24 @@
+{
+  "description": "A misspelt key on a typed node: the pointer is the unknown key.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass",
+        "fallbak": "x"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/fallbak"
+    }
+  ]
+}

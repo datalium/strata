@@ -1,0 +1,36 @@
+{
+  "description": "A map's items must be a path binding in 1.0 (Q8): the pointer is the unknown key.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "expr": "state.rows"
+        },
+        "flow": {
+          "nodes": [
+            {
+              "name": "step",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "results"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/items/expr"
+    }
+  ]
+}

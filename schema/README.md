@@ -405,6 +405,15 @@ their edges however they like.
   events, and the output or the node's failure. Both engines replay every case
   through an agent in a graph run (`rust/strata-ai/tests/agent_cases.rs`,
   `AI/AgentCaseTests.cs`).
+- `schema/flow.schema.json`, `schema/node-type-manifest.schema.json` and
+  `schema/fixtures/flows/`
+  ([STRATA-SPEC-007](../design/Arch-Specs/STRATA-SPEC-007.md)) — the flow
+  file and the node-type manifest, version `1.0.0` of each, with diagnostic,
+  build, expression and schema fixtures and the built-in node types'
+  manifests. **Not built:** no engine reads or writes them in 1.0, and no test
+  runs the fixtures yet. The flows layer, in a 1.x minor release, runs every
+  one in both engines. `schema/fixtures/flows/README.md` describes each kind
+  of fixture.
 
 ## SQLite checkpoint log
 

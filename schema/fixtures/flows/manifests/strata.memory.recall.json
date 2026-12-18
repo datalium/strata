@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.memory.recall",
+  "title": "Recall memories",
+  "description": "The records of a namespace most similar to `text`, in the run's tenant, most similar first (FR-MP-11, FR-AI-04).",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "namespace"
+    ],
+    "properties": {
+      "namespace": {
+        "type": "string",
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 10
+      },
+      "min_similarity": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1
+      },
+      "metadata": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Only records with each of these metadata pairs, each value a string."
+      }
+    }
+  },
+  "inputs": {
+    "text": {
+      "type": "string"
+    }
+  },
+  "required_inputs": [
+    "text"
+  ],
+  "output": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "required": [
+        "id",
+        "similarity",
+        "text",
+        "content",
+        "metadata"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "similarity": {
+          "type": "number"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "content": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each value is a string."
+        }
+      }
+    }
+  },
+  "streams": false
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "type": "acme.crm.lookup",
+  "title": "CRM lookup",
+  "description": "Looks a customer up in the CRM and returns its tier. The example node type of STRATA-SPEC-007 §5.3 and §6.3.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "region": { "type": "string" } }
+  },
+  "inputs": {
+    "customer_id": { "type": "string", "minLength": 1 }
+  },
+  "required_inputs": ["customer_id"],
+  "output": {
+    "type": "object",
+    "properties": { "tier": { "type": "string" } }
+  },
+  "streams": false,
+  "metadata": { "category": "CRM" }
+}

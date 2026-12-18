@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "type": "acme.web.fetch",
+  "title": "Fetch a page",
+  "description": "Fetches a URL and returns what the server sent. Its output is dyn: checked only at run time.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "inputs": {
+    "url": {
+      "type": "string"
+    }
+  },
+  "required_inputs": [
+    "url"
+  ],
+  "output": null,
+  "streams": false
+}

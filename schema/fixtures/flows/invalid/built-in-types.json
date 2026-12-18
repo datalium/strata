@@ -1,0 +1,188 @@
+{
+  "description": "The built-in types' signatures. A strata.transform field is an expression (check 8, at the field) when the config passes check 4, and its output is dyn, so reading what it writes warns. strata.model without output_schema answers with a string. strata.http requires url, and its headers, a map of strings, fit a map of strings in the state. strata.memory.recall's limit is at most 1,000.",
+  "catalog": [
+    "strata.transform",
+    "strata.model",
+    "strata.http",
+    "strata.memory.recall",
+    "strata.memory.store",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "string"
+            }
+          }
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "integer"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "body": {}
+          }
+        },
+        "matches": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "shape",
+        "type": "strata.transform",
+        "config": {
+          "fields": {
+            "total": "string(state.n) +",
+            "ok": "state.n > 1"
+          }
+        },
+        "output": "summary"
+      },
+      {
+        "name": "bad_shape",
+        "type": "strata.transform",
+        "config": {
+          "fields": {
+            "x": 1
+          }
+        }
+      },
+      {
+        "name": "ask",
+        "type": "strata.model",
+        "config": {
+          "model": "default"
+        },
+        "inputs": {
+          "prompt": {
+            "path": "summary.total"
+          }
+        },
+        "output": "n"
+      },
+      {
+        "name": "fetch",
+        "type": "strata.http",
+        "config": {
+          "method": "POST",
+          "secret_headers": {
+            "Authorization": "API_TOKEN"
+          }
+        },
+        "inputs": {
+          "body": {
+            "path": "question"
+          }
+        },
+        "output": "response"
+      },
+      {
+        "name": "recall",
+        "type": "strata.memory.recall",
+        "config": {
+          "namespace": "faq",
+          "limit": 5000
+        },
+        "inputs": {
+          "text": {
+            "path": "question"
+          }
+        },
+        "output": "matches"
+      },
+      {
+        "name": "remember",
+        "type": "strata.memory.store",
+        "config": {
+          "namespace": "faq"
+        },
+        "inputs": {
+          "id": {
+            "value": "q1"
+          },
+          "text": {
+            "path": "question"
+          }
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "shape",
+        "to": "bad_shape"
+      },
+      {
+        "from": "bad_shape",
+        "to": "ask"
+      },
+      {
+        "from": "ask",
+        "to": "fetch"
+      },
+      {
+        "from": "fetch",
+        "to": "recall"
+      },
+      {
+        "from": "recall",
+        "to": "remember"
+      },
+      {
+        "from": "remember",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/nodes/0/config/fields/total"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/1/config/fields/x"
+    },
+    {
+      "code": "STRATA_WARN_UNTYPED_OUTPUT",
+      "pointer": "/nodes/2/inputs/prompt"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/2/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/3/inputs/url"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/4/config/limit"
+    }
+  ]
+}

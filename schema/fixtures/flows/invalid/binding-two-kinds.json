@@ -1,0 +1,29 @@
+{
+  "description": "A binding with two kinds: the pointer is the binding.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass",
+        "inputs": {
+          "x": {
+            "path": "a",
+            "expr": "state.a"
+          }
+        }
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/inputs/x"
+    }
+  ]
+}

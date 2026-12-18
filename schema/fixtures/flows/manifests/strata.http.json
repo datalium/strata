@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.http",
+  "title": "HTTP request",
+  "description": "One HTTP request. A 2xx response is the output; 408, 429, 5xx and a failed connection are transient failures, so the node's retry applies; any other status is a fatal failure. Secrets are named, never written: each secret header's value is the secret the host supplies.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "method": {
+        "type": "string",
+        "enum": [
+          "GET",
+          "HEAD",
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE"
+        ],
+        "default": "GET"
+      },
+      "secret_headers": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Header name → the name of a secret the host supplies, as a non-empty string."
+      }
+    }
+  },
+  "inputs": {
+    "url": {
+      "type": "string",
+      "minLength": 1
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Each value is a string."
+    },
+    "body": {
+      "description": "Sent as text/plain when a string, as application/json otherwise. Null or unbound sends no body."
+    }
+  },
+  "required_inputs": [
+    "url"
+  ],
+  "output": {
+    "type": "object",
+    "required": [
+      "status",
+      "headers",
+      "body"
+    ],
+    "properties": {
+      "status": {
+        "type": "integer"
+      },
+      "headers": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Names in lower case, each value a string; a repeated header's values joined with \", \"."
+      },
+      "body": {
+        "description": "The body parsed as JSON when it is JSON, else the text as a string; null when empty."
+      }
+    }
+  },
+  "streams": false
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "type": "acme.text.summarize",
+  "title": "Summarize text",
+  "description": "Summarizes a text. A test node type for the diagnostic fixtures: an input with a default, and a string output.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "max_words": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  },
+  "inputs": {
+    "text": {
+      "type": "string"
+    },
+    "language": {
+      "type": "string",
+      "default": "en"
+    }
+  },
+  "required_inputs": [
+    "text"
+  ],
+  "output": {
+    "type": "string"
+  },
+  "streams": false
+}

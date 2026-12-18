@@ -1,0 +1,19 @@
+{
+  "description": "has(): true when the key exists, even with a null value (§3.7 \"Missing and null\").",
+  "cases": [
+    {"name": "present", "expr": "has(state.a)", "state": {"a": 1}, "result": true},
+    {"name": "present-null", "expr": "has(state.a)", "state": {"a": null}, "result": true},
+    {"name": "missing", "expr": "has(state.a)", "result": false},
+    {"name": "nested-present", "expr": "has(state.a.b)", "state": {"a": {"b": 0}}, "result": true},
+    {"name": "nested-missing", "expr": "has(state.a.b)", "state": {"a": {}}, "result": false},
+    {"name": "parent-missing", "expr": "has(state.a.b)", "error": "no_such_key", "note": "only the last selection is tested"},
+    {"name": "parent-null", "expr": "has(state.a.b)", "state": {"a": null}, "error": "no_matching_overload"},
+    {"name": "parent-int", "expr": "has(state.a.b)", "state": {"a": 1}, "error": "no_matching_overload"},
+    {"name": "parent-list", "expr": "has(state.a.b)", "state": {"a": [1]}, "error": "no_matching_overload"},
+    {"name": "literal-map-present", "expr": "has({'a': 1}.a)", "result": true},
+    {"name": "literal-map-missing", "expr": "has({'a': 1}.b)", "result": false},
+    {"name": "guard-and", "expr": "has(state.x) && state.x > 1", "result": false},
+    {"name": "guard-and-present", "expr": "has(state.x) && state.x > 1", "state": {"x": 2}, "result": true},
+    {"name": "guard-ternary", "expr": "has(state.x) ? state.x : 0", "result": 0}
+  ]
+}

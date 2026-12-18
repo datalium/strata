@@ -1,0 +1,202 @@
+{
+  "description": "A path step into a map (an object whose additionalProperties is a schema) resolves to the map's schema, for bindings and outputs alike. A key is never required, so a static path can't step into a map. A step into an open object without a map schema still fails. A map never fits a closed object.",
+  "catalog": [
+    "acme.crm.lookup",
+    "strata.model",
+    "strata.http",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "response"
+      ],
+      "properties": {
+        "ids": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "settings": {
+          "type": "object"
+        },
+        "response": {
+          "type": "object",
+          "required": [
+            "headers"
+          ],
+          "properties": {
+            "status": {
+              "type": "integer"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "body": {}
+          }
+        },
+        "notes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "acme.crm.lookup",
+        "inputs": {
+          "customer_id": {
+            "path": "ids.primary"
+          }
+        }
+      },
+      {
+        "name": "lookup_open",
+        "type": "acme.crm.lookup",
+        "inputs": {
+          "customer_id": {
+            "path": "settings.primary"
+          }
+        }
+      },
+      {
+        "name": "summarise",
+        "type": "strata.model",
+        "config": {
+          "model": "default"
+        },
+        "inputs": {
+          "prompt": {
+            "template": "Summarise {{ state.ids }}"
+          }
+        },
+        "output": "notes.summary"
+      },
+      {
+        "name": "fetch",
+        "type": "strata.http",
+        "inputs": {
+          "url": {
+            "value": "https://example.com"
+          },
+          "headers": {
+            "path": "response.headers"
+          }
+        },
+        "output": "response"
+      },
+      {
+        "name": "per_key",
+        "kind": "subflow",
+        "inputs": {
+          "who": {
+            "path": "ids.primary"
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "who": {
+                "type": "string"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "closed",
+        "kind": "subflow",
+        "inputs": {
+          "h": {
+            "path": "response.headers"
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "h": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "authorization": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "lookup_open"
+      },
+      {
+        "from": "lookup_open",
+        "to": "summarise"
+      },
+      {
+        "from": "summarise",
+        "to": "fetch"
+      },
+      {
+        "from": "fetch",
+        "to": "per_key"
+      },
+      {
+        "from": "per_key",
+        "to": "closed"
+      },
+      {
+        "from": "closed",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_PATH",
+      "pointer": "/nodes/1/inputs/customer_id/path"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/4/inputs/who"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/5/inputs/h"
+    }
+  ]
+}

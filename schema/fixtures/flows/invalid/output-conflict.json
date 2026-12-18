@@ -1,0 +1,116 @@
+{
+  "description": "Branches of a parallel group that write the same path, or one path inside another, are each reported at their `output`. `other` conflicts with nothing.",
+  "catalog": [
+    "acme.web.fetch",
+    "acme.batch.dedupe_check",
+    "acme.billing.quota_check",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "checks": {
+          "type": "object",
+          "properties": {
+            "dedupe": {
+              "type": "boolean"
+            },
+            "quota": {
+              "type": "boolean"
+            }
+          }
+        },
+        "quota": {
+          "type": "boolean"
+        },
+        "other": {
+          "type": "boolean"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "preflight",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "all",
+            "type": "acme.web.fetch",
+            "inputs": {
+              "url": {
+                "value": "https://example.com/checks"
+              }
+            },
+            "output": "checks"
+          },
+          {
+            "name": "dedupe",
+            "type": "acme.batch.dedupe_check",
+            "inputs": {
+              "batch": {
+                "value": "b1"
+              }
+            },
+            "output": "checks.dedupe"
+          },
+          {
+            "name": "quota",
+            "type": "acme.billing.quota_check",
+            "inputs": {
+              "count": {
+                "value": 3
+              }
+            },
+            "output": "quota"
+          },
+          {
+            "name": "quota2",
+            "type": "acme.billing.quota_check",
+            "inputs": {
+              "count": {
+                "value": 4
+              }
+            },
+            "output": "quota"
+          },
+          {
+            "name": "other",
+            "type": "acme.billing.quota_check",
+            "inputs": {
+              "count": {
+                "value": 5
+              }
+            },
+            "output": "other"
+          },
+          {
+            "name": "nothing",
+            "type": "strata.pass"
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_OUTPUT_CONFLICT",
+      "pointer": "/nodes/0/branches/0/output"
+    },
+    {
+      "code": "STRATA_ERR_OUTPUT_CONFLICT",
+      "pointer": "/nodes/0/branches/1/output"
+    },
+    {
+      "code": "STRATA_ERR_OUTPUT_CONFLICT",
+      "pointer": "/nodes/0/branches/2/output"
+    },
+    {
+      "code": "STRATA_ERR_OUTPUT_CONFLICT",
+      "pointer": "/nodes/0/branches/3/output"
+    }
+  ]
+}

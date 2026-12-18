@@ -1,0 +1,223 @@
+{
+  "description": "A map's or sub-flow's inputs against the child's state, and the child's result against the parent's `output`. Child properties no binding covers are reported once, at `inputs`, or at the node when it has no `inputs`. A map's template may not declare `item` or `index`, and its inputs may not bind them. A map's `output` must be an array whose items the result fits.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "name",
+        "age",
+        "rows"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "age": {
+          "type": "integer"
+        },
+        "report": {
+          "type": "integer"
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "single": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "child",
+        "kind": "subflow",
+        "inputs": {
+          "a": {
+            "path": "age"
+          },
+          "c": {
+            "value": true
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "required": [
+              "a",
+              "b"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "report",
+        "result": "summary"
+      },
+      {
+        "name": "child2",
+        "kind": "subflow",
+        "flow": {
+          "state": {
+            "type": "object",
+            "required": [
+              "x"
+            ],
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "path": "rows"
+        },
+        "inputs": {
+          "index": {
+            "value": 1
+          }
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "object"
+              },
+              "out": {
+                "type": "string"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "single",
+        "result": "out"
+      },
+      {
+        "name": "each2",
+        "kind": "map",
+        "items": {
+          "path": "rows"
+        },
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "out": {
+                "type": "integer"
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "scores",
+        "result": "out"
+      }
+    ],
+    "edges": [
+      {
+        "from": "child",
+        "to": "child2"
+      },
+      {
+        "from": "child2",
+        "to": "each"
+      },
+      {
+        "from": "each",
+        "to": "each2"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/inputs"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/inputs/a"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/inputs/c"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/2/flow/state/properties/item"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/2/inputs/index"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/2/output"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/3/output"
+    }
+  ]
+}
