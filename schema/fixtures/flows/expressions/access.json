@@ -1,0 +1,33 @@
+{
+  "description": "Field selection and indexing; missing keys and null (§3.7 \"Missing and null\").",
+  "cases": [
+    {"name": "select", "expr": "state.a", "state": {"a": 1}, "result": 1},
+    {"name": "select-nested", "expr": "state.a.b", "state": {"a": {"b": 2}}, "result": 2},
+    {"name": "select-null-value", "expr": "state.a", "state": {"a": null}, "result": null},
+    {"name": "index-map", "expr": "state['first-name']", "state": {"first-name": "Ada"}, "result": "Ada"},
+    {"name": "index-map-nested", "expr": "state.m['b']['c']", "state": {"m": {"b": {"c": 3}}}, "result": 3},
+    {"name": "index-list", "expr": "state.l[0]", "state": {"l": ["x", "y"]}, "result": "x"},
+    {"name": "index-list-last", "expr": "state.l[1]", "state": {"l": ["x", "y"]}, "result": "y"},
+    {"name": "index-list-computed", "expr": "state.l[state.i]", "state": {"l": ["x", "y"], "i": 1}, "result": "y"},
+    {"name": "index-literal-list", "expr": "[1, 2, 3][1]", "result": 2},
+    {"name": "select-literal-map", "expr": "{'a': {'b': 2}}.a.b", "result": 2},
+    {"name": "select-missing", "expr": "state.a", "error": "no_such_key"},
+    {"name": "select-below-missing", "expr": "state.a.b", "state": {}, "error": "no_such_key"},
+    {"name": "select-missing-inner", "expr": "state.a.b", "state": {"a": {}}, "error": "no_such_key"},
+    {"name": "index-map-missing", "expr": "state.m['x']", "state": {"m": {"a": 1}}, "error": "no_such_key"},
+    {"name": "select-of-null", "expr": "state.a.b", "state": {"a": null}, "error": "no_matching_overload"},
+    {"name": "index-of-null", "expr": "state.a['b']", "state": {"a": null}, "error": "no_matching_overload"},
+    {"name": "select-of-int", "expr": "state.n.a", "state": {"n": 1}, "error": "no_matching_overload"},
+    {"name": "select-of-string", "expr": "state.s.a", "state": {"s": "x"}, "error": "no_matching_overload"},
+    {"name": "select-of-list", "expr": "state.l.a", "state": {"l": [1]}, "error": "no_matching_overload"},
+    {"name": "index-out-of-range", "expr": "state.l[2]", "state": {"l": [1, 2]}, "error": "index_out_of_range"},
+    {"name": "index-negative", "expr": "state.l[-1]", "state": {"l": [1, 2]}, "error": "index_out_of_range"},
+    {"name": "index-empty-list", "expr": "[][0]", "error": "index_out_of_range"},
+    {"name": "index-list-integral-double", "expr": "[1, 2][1.0]", "result": 2, "note": "CEL accepts a double index with no fraction"},
+    {"name": "index-list-fractional-double", "expr": "[1, 2][1.5]", "error": "invalid_argument"},
+    {"name": "index-list-string", "expr": "[1, 2]['a']", "error": "no_matching_overload"},
+    {"name": "index-map-int", "expr": "{'a': 1}[1]", "error": "no_such_key"},
+    {"name": "index-int", "expr": "state.n[0]", "state": {"n": 1}, "error": "no_matching_overload"},
+    {"name": "index-string", "expr": "'abc'[0]", "error": "no_matching_overload", "note": "strings aren't indexable in CEL"}
+  ]
+}

@@ -1,0 +1,322 @@
+{
+  "description": "The guarded default edge (§3.5). Out of a parallel group, map, sub-flow or wait, an edge with no when listed after one with a when is built guarded, so it is exported guarded although the flow file gives it no when. An edge with no when before it stays plain, even when a when comes after it. The inline flows take the parent's null version.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "composite",
+    "state": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "results": {
+          "type": "array"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "n": {
+          "type": "integer"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "gather",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "a",
+            "type": "strata.pass"
+          },
+          {
+            "name": "b",
+            "type": "strata.pass"
+          }
+        ]
+      },
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "path": "items"
+        },
+        "flow": {
+          "state": {
+            "type": "object"
+          },
+          "nodes": [
+            {
+              "name": "work",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        },
+        "output": "results"
+      },
+      {
+        "name": "child",
+        "kind": "subflow",
+        "flow": {
+          "state": {
+            "type": "object"
+          },
+          "nodes": [
+            {
+              "name": "inner",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "pause",
+        "kind": "wait",
+        "wait": {
+          "delay_ms": 60000
+        }
+      },
+      {
+        "name": "hold",
+        "kind": "wait",
+        "wait": {
+          "event_type": "batch.released"
+        }
+      },
+      {
+        "name": "fix",
+        "type": "strata.pass"
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "gather",
+        "to": "each",
+        "when": "state.ok"
+      },
+      {
+        "from": "gather",
+        "to": "fix"
+      },
+      {
+        "from": "each",
+        "to": "child"
+      },
+      {
+        "from": "child",
+        "to": "pause",
+        "when": "state.n > 0"
+      },
+      {
+        "from": "child",
+        "to": "hold",
+        "when": "state.n == 0"
+      },
+      {
+        "from": "child",
+        "to": "fix"
+      },
+      {
+        "from": "pause",
+        "to": "hold"
+      },
+      {
+        "from": "pause",
+        "to": "fix",
+        "when": "state.ok"
+      },
+      {
+        "from": "hold",
+        "to": "done",
+        "when": "state.ok"
+      },
+      {
+        "from": "hold",
+        "to": "fix"
+      },
+      {
+        "from": "fix",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [],
+  "definition": {
+    "schema_version": "1.5.0",
+    "identity": {
+      "id": "composite",
+      "version": null
+    },
+    "entry_point": "gather",
+    "nodes": [
+      {
+        "name": "gather",
+        "metadata": null,
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "a",
+            "metadata": null
+          },
+          {
+            "name": "b",
+            "metadata": null
+          }
+        ]
+      },
+      {
+        "name": "each",
+        "metadata": null,
+        "kind": "map",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "composite/each",
+            "version": null
+          },
+          "entry_point": "work",
+          "nodes": [
+            {
+              "name": "work",
+              "metadata": null
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "child",
+        "metadata": null,
+        "kind": "subgraph",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "composite/child",
+            "version": null
+          },
+          "entry_point": "inner",
+          "nodes": [
+            {
+              "name": "inner",
+              "metadata": null
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "pause",
+        "metadata": null,
+        "kind": "wait",
+        "wait": {
+          "kind": "timer",
+          "event_type": null,
+          "delay_ms": 60000,
+          "timeout_ms": null
+        }
+      },
+      {
+        "name": "hold",
+        "metadata": null,
+        "kind": "wait",
+        "wait": {
+          "kind": "event",
+          "event_type": "batch.released",
+          "delay_ms": null,
+          "timeout_ms": null
+        }
+      },
+      {
+        "name": "fix",
+        "metadata": null
+      },
+      {
+        "name": "done",
+        "metadata": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "gather",
+        "to": "each",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "gather",
+        "to": "fix",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "each",
+        "to": "child",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "child",
+        "to": "pause",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "child",
+        "to": "hold",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "child",
+        "to": "fix",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "pause",
+        "to": "hold",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "pause",
+        "to": "fix",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "hold",
+        "to": "done",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "hold",
+        "to": "fix",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "fix",
+        "to": "done",
+        "guarded": false,
+        "condition": null
+      }
+    ]
+  }
+}

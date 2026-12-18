@@ -1,0 +1,130 @@
+{
+  "description": "The three warnings: an `expr` binding, a `path` binding that reads what a node with a `dyn` output writes (the same path, or one inside the other), and a node whose outgoing edges all have a `when`. At `/nodes/5/inputs/text`, an error and a warning share a pointer and a check, so they sort by code.",
+  "catalog": [
+    "acme.web.fetch",
+    "acme.text.summarize",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "object",
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        },
+        "lang": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "t": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "fetch",
+        "type": "acme.web.fetch",
+        "inputs": {
+          "url": {
+            "value": "https://example.com"
+          }
+        },
+        "output": "page"
+      },
+      {
+        "name": "sum",
+        "type": "acme.text.summarize",
+        "inputs": {
+          "text": {
+            "path": "page.body"
+          },
+          "language": {
+            "expr": "state.lang"
+          }
+        },
+        "output": "summary"
+      },
+      {
+        "name": "route",
+        "type": "strata.pass"
+      },
+      {
+        "name": "a",
+        "type": "strata.pass"
+      },
+      {
+        "name": "b",
+        "type": "strata.pass"
+      },
+      {
+        "name": "sum2",
+        "type": "acme.text.summarize",
+        "inputs": {
+          "text": {
+            "path": "page"
+          }
+        },
+        "output": "t"
+      }
+    ],
+    "edges": [
+      {
+        "from": "fetch",
+        "to": "sum"
+      },
+      {
+        "from": "sum",
+        "to": "route"
+      },
+      {
+        "from": "route",
+        "to": "a",
+        "when": "state.summary == ''"
+      },
+      {
+        "from": "route",
+        "to": "b",
+        "when": "state.summary != ''"
+      },
+      {
+        "from": "b",
+        "to": "sum2"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_WARN_UNTYPED_BINDING",
+      "pointer": "/nodes/1/inputs/language"
+    },
+    {
+      "code": "STRATA_WARN_UNTYPED_OUTPUT",
+      "pointer": "/nodes/1/inputs/text"
+    },
+    {
+      "code": "STRATA_WARN_NO_DEFAULT_EDGE",
+      "pointer": "/nodes/2"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/5/inputs/text"
+    },
+    {
+      "code": "STRATA_WARN_UNTYPED_OUTPUT",
+      "pointer": "/nodes/5/inputs/text"
+    }
+  ]
+}

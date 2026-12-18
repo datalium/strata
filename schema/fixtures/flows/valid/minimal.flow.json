@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0.0",
+  "id": "minimal",
+  "state": { "type": "object" },
+  "nodes": [{ "name": "only", "type": "strata.pass" }],
+  "edges": []
+}

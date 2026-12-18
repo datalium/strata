@@ -1,0 +1,230 @@
+{
+  "description": "A `when` is refused when its outermost node shows it isn't boolean (§3.7): a literal other than true or false, a list or map literal, arithmetic, `size`, a conversion, `map`, `filter`, or a `?:` whose branches are both such. Anything else passes the check and is checked when it runs.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "route",
+        "type": "strata.pass"
+      },
+      {
+        "name": "t",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "route",
+        "to": "t",
+        "when": "1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "null"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "'a'"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "[true]"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "{'a': true}"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "!!1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "-1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "(1)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.n + 1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "-state.n"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "size(state.l)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "int(state.s)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "string(state.n)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.l.map(x, x)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.l.filter(x, x)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.c ? 1 : 'b'"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "true"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.flag"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "!1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "!!state.flag"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.c ? true : 1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.n == 1"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "has(state.n)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.l.all(x, x)"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.s.contains('a')"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "state.l[0]"
+      },
+      {
+        "from": "route",
+        "to": "t",
+        "when": "1 in state.l"
+      },
+      {
+        "from": "route",
+        "to": "t"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/0/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/1/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/2/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/3/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/4/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/5/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/6/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/7/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/8/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/9/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/10/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/11/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/12/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/13/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/14/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/15/when"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "description": "Nodes the entry point can't reach are orphans. Reachable nodes with no path to an end have no terminal. `loop_b`'s only edge has a `when`, so it also gets the no-default warning: check 11 sorts before check 12 at the same pointer.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "start",
+        "type": "strata.pass"
+      },
+      {
+        "name": "loop_a",
+        "type": "strata.pass"
+      },
+      {
+        "name": "loop_b",
+        "type": "strata.pass"
+      },
+      {
+        "name": "island",
+        "type": "strata.pass"
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "loop_a"
+      },
+      {
+        "from": "loop_a",
+        "to": "loop_b"
+      },
+      {
+        "from": "loop_b",
+        "to": "loop_a",
+        "when": "state.again"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_NO_TERMINAL",
+      "pointer": "/nodes/0"
+    },
+    {
+      "code": "STRATA_ERR_NO_TERMINAL",
+      "pointer": "/nodes/1"
+    },
+    {
+      "code": "STRATA_WARN_NO_DEFAULT_EDGE",
+      "pointer": "/nodes/2"
+    },
+    {
+      "code": "STRATA_ERR_NO_TERMINAL",
+      "pointer": "/nodes/2"
+    },
+    {
+      "code": "STRATA_ERR_ORPHAN",
+      "pointer": "/nodes/3"
+    },
+    {
+      "code": "STRATA_ERR_ORPHAN",
+      "pointer": "/nodes/4"
+    }
+  ]
+}

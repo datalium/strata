@@ -1,0 +1,132 @@
+{
+  "description": "Expressions the check refuses, each reported at the string that holds it: a `when` that doesn't parse, one that names a variable other than `state`, one that is known not to be boolean, a join's `when`, an unknown function in an `expr`, and an unclosed `{{` in a template. The `expr` binding also gets its warning.",
+  "catalog": [
+    "acme.text.summarize",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "integer"
+        },
+        "s": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "x": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "start",
+        "type": "acme.text.summarize",
+        "inputs": {
+          "text": {
+            "expr": "state.s.lowerAscii()"
+          },
+          "language": {
+            "template": "Hi {{ state.name"
+          }
+        },
+        "output": "x"
+      },
+      {
+        "name": "group",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "p",
+            "type": "strata.pass"
+          },
+          {
+            "name": "q",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "first_matching",
+          "when": "size(state.a)"
+        }
+      },
+      {
+        "name": "n1",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n2",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n3",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n4",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "group"
+      },
+      {
+        "from": "group",
+        "to": "n1",
+        "when": "state.a +"
+      },
+      {
+        "from": "group",
+        "to": "n2",
+        "when": "foo.bar == 1"
+      },
+      {
+        "from": "group",
+        "to": "n3",
+        "when": "'yes'"
+      },
+      {
+        "from": "group",
+        "to": "n4"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/1/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/2/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/edges/3/when"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/nodes/0/inputs/language/template"
+    },
+    {
+      "code": "STRATA_WARN_UNTYPED_BINDING",
+      "pointer": "/nodes/0/inputs/text"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/nodes/0/inputs/text/expr"
+    },
+    {
+      "code": "STRATA_ERR_EXPRESSION",
+      "pointer": "/nodes/1/join/when"
+    }
+  ]
+}

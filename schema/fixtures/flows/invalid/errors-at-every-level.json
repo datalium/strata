@@ -1,0 +1,143 @@
+{
+  "description": "Errors at every level of a flow: a top-level node, a parallel group's branch, an inline sub-flow, a map's template, and a sub-flow inside that template.",
+  "catalog": [
+    "strata.pass",
+    "acme.crm.lookup"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "rows"
+      ],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "out": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "start",
+        "type": "acme.crm.lookup",
+        "inputs": {}
+      },
+      {
+        "name": "group",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "b",
+            "type": "acme.crm.lookup",
+            "inputs": {
+              "customer_id": {
+                "value": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "sub",
+        "kind": "subflow",
+        "flow": {
+          "nodes": [
+            {
+              "name": "s",
+              "type": "acme.nope.missing"
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "path": "rows"
+        },
+        "flow": {
+          "nodes": [
+            {
+              "name": "m",
+              "type": "strata.pass"
+            },
+            {
+              "name": "orphan",
+              "type": "strata.pass"
+            },
+            {
+              "name": "inner",
+              "kind": "subflow",
+              "flow": {
+                "nodes": [
+                  {
+                    "name": "z",
+                    "type": "strata.pass"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "z",
+                    "to": "ghost"
+                  }
+                ]
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "m",
+              "to": "inner"
+            }
+          ]
+        },
+        "output": "out"
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "group"
+      },
+      {
+        "from": "group",
+        "to": "sub"
+      },
+      {
+        "from": "sub",
+        "to": "each"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/0/inputs/customer_id"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/branches/0/inputs/customer_id"
+    },
+    {
+      "code": "STRATA_ERR_UNKNOWN_NODE_TYPE",
+      "pointer": "/nodes/2/flow/nodes/0/type"
+    },
+    {
+      "code": "STRATA_ERR_ORPHAN",
+      "pointer": "/nodes/3/flow/nodes/1"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/nodes/3/flow/nodes/2/flow/edges/0/to"
+    }
+  ]
+}

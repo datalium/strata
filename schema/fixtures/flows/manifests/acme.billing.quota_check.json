@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "type": "acme.billing.quota_check",
+  "title": "Quota check",
+  "description": "Checks that the account has quota for a number of lookups. A branch of the batch-enrichment fixture's preflight group.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "inputs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required_inputs": [
+    "count"
+  ],
+  "output": {
+    "type": "boolean"
+  },
+  "streams": false
+}

@@ -1,0 +1,27 @@
+{
+  "description": "enum and const: numbers by exact value, strings by code point with no normalisation, arrays in order, objects in any key order (§4.2 \"Equality\").",
+  "cases": [
+    {"name": "enum-pass", "schema": {"enum": ["a", "b"]}, "value": "a", "failures": []},
+    {"name": "enum-fail", "schema": {"enum": ["a", "b"]}, "value": "c", "failures": [{"instance": "", "keyword": "enum", "schema": "/enum"}]},
+    {"name": "enum-int-double", "schema": {"enum": [1, 2]}, "value": 1.0, "failures": []},
+    {"name": "const-double-int", "schema": {"const": 1.0}, "value": 1, "failures": []},
+    {"name": "const-zeros", "schema": {"const": 0}, "value": -0.0, "failures": []},
+    {"name": "enum-exact-past-2-53", "schema": {"enum": [9007199254740993]}, "value": 9007199254740992, "failures": [{"instance": "", "keyword": "enum", "schema": "/enum"}]},
+    {"name": "const-exact-past-2-53", "schema": {"const": 9007199254740992.0}, "value": 9007199254740993, "failures": [{"instance": "", "keyword": "const", "schema": "/const"}], "note": "exact here; CEL expressions compare these two as equal (§3.7)"},
+    {"name": "const-no-normalisation", "schema": {"const": "é"}, "value": "é", "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "const-case", "schema": {"const": "a"}, "value": "A", "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "const-array-order", "schema": {"const": [1, 2]}, "value": [2, 1], "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "const-array-equal", "schema": {"const": [1, 2]}, "value": [1.0, 2], "failures": []},
+    {"name": "const-object-any-order", "schema": {"const": {"a": 1, "b": 2}}, "value": {"b": 2, "a": 1}, "failures": []},
+    {"name": "const-object-missing-key", "schema": {"const": {"a": 1, "b": 2}}, "value": {"a": 1}, "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "const-object-extra-key", "schema": {"const": {"a": 1}}, "value": {"a": 1, "b": 2}, "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "const-nested", "schema": {"const": {"a": [{"b": null}]}}, "value": {"a": [{"b": null}]}, "failures": []},
+    {"name": "enum-null", "schema": {"enum": [null]}, "value": null, "failures": []},
+    {"name": "enum-null-not-zero", "schema": {"enum": [null]}, "value": 0, "failures": [{"instance": "", "keyword": "enum", "schema": "/enum"}]},
+    {"name": "const-false-not-zero", "schema": {"const": false}, "value": 0, "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "const-zero-not-false", "schema": {"const": 0}, "value": false, "failures": [{"instance": "", "keyword": "const", "schema": "/const"}]},
+    {"name": "enum-mixed", "schema": {"enum": ["a", 1, null, true, [1], {"k": "v"}]}, "value": {"k": "v"}, "failures": []},
+    {"name": "nullable-enum-without-null", "schema": {"type": ["string", "null"], "enum": ["a"]}, "value": null, "failures": [{"instance": "", "keyword": "enum", "schema": "/enum"}], "note": "type allows null, enum doesn't, so null fails"},
+    {"name": "type-and-enum-both-fail", "schema": {"type": "integer", "enum": [1]}, "value": "x", "failures": [{"instance": "", "keyword": "enum", "schema": "/enum"}, {"instance": "", "keyword": "type", "schema": "/type"}]}
+  ]
+}

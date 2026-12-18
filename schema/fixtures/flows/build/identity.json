@@ -1,0 +1,292 @@
+{
+  "description": "Child identities. An inline flow's id is its parent's id, a /, and the node's name, at any depth and in a map's template; its version is the parent's. A ref is built from the flow the resolver returns, with that flow's own identity, and its inline flows derive theirs from it.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "resolver": [
+    {
+      "schema_version": "1.0.0",
+      "id": "report-writer",
+      "version": "2",
+      "state": {
+        "type": "object"
+      },
+      "nodes": [
+        {
+          "name": "render",
+          "kind": "subflow",
+          "flow": {
+            "state": {
+              "type": "object"
+            },
+            "nodes": [
+              {
+                "name": "draw",
+                "type": "strata.pass"
+              }
+            ],
+            "edges": []
+          }
+        },
+        {
+          "name": "save",
+          "type": "strata.pass"
+        }
+      ],
+      "edges": [
+        {
+          "from": "render",
+          "to": "save"
+        }
+      ]
+    }
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "outer",
+    "version": "7",
+    "state": {
+      "type": "object",
+      "required": [
+        "jobs"
+      ],
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "results": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "stage",
+        "kind": "subflow",
+        "flow": {
+          "state": {
+            "type": "object"
+          },
+          "nodes": [
+            {
+              "name": "deep",
+              "kind": "subflow",
+              "flow": {
+                "state": {
+                  "type": "object"
+                },
+                "nodes": [
+                  {
+                    "name": "leaf",
+                    "type": "strata.pass"
+                  }
+                ],
+                "edges": []
+              }
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "path": "jobs"
+        },
+        "flow": {
+          "state": {
+            "type": "object"
+          },
+          "nodes": [
+            {
+              "name": "step",
+              "kind": "subflow",
+              "flow": {
+                "state": {
+                  "type": "object"
+                },
+                "nodes": [
+                  {
+                    "name": "leaf",
+                    "type": "strata.pass"
+                  }
+                ],
+                "edges": []
+              }
+            }
+          ],
+          "edges": []
+        },
+        "output": "results"
+      },
+      {
+        "name": "report",
+        "kind": "subflow",
+        "flow": {
+          "ref": {
+            "id": "report-writer",
+            "version": "2"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "stage",
+        "to": "each"
+      },
+      {
+        "from": "each",
+        "to": "report"
+      }
+    ]
+  },
+  "diagnostics": [],
+  "definition": {
+    "schema_version": "1.5.0",
+    "identity": {
+      "id": "outer",
+      "version": "7"
+    },
+    "entry_point": "stage",
+    "nodes": [
+      {
+        "name": "stage",
+        "metadata": null,
+        "kind": "subgraph",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "outer/stage",
+            "version": "7"
+          },
+          "entry_point": "deep",
+          "nodes": [
+            {
+              "name": "deep",
+              "metadata": null,
+              "kind": "subgraph",
+              "graph": {
+                "schema_version": "1.5.0",
+                "identity": {
+                  "id": "outer/stage/deep",
+                  "version": "7"
+                },
+                "entry_point": "leaf",
+                "nodes": [
+                  {
+                    "name": "leaf",
+                    "metadata": null
+                  }
+                ],
+                "edges": []
+              }
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "each",
+        "metadata": null,
+        "kind": "map",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "outer/each",
+            "version": "7"
+          },
+          "entry_point": "step",
+          "nodes": [
+            {
+              "name": "step",
+              "metadata": null,
+              "kind": "subgraph",
+              "graph": {
+                "schema_version": "1.5.0",
+                "identity": {
+                  "id": "outer/each/step",
+                  "version": "7"
+                },
+                "entry_point": "leaf",
+                "nodes": [
+                  {
+                    "name": "leaf",
+                    "metadata": null
+                  }
+                ],
+                "edges": []
+              }
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "name": "report",
+        "metadata": null,
+        "kind": "subgraph",
+        "graph": {
+          "schema_version": "1.5.0",
+          "identity": {
+            "id": "report-writer",
+            "version": "2"
+          },
+          "entry_point": "render",
+          "nodes": [
+            {
+              "name": "render",
+              "metadata": null,
+              "kind": "subgraph",
+              "graph": {
+                "schema_version": "1.5.0",
+                "identity": {
+                  "id": "report-writer/render",
+                  "version": "2"
+                },
+                "entry_point": "draw",
+                "nodes": [
+                  {
+                    "name": "draw",
+                    "metadata": null
+                  }
+                ],
+                "edges": []
+              }
+            },
+            {
+              "name": "save",
+              "metadata": null
+            }
+          ],
+          "edges": [
+            {
+              "from": "render",
+              "to": "save",
+              "guarded": false,
+              "condition": null
+            }
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "stage",
+        "to": "each",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "each",
+        "to": "report",
+        "guarded": false,
+        "condition": null
+      }
+    ]
+  }
+}

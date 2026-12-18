@@ -1,0 +1,112 @@
+{
+  "description": "An empty group, branch names used more than once (every repeat after the first), a quorum larger than the group, and a node name used twice at one level. The engine's builder would replace the earlier node, so the flows layer reports the repeat, and leaves it out of the rest of check 12.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "empty",
+        "kind": "parallel_group",
+        "branches": []
+      },
+      {
+        "name": "dup",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "a",
+            "type": "strata.pass"
+          },
+          {
+            "name": "b",
+            "type": "strata.pass"
+          },
+          {
+            "name": "a",
+            "type": "strata.pass"
+          },
+          {
+            "name": "a",
+            "type": "strata.pass"
+          },
+          {
+            "name": "b",
+            "type": "strata.pass"
+          }
+        ]
+      },
+      {
+        "name": "quorum",
+        "kind": "parallel_group",
+        "branches": [
+          {
+            "name": "x",
+            "type": "strata.pass"
+          },
+          {
+            "name": "y",
+            "type": "strata.pass"
+          }
+        ],
+        "join": {
+          "policy": "quorum",
+          "count": 3
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "empty",
+        "to": "dup"
+      },
+      {
+        "from": "dup",
+        "to": "quorum"
+      },
+      {
+        "from": "quorum",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_EMPTY_GROUP",
+      "pointer": "/nodes/0/branches"
+    },
+    {
+      "code": "STRATA_ERR_DUPLICATE_BRANCH",
+      "pointer": "/nodes/1/branches/2/name"
+    },
+    {
+      "code": "STRATA_ERR_DUPLICATE_BRANCH",
+      "pointer": "/nodes/1/branches/3/name"
+    },
+    {
+      "code": "STRATA_ERR_DUPLICATE_BRANCH",
+      "pointer": "/nodes/1/branches/4/name"
+    },
+    {
+      "code": "STRATA_ERR_INVALID_QUORUM",
+      "pointer": "/nodes/2/join/count"
+    },
+    {
+      "code": "STRATA_ERR_INVALID_NAME",
+      "pointer": "/nodes/4/name"
+    }
+  ]
+}

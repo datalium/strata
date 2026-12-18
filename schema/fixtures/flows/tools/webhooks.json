@@ -1,0 +1,21 @@
+[
+  {
+    "name": "send_webhook",
+    "description": "Posts a JSON body to a URL.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "body": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "url",
+        "body"
+      ]
+    }
+  }
+]

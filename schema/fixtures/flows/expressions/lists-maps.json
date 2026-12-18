@@ -1,0 +1,33 @@
+{
+  "description": "Lists and maps: +, in and size (§3.7). Literals are in literals.json, access in access.json, macros in macros.json.",
+  "cases": [
+    {"name": "list-concat", "expr": "[1, 2] + [3]", "result": [1, 2, 3]},
+    {"name": "list-concat-empty", "expr": "[] + []", "result": []},
+    {"name": "list-concat-mixed", "expr": "[1] + ['a']", "result": [1, "a"]},
+    {"name": "list-concat-state", "expr": "state.l + [4]", "state": {"l": [1, 2, 3]}, "result": [1, 2, 3, 4]},
+    {"name": "list-plus-element", "expr": "[1] + 2", "error": "no_matching_overload"},
+    {"name": "map-plus-map", "expr": "{'a': 1} + {'b': 2}", "error": "no_matching_overload"},
+    {"name": "size-list", "expr": "size([1, 2, 3])", "result": 3},
+    {"name": "size-list-receiver", "expr": "[1, 2].size()", "result": 2},
+    {"name": "size-list-empty", "expr": "size([])", "result": 0},
+    {"name": "size-map", "expr": "size({'a': 1, 'b': 2})", "result": 2},
+    {"name": "size-map-receiver", "expr": "{'a': 1}.size()", "result": 1},
+    {"name": "size-map-empty", "expr": "size({})", "result": 0},
+    {"name": "in-list", "expr": "2 in [1, 2, 3]", "result": true},
+    {"name": "in-list-not", "expr": "4 in [1, 2, 3]", "result": false},
+    {"name": "in-list-empty", "expr": "1 in []", "result": false},
+    {"name": "in-list-int-double", "expr": "1 in [1.0]", "result": true, "note": "by equality, which compares numbers by value"},
+    {"name": "in-list-other-type", "expr": "'1' in [1]", "result": false},
+    {"name": "in-list-null", "expr": "null in [null]", "result": true},
+    {"name": "in-list-nested", "expr": "[1] in [[1], [2]]", "result": true},
+    {"name": "in-list-state", "expr": "state.x in state.l", "state": {"x": "b", "l": ["a", "b"]}, "result": true},
+    {"name": "in-map-key", "expr": "'a' in {'a': 1}", "result": true},
+    {"name": "in-map-not-key", "expr": "'b' in {'a': 1}", "result": false},
+    {"name": "in-map-value-is-not-key", "expr": "1 in {'a': 1}", "result": false},
+    {"name": "in-map-state", "expr": "'x' in state", "state": {"x": null}, "result": true},
+    {"name": "in-string", "expr": "'a' in 'abc'", "error": "no_matching_overload"},
+    {"name": "in-int", "expr": "1 in 1", "error": "no_matching_overload"},
+    {"name": "in-binds-like-comparison", "expr": "1 in [1] && 2 in [2]", "result": true},
+    {"name": "in-error-left", "expr": "state.missing in [1]", "error": "no_such_key"}
+  ]
+}

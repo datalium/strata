@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.agent",
+  "title": "Agent",
+  "description": "The model and tool loop with named tools, bounded turns and a typed, schema-checked answer (FR-AI-02). Each name in `tools` must be a tool in the catalog. Its output schema is its config's output_schema; without one, its answer is text.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "model"
+    ],
+    "properties": {
+      "model": {
+        "type": "string",
+        "minLength": 1,
+        "description": "A named model or model route the host supplies."
+      },
+      "instructions": {
+        "type": "string"
+      },
+      "tools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "max_turns": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "output_schema": {
+        "type": "object"
+      }
+    }
+  },
+  "inputs": {
+    "prompt": {
+      "type": "string"
+    }
+  },
+  "required_inputs": [
+    "prompt"
+  ],
+  "output": {
+    "from_config": "output_schema",
+    "otherwise": {
+      "type": "string"
+    }
+  },
+  "streams": true
+}

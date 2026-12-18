@@ -1,0 +1,162 @@
+{
+  "description": "The order of diagnostics: by pointer, segment by segment, so `/nodes/2` comes before `/nodes/10`, a pointer before the pointers inside it, and keys by code point (`Zed`, `a/b`, `m~n`, `zeta`, `é`; `/` and `~` are escaped in the pointer). Then by check number, then by code.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "n0",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n1",
+        "type": "strata.pass",
+        "fallback": "ghost"
+      },
+      {
+        "name": "n2",
+        "type": "strata.pass",
+        "inputs": {
+          "zeta": {
+            "value": 1
+          },
+          "Zed": {
+            "value": 1
+          },
+          "é": {
+            "value": 1
+          },
+          "a/b": {
+            "value": 1
+          },
+          "m~n": {
+            "value": 1
+          }
+        }
+      },
+      {
+        "name": "n3",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n4",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n5",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n6",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n7",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n8",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n9",
+        "type": "strata.pass"
+      },
+      {
+        "name": "n10",
+        "type": "acme.nope.missing"
+      },
+      {
+        "name": "n11",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "n0",
+        "to": "n1"
+      },
+      {
+        "from": "n1",
+        "to": "n2",
+        "when": "state.go"
+      },
+      {
+        "from": "n2",
+        "to": "n3"
+      },
+      {
+        "from": "n3",
+        "to": "n4"
+      },
+      {
+        "from": "n4",
+        "to": "n5"
+      },
+      {
+        "from": "n5",
+        "to": "n6"
+      },
+      {
+        "from": "n6",
+        "to": "n7"
+      },
+      {
+        "from": "n7",
+        "to": "n8"
+      },
+      {
+        "from": "n8",
+        "to": "n9"
+      },
+      {
+        "from": "n9",
+        "to": "n10"
+      },
+      {
+        "from": "n10",
+        "to": "n11"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_WARN_NO_DEFAULT_EDGE",
+      "pointer": "/nodes/1"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/nodes/1/fallback"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/2/inputs/Zed"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/2/inputs/a~1b"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/2/inputs/m~0n"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/2/inputs/zeta"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/2/inputs/é"
+    },
+    {
+      "code": "STRATA_ERR_UNKNOWN_NODE_TYPE",
+      "pointer": "/nodes/10/type"
+    }
+  ]
+}

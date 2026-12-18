@@ -1,0 +1,86 @@
+{
+  "description": "A tool with a map argument is a strata.tool node: its parameters are in the subset (§4.2). A state map of strings fits the map input; a map of integers doesn't.",
+  "catalog": [
+    "strata.tool",
+    "strata.pass"
+  ],
+  "tools": [
+    "tagging"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "tag",
+        "type": "strata.tool",
+        "config": {
+          "tool": "tag_record"
+        },
+        "inputs": {
+          "record_id": {
+            "path": "id"
+          },
+          "tags": {
+            "path": "labels"
+          }
+        }
+      },
+      {
+        "name": "tag_counts",
+        "type": "strata.tool",
+        "config": {
+          "tool": "tag_record"
+        },
+        "inputs": {
+          "record_id": {
+            "path": "id"
+          },
+          "tags": {
+            "path": "counts"
+          }
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "tag",
+        "to": "tag_counts"
+      },
+      {
+        "from": "tag_counts",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/inputs/tags"
+    }
+  ]
+}

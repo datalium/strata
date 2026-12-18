@@ -1,0 +1,26 @@
+{
+  "description": "Metadata keys starting with strata. are reserved: the pointer is the key.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "strata.owner": "x"
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/metadata/strata.owner"
+    }
+  ]
+}

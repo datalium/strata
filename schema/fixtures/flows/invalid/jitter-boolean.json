@@ -1,0 +1,31 @@
+{
+  "description": "jitter is full, equal or none, not a boolean.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass",
+        "retry": {
+          "max_attempts": 2,
+          "backoff": {
+            "initial_ms": 10,
+            "max_ms": 100,
+            "jitter": true
+          }
+        }
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/retry/backoff/jitter"
+    }
+  ]
+}

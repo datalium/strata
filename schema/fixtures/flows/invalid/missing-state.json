@@ -1,0 +1,20 @@
+{
+  "description": "A required top-level key is missing: the pointer is the object that lacks it.",
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "minimal",
+    "nodes": [
+      {
+        "name": "only",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": ""
+    }
+  ]
+}

@@ -1,0 +1,177 @@
+{
+  "description": "Typed nodes and their edges. Edges keep their order; an edge with a when is guarded; a default edge out of a typed node stays plain, because the node's own handler evaluates the whens. The entry point is the flow's, not the first node. Metadata is exported as given: {} stays {}, none is null. The flow's own metadata isn't exported: a graph definition has none at its top. A warning doesn't stop the build.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "edges",
+    "version": "4",
+    "state": {
+      "type": "object",
+      "properties": {
+        "score": {
+          "type": "integer"
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "approved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "entry_point": "start",
+    "nodes": [
+      {
+        "name": "review",
+        "type": "strata.pass",
+        "metadata": {
+          "zeta": "last",
+          "alpha": "first"
+        }
+      },
+      {
+        "name": "start",
+        "type": "strata.pass"
+      },
+      {
+        "name": "revise",
+        "type": "strata.pass",
+        "metadata": {}
+      },
+      {
+        "name": "publish",
+        "type": "strata.pass",
+        "retry": {
+          "max_attempts": 2
+        },
+        "timeout_ms": 1000
+      },
+      {
+        "name": "archive",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "review"
+      },
+      {
+        "from": "review",
+        "to": "publish",
+        "when": "state.score >= 8"
+      },
+      {
+        "from": "review",
+        "to": "revise",
+        "when": "state.attempts < 3"
+      },
+      {
+        "from": "review",
+        "to": "archive"
+      },
+      {
+        "from": "revise",
+        "to": "review",
+        "when": "state.score < 8"
+      },
+      {
+        "from": "revise",
+        "to": "archive"
+      },
+      {
+        "from": "publish",
+        "to": "archive",
+        "when": "state.approved"
+      }
+    ],
+    "metadata": {
+      "owner": "docs-team"
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_WARN_NO_DEFAULT_EDGE",
+      "pointer": "/nodes/3"
+    }
+  ],
+  "definition": {
+    "schema_version": "1.5.0",
+    "identity": {
+      "id": "edges",
+      "version": "4"
+    },
+    "entry_point": "start",
+    "nodes": [
+      {
+        "name": "review",
+        "metadata": {
+          "alpha": "first",
+          "zeta": "last"
+        }
+      },
+      {
+        "name": "start",
+        "metadata": null
+      },
+      {
+        "name": "revise",
+        "metadata": {}
+      },
+      {
+        "name": "publish",
+        "metadata": null
+      },
+      {
+        "name": "archive",
+        "metadata": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "review",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "review",
+        "to": "publish",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "review",
+        "to": "revise",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "review",
+        "to": "archive",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "revise",
+        "to": "review",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "revise",
+        "to": "archive",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "publish",
+        "to": "archive",
+        "guarded": true,
+        "condition": null
+      }
+    ]
+  }
+}

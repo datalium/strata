@@ -1,0 +1,77 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.datalium.dev/strata/node-type-manifest.schema.json",
+	"title": "Strata Node Type Manifest",
+	"description": "A node type described without its code (STRATA-SPEC-007 §3.6): what the CLI checks a flow's custom node types against (`strata flow validate --catalog`, FR-CLI-12) and what a visual editor shows. A catalog's manifests are an array of these. The schemas inside (`config_schema`, `inputs`, `output`) use the JSON Schema subset of §4.2; a `$ref` in them resolves within that schema.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"schema_version",
+		"type",
+		"config_schema",
+		"inputs",
+		"output",
+		"streams"
+	],
+	"properties": {
+		"schema_version": {
+			"type": "string",
+			"enum": ["1.0.0"],
+			"description": "The manifest format's version. A reader refuses a version it doesn't know (STRATA-SPEC-005)."
+		},
+		"type": {
+			"type": "string",
+			"pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)+$",
+			"description": "The node type's name, as a flow's `type` names it. `strata.*` is reserved for built-in types."
+		},
+		"title": {
+			"type": "string",
+			"description": "A short name for an editor's palette."
+		},
+		"description": { "type": "string" },
+		"config_schema": {
+			"type": "object",
+			"description": "The JSON Schema its `config` must match."
+		},
+		"inputs": {
+			"type": "object",
+			"additionalProperties": { "type": "object" },
+			"description": "Input name → the input's JSON Schema."
+		},
+		"required_inputs": {
+			"type": "array",
+			"items": { "type": "string" },
+			"uniqueItems": true,
+			"default": [],
+			"description": "The inputs a flow must bind. Each must be a key of `inputs`."
+		},
+		"output": {
+			"description": "The output's type: a JSON Schema; `null` for `dyn` (checked only at run time); or `{ \"from_config\": \"<property>\", \"otherwise\"?: <schema> }` when the output schema is the value of that top-level `config` property, as `strata.model`, `strata.agent` and `strata.tool` take it from `config.output_schema`. A config without that property gives `otherwise`, or `dyn` without it.",
+			"oneOf": [
+				{ "type": "null" },
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["from_config"],
+					"properties": {
+						"from_config": { "type": "string", "minLength": 1 },
+						"otherwise": { "type": "object", "description": "The output schema when the config doesn't have the property: `strata.model` and `strata.agent` answer with text, `{ \"type\": \"string\" }`." }
+					}
+				},
+				{
+					"type": "object",
+					"not": { "required": ["from_config"] }
+				}
+			]
+		},
+		"streams": {
+			"type": "boolean",
+			"description": "Whether it streams tokens when the run streams (FR-AI-01)."
+		},
+		"metadata": {
+			"type": "object",
+			"additionalProperties": { "type": "string" },
+			"description": "String-to-string, description only: a category, an icon name, a docs link."
+		}
+	}
+}

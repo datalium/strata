@@ -1,0 +1,32 @@
+{
+  "description": "When check 1 fails, no other check runs: the unknown node type and the dangling edge aren't reported.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "only",
+        "type": "acme.nope.missing",
+        "fallbak": "x"
+      }
+    ],
+    "edges": [
+      {
+        "from": "only",
+        "to": "ghost"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_FLOW_SCHEMA",
+      "pointer": "/nodes/0/fallbak"
+    }
+  ]
+}

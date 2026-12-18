@@ -1,0 +1,68 @@
+{
+  "description": "A tool whose parameters leave the subset can't be a strata.tool node's signature: check 2 reports it at the node's type. Like any check-2 refusal, it stops checks 6 and 7, so the path that doesn't resolve in the next node isn't reported.",
+  "catalog": [
+    "strata.tool",
+    "strata.pass"
+  ],
+  "tools": [
+    "inventory"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "find",
+        "type": "strata.tool",
+        "config": {
+          "tool": "find_sku"
+        },
+        "inputs": {
+          "query": {
+            "path": "query"
+          }
+        }
+      },
+      {
+        "name": "stock",
+        "type": "strata.tool",
+        "config": {
+          "tool": "check_stock"
+        },
+        "inputs": {
+          "sku": {
+            "path": "nope"
+          }
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "find",
+        "to": "stock"
+      },
+      {
+        "from": "stock",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/nodes/0/type"
+    }
+  ]
+}

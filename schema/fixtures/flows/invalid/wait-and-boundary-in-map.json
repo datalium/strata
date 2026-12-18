@@ -1,0 +1,105 @@
+{
+  "description": "A wait, or a node with `interrupt`, anywhere inside a map's template, including inside a sub-flow there. A wait is reported at the node, a boundary at its `interrupt`.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "required": [
+        "rows"
+      ],
+      "properties": {
+        "rows": {
+          "type": "array"
+        },
+        "out": {
+          "type": "array"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "each",
+        "kind": "map",
+        "items": {
+          "path": "rows"
+        },
+        "flow": {
+          "nodes": [
+            {
+              "name": "hold",
+              "kind": "wait",
+              "wait": {
+                "delay_ms": 10
+              }
+            },
+            {
+              "name": "sign",
+              "type": "strata.pass",
+              "interrupt": {}
+            },
+            {
+              "name": "deep",
+              "kind": "subflow",
+              "flow": {
+                "nodes": [
+                  {
+                    "name": "approve",
+                    "type": "strata.pass",
+                    "interrupt": {}
+                  },
+                  {
+                    "name": "pause",
+                    "kind": "wait",
+                    "wait": {
+                      "event_type": "e"
+                    }
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "approve",
+                    "to": "pause"
+                  }
+                ]
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "hold",
+              "to": "sign"
+            },
+            {
+              "from": "sign",
+              "to": "deep"
+            }
+          ]
+        },
+        "output": "out"
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_WAIT_IN_MAP",
+      "pointer": "/nodes/0/flow/nodes/0"
+    },
+    {
+      "code": "STRATA_ERR_BOUNDARY_IN_MAP",
+      "pointer": "/nodes/0/flow/nodes/1/interrupt"
+    },
+    {
+      "code": "STRATA_ERR_BOUNDARY_IN_MAP",
+      "pointer": "/nodes/0/flow/nodes/2/flow/nodes/0/interrupt"
+    },
+    {
+      "code": "STRATA_ERR_WAIT_IN_MAP",
+      "pointer": "/nodes/0/flow/nodes/2/flow/nodes/1"
+    }
+  ]
+}

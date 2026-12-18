@@ -1,0 +1,17 @@
+{
+  "description": "$ref and $defs: failures point at the keyword where it is written; default is never written (§4.2).",
+  "cases": [
+    {"name": "ref-defs", "schema": {"$defs": {"pos": {"type": "integer", "minimum": 1}}, "properties": {"n": {"$ref": "#/$defs/pos"}}}, "value": {"n": 0}, "failures": [{"instance": "/n", "keyword": "minimum", "schema": "/$defs/pos/minimum"}]},
+    {"name": "ref-defs-pass", "schema": {"$defs": {"pos": {"type": "integer", "minimum": 1}}, "properties": {"n": {"$ref": "#/$defs/pos"}}}, "value": {"n": 3.0}, "failures": [], "written": {"n": 3}, "note": "the write rule applies through a $ref"},
+    {"name": "ref-chain", "schema": {"$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"type": "string"}}, "properties": {"x": {"$ref": "#/$defs/a"}}}, "value": {"x": 1}, "failures": [{"instance": "/x", "keyword": "type", "schema": "/$defs/b/type"}]},
+    {"name": "ref-into-properties", "schema": {"properties": {"a": {"type": "string"}, "b": {"$ref": "#/properties/a"}}}, "value": {"b": 1}, "failures": [{"instance": "/b", "keyword": "type", "schema": "/properties/a/type"}]},
+    {"name": "ref-in-items", "schema": {"$defs": {"s": {"type": "string"}}, "items": {"$ref": "#/$defs/s"}}, "value": ["a", 2], "failures": [{"instance": "/1", "keyword": "type", "schema": "/$defs/s/type"}]},
+    {"name": "ref-with-annotations", "schema": {"$defs": {"s": {"type": "string"}}, "properties": {"a": {"$ref": "#/$defs/s", "description": "d", "default": "x"}}}, "value": {"a": "y"}, "failures": []},
+    {"name": "ref-at-root-with-defs", "schema": {"$ref": "#/$defs/s", "$defs": {"s": {"type": "string"}}}, "value": 1, "failures": [{"instance": "", "keyword": "type", "schema": "/$defs/s/type"}], "note": "$defs and $schema may sit beside a $ref"},
+    {"name": "ref-escaped-name", "schema": {"$defs": {"a/b": {"type": "string"}}, "properties": {"x": {"$ref": "#/$defs/a~1b"}}}, "value": {"x": 1}, "failures": [{"instance": "/x", "keyword": "type", "schema": "/$defs/a~1b/type"}]},
+    {"name": "ref-shared-twice", "schema": {"$defs": {"pos": {"type": "integer", "minimum": 1}}, "properties": {"a": {"$ref": "#/$defs/pos"}, "b": {"$ref": "#/$defs/pos"}}}, "value": {"a": 0, "b": 0}, "failures": [{"instance": "/a", "keyword": "minimum", "schema": "/$defs/pos/minimum"}, {"instance": "/b", "keyword": "minimum", "schema": "/$defs/pos/minimum"}]},
+    {"name": "default-not-written", "schema": {"type": "object", "properties": {"a": {"type": "integer", "default": 5}}}, "value": {}, "failures": [], "written": {}, "note": "default is used only for node inputs (§4.3)"},
+    {"name": "unreferenced-defs-unused", "schema": {"$defs": {"x": {"type": "integer"}}, "type": "string"}, "value": "a", "failures": []},
+    {"name": "ref-in-additional-properties", "schema": {"$defs": {"s": {"type": "string"}}, "additionalProperties": {"$ref": "#/$defs/s"}}, "value": {"a": "x", "b": 2}, "failures": [{"instance": "/b", "keyword": "type", "schema": "/$defs/s/type"}]}
+  ]
+}

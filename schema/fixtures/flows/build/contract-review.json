@@ -1,0 +1,208 @@
+{
+  "description": "The spec's example (§3.1), from valid/contract-review.flow.json. The tool node's inputs are send_webhook's parameters. The approval puts the level at 1.6.0; its reject and timeout routes, and extract's fallback, follow the edges.",
+  "catalog": [
+    "strata.agent",
+    "strata.tool",
+    "strata.pass"
+  ],
+  "tools": [
+    "webhooks"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "contract-review",
+    "version": "3",
+    "state": {
+      "type": "object",
+      "required": [
+        "contract_text"
+      ],
+      "properties": {
+        "contract_text": {
+          "type": "string"
+        },
+        "extraction": {
+          "type": "object",
+          "properties": {
+            "party": {
+              "type": "string"
+            },
+            "risk": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "value_usd": {
+              "type": "number"
+            }
+          }
+        },
+        "notified": {
+          "type": "boolean"
+        }
+      }
+    },
+    "entry_point": "extract",
+    "nodes": [
+      {
+        "name": "extract",
+        "type": "strata.agent",
+        "config": {
+          "model": "default",
+          "instructions": "Extract the party, the risk level and the contract value.",
+          "max_turns": 4,
+          "output_schema": {
+            "$ref": "#/state/properties/extraction"
+          }
+        },
+        "inputs": {
+          "prompt": {
+            "template": "Contract:\n{{ state.contract_text }}"
+          }
+        },
+        "output": "extraction",
+        "retry": {
+          "max_attempts": 3,
+          "backoff": {
+            "initial_ms": 500,
+            "max_ms": 8000,
+            "jitter": "full"
+          }
+        },
+        "timeout_ms": 60000,
+        "fallback": "manual_review"
+      },
+      {
+        "name": "legal_review",
+        "type": "strata.pass",
+        "interrupt": {
+          "timeout_ms": 604800000,
+          "on_reject": "rejected",
+          "on_timeout": "manual_review",
+          "form": {
+            "type": "object",
+            "properties": {
+              "extraction": {
+                "$ref": "#/state/properties/extraction"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "notify",
+        "type": "strata.tool",
+        "config": {
+          "tool": "send_webhook"
+        },
+        "inputs": {
+          "url": {
+            "value": "https://example.com/hooks/contracts"
+          },
+          "body": {
+            "path": "extraction"
+          }
+        },
+        "output": "notified"
+      },
+      {
+        "name": "manual_review",
+        "type": "strata.pass"
+      },
+      {
+        "name": "rejected",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract",
+        "to": "legal_review",
+        "when": "state.extraction.risk == 'high'"
+      },
+      {
+        "from": "extract",
+        "to": "notify"
+      },
+      {
+        "from": "legal_review",
+        "to": "notify"
+      }
+    ]
+  },
+  "diagnostics": [],
+  "definition": {
+    "schema_version": "1.6.0",
+    "identity": {
+      "id": "contract-review",
+      "version": "3"
+    },
+    "entry_point": "extract",
+    "nodes": [
+      {
+        "name": "extract",
+        "metadata": null
+      },
+      {
+        "name": "legal_review",
+        "metadata": null,
+        "interrupt": {
+          "timeout_ms": 604800000
+        }
+      },
+      {
+        "name": "notify",
+        "metadata": null
+      },
+      {
+        "name": "manual_review",
+        "metadata": null
+      },
+      {
+        "name": "rejected",
+        "metadata": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract",
+        "to": "legal_review",
+        "guarded": true,
+        "condition": null
+      },
+      {
+        "from": "extract",
+        "to": "notify",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "legal_review",
+        "to": "notify",
+        "guarded": false,
+        "condition": null
+      },
+      {
+        "from": "extract",
+        "to": "manual_review",
+        "guarded": true,
+        "condition": "on_failure"
+      },
+      {
+        "from": "legal_review",
+        "to": "rejected",
+        "guarded": true,
+        "condition": "on_reject"
+      },
+      {
+        "from": "legal_review",
+        "to": "manual_review",
+        "guarded": true,
+        "condition": "on_timeout"
+      }
+    ]
+  }
+}

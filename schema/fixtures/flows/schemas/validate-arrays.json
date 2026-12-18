@@ -1,0 +1,15 @@
+{
+  "description": "items, minItems and maxItems.",
+  "cases": [
+    {"name": "items-pass", "schema": {"type": "array", "items": {"type": "integer"}}, "value": [1, 2], "failures": [], "written": [1, 2]},
+    {"name": "items-empty", "schema": {"items": {"type": "integer"}}, "value": [], "failures": []},
+    {"name": "items-fail", "schema": {"items": {"type": "integer"}}, "value": [1, "a", 3], "failures": [{"instance": "/1", "keyword": "type", "schema": "/items/type"}]},
+    {"name": "items-nested", "schema": {"items": {"type": "array", "items": {"type": "string"}}}, "value": [["a"], [1]], "failures": [{"instance": "/1/0", "keyword": "type", "schema": "/items/items/type"}]},
+    {"name": "items-ignores-non-array", "schema": {"items": {"type": "string"}}, "value": "x", "failures": []},
+    {"name": "min-items", "schema": {"minItems": 1}, "value": [], "failures": [{"instance": "", "keyword": "minItems", "schema": "/minItems"}]},
+    {"name": "max-items", "schema": {"maxItems": 2}, "value": [1, 2, 3], "failures": [{"instance": "", "keyword": "maxItems", "schema": "/maxItems"}]},
+    {"name": "max-items-equal", "schema": {"maxItems": 2}, "value": [1, 2], "failures": []},
+    {"name": "count-and-items", "schema": {"minItems": 3, "items": {"type": "integer"}}, "value": ["a"], "failures": [{"instance": "", "keyword": "minItems", "schema": "/minItems"}, {"instance": "/0", "keyword": "type", "schema": "/items/type"}], "note": "a parent's pointer before its children's"},
+    {"name": "index-order-numeric", "schema": {"items": {"type": "string"}}, "value": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failures": [{"instance": "/0", "keyword": "type", "schema": "/items/type"}, {"instance": "/1", "keyword": "type", "schema": "/items/type"}, {"instance": "/2", "keyword": "type", "schema": "/items/type"}, {"instance": "/3", "keyword": "type", "schema": "/items/type"}, {"instance": "/4", "keyword": "type", "schema": "/items/type"}, {"instance": "/5", "keyword": "type", "schema": "/items/type"}, {"instance": "/6", "keyword": "type", "schema": "/items/type"}, {"instance": "/7", "keyword": "type", "schema": "/items/type"}, {"instance": "/8", "keyword": "type", "schema": "/items/type"}, {"instance": "/9", "keyword": "type", "schema": "/items/type"}, {"instance": "/10", "keyword": "type", "schema": "/items/type"}], "note": "/2 before /10: indexes compare as numbers"}
+  ]
+}

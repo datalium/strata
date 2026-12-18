@@ -1,0 +1,36 @@
+[
+  {
+    "name": "check_stock",
+    "description": "How many of a SKU a warehouse holds.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string"
+        },
+        "warehouse_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sku"
+      ]
+    }
+  },
+  {
+    "name": "find_sku",
+    "description": "Finds SKUs by a pattern. Its parameters use pattern, which the subset refuses.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "pattern": "^[A-Z]"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  }
+]

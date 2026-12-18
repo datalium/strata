@@ -1,0 +1,64 @@
+{
+  "description": "Each property an `interrupt.form` declares must be a top-level property of the state, and fit it.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "extraction": {
+          "type": "object",
+          "properties": {
+            "risk": {
+              "type": "string"
+            }
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "review",
+        "type": "strata.pass",
+        "interrupt": {
+          "form": {
+            "type": "object",
+            "properties": {
+              "extraction": {
+                "type": "object",
+                "properties": {
+                  "risk": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "notes": {
+                "type": "string"
+              },
+              "comment": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "edges": []
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/interrupt/form/properties/comment"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/0/interrupt/form/properties/extraction"
+    }
+  ]
+}

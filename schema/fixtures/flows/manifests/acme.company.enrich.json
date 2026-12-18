@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "type": "acme.company.enrich",
+  "title": "Company enrichment",
+  "description": "Looks a company up by its domain and returns its profile. The node type of the batch-enrichment fixture's map template.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "source": { "type": "string", "enum": ["clearbit", "internal"] } }
+  },
+  "inputs": {
+    "domain": { "type": "string", "minLength": 1 },
+    "region": { "type": "string" }
+  },
+  "required_inputs": ["domain"],
+  "output": {
+    "type": "object",
+    "required": ["domain"],
+    "properties": {
+      "domain": { "type": "string", "minLength": 1 },
+      "name": { "type": ["string", "null"] },
+      "employees": { "type": "integer", "minimum": 0 }
+    }
+  },
+  "streams": false,
+  "metadata": { "category": "CRM" }
+}

@@ -1,0 +1,114 @@
+{
+  "description": "Every place a flow file holds a schema: a `$defs` entry (a cycle, reported at its `$ref`), a config value the type takes as a schema (`output_schema`), an `interrupt.form`, and an inline flow's state.",
+  "catalog": [
+    "strata.agent",
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "verdict": {
+          "type": "object"
+        },
+        "tree": {
+          "$ref": "#/$defs/node"
+        }
+      }
+    },
+    "$defs": {
+      "node": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "review",
+        "type": "strata.agent",
+        "config": {
+          "model": "default",
+          "output_schema": {
+            "type": "object",
+            "anyOf": [
+              {
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "prompt": {
+            "template": "Review {{ state.doc }}"
+          }
+        },
+        "output": "verdict",
+        "interrupt": {
+          "form": {
+            "type": "object",
+            "not": {
+              "required": [
+                "doc"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "finish",
+        "kind": "subflow",
+        "flow": {
+          "state": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string",
+                "minLength": -1
+              }
+            }
+          },
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": []
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "review",
+        "to": "finish"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/$defs/node/properties/next/$ref"
+    },
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/nodes/0/config/output_schema/anyOf"
+    },
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/nodes/0/interrupt/form/not"
+    },
+    {
+      "code": "STRATA_ERR_SCHEMA_UNSUPPORTED",
+      "pointer": "/nodes/1/flow/state/properties/a/minLength"
+    }
+  ]
+}

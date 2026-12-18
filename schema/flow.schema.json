@@ -1,0 +1,489 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.datalium.dev/strata/flow.schema.json",
+	"title": "Strata Flow",
+	"description": "A flow file (STRATA-SPEC-007): the source a person or a tool writes, from which the flows package in each engine builds an ordinary StateGraph. This schema checks the file's structure (STRATA_ERR_FLOW_SCHEMA). The flows layer checks the rest (STRATA-SPEC-007 §4.1): the JSON Schema subset in every `state`, `$defs` entry, `interrupt.form` and schema-valued `config` property such as `output_schema` (§4.2), node types and their config, bindings and their types, expressions (§3.7), output conflicts, sub-flow references and the existing topology checks. Strata implements these checks itself in both engines; this file is the published contract for editors, tools and documentation.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema_version", "id", "state", "nodes", "edges"],
+	"properties": {
+		"schema_version": {
+			"type": "string",
+			"enum": ["1.0.0"],
+			"description": "The flow file format's version. A reader refuses a version it doesn't know (STRATA-SPEC-005)."
+		},
+		"id": {
+			"$ref": "#/$defs/name",
+			"description": "The flow's id: the graph identity's GraphId (FR-SG-13). An inline flow inside it (a map's template, an inline sub-flow) gets the id `<this id>/<node name>`, so `/` is not allowed here."
+		},
+		"version": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Free text, compared exactly: the graph identity's GraphVersion. Inline flows inside this one carry the same version."
+		},
+		"state": {
+			"$ref": "#/$defs/jsonSchema",
+			"description": "The JSON Schema of the flow's state, in the subset of STRATA-SPEC-007 §4.2. Its root must be an object schema."
+		},
+		"entry_point": {
+			"$ref": "#/$defs/name",
+			"description": "The first node. Defaults to the first node in `nodes`."
+		},
+		"nodes": {
+			"type": "array",
+			"items": { "$ref": "#/$defs/node" },
+			"description": "The nodes, in order. Order matters only for the default entry point."
+		},
+		"edges": {
+			"type": "array",
+			"items": { "$ref": "#/$defs/edge" },
+			"description": "The edges. A node's outgoing edges are tried in the order listed (STRATA-SPEC-007 §3.5)."
+		},
+		"metadata": { "$ref": "#/$defs/metadata" },
+		"$defs": {
+			"type": "object",
+			"additionalProperties": { "$ref": "#/$defs/jsonSchema" },
+			"description": "Named schemas that the flow's other schemas share, as `{ \"$ref\": \"#/$defs/<name>\" }` (STRATA-SPEC-007 §4.2)."
+		}
+	},
+	"$defs": {
+		"name": {
+			"type": "string",
+			"pattern": "^[^/]*[^/\\s][^/]*$",
+			"description": "A node name or a flow id: not blank, no `/` (STRATA_ERR_INVALID_NAME)."
+		},
+		"path": {
+			"type": "string",
+			"pattern": "^[^.]+(\\.[^.]+)*$",
+			"description": "A state path: dot-separated property names (`extraction.party`), relative to the state, with no array indexes (STRATA-SPEC-007 §3.4)."
+		},
+		"expression": {
+			"type": "string",
+			"minLength": 1,
+			"description": "An expression in the CEL subset of STRATA-SPEC-007 §3.7. Its length limit (4,096 code points) is checked with the expression (STRATA_ERR_EXPRESSION), not by this file."
+		},
+		"jsonSchema": {
+			"type": "object",
+			"description": "A JSON Schema in the subset of STRATA-SPEC-007 §4.2. Its keywords are checked by the flows layer (STRATA_ERR_SCHEMA_UNSUPPORTED), not by this file."
+		},
+		"metadata": {
+			"type": "object",
+			"additionalProperties": { "type": "string" },
+			"propertyNames": { "minLength": 1, "not": { "pattern": "^strata\\." } },
+			"description": "String-to-string, description only (FR-XL-04). Keys are not empty, as the engines' `SetNodeMetadata` requires, and keys starting with `strata.` are reserved."
+		},
+		"positiveMs": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 9223372036854775807,
+			"description": "A duration in milliseconds, at least 1."
+		},
+		"binding": {
+			"description": "How a value reaches a node input (STRATA-SPEC-007 §3.4). Exactly one kind.",
+			"oneOf": [
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["path"],
+					"properties": { "path": { "$ref": "#/$defs/path" } }
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["value"],
+					"properties": { "value": true }
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["template"],
+					"properties": {
+						"template": {
+							"type": "string",
+							"maxLength": 65536,
+							"description": "Text; each `{{ … }}` is an expression (§3.7), turned into text."
+						}
+					}
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["expr"],
+					"properties": { "expr": { "$ref": "#/$defs/expression" } }
+				}
+			]
+		},
+		"staticBinding": {
+			"description": "A binding that can't fail at run time: a literal `value`, or a `path` whose every step the flows layer checks is a required, non-null property (STRATA-SPEC-007 §4.1, check 7). Used where the engine's callback can't fail: a map's and a sub-flow's `inputs`, and a map's `items`.",
+			"oneOf": [
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["path"],
+					"properties": { "path": { "$ref": "#/$defs/path" } }
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["value"],
+					"properties": { "value": true }
+				}
+			]
+		},
+		"inputs": {
+			"type": "object",
+			"additionalProperties": { "$ref": "#/$defs/binding" },
+			"description": "Input name → binding."
+		},
+		"staticInputs": {
+			"type": "object",
+			"additionalProperties": { "$ref": "#/$defs/staticBinding" },
+			"description": "Child state property → static binding, evaluated against the parent's state."
+		},
+		"retry": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["max_attempts"],
+			"description": "The node's retry policy (FR-ER-01). Transient failures are retried; fatal ones are not.",
+			"properties": {
+				"max_attempts": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 4294967296,
+					"description": "Attempts in all, the first included. The engine's `max_retries` is this minus one."
+				},
+				"backoff": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["initial_ms", "max_ms"],
+					"description": "The wait before each retry (design/25). Without it, retries start at once.",
+					"properties": {
+						"initial_ms": { "$ref": "#/$defs/positiveMs" },
+						"max_ms": { "$ref": "#/$defs/positiveMs" },
+						"jitter": {
+							"type": "string",
+							"enum": ["full", "equal", "none"],
+							"default": "full",
+							"description": "The engine's BackoffJitter."
+						}
+					}
+				}
+			}
+		},
+		"join": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["policy"],
+			"description": "When a parallel group or a map is done (design/26). Without it: `all`, `fail_group`.",
+			"properties": {
+				"policy": {
+					"type": "string",
+					"enum": ["all", "first_success", "first_matching", "quorum"]
+				},
+				"count": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "For `quorum` only: how many must succeed."
+				},
+				"when": {
+					"$ref": "#/$defs/expression",
+					"description": "For `first_matching` only: the predicate, evaluated against a branch's (or item's) resulting state. An expression error counts as false (STRATA-SPEC-007 §3.5)."
+				},
+				"partial": {
+					"type": "string",
+					"enum": ["fail_group", "keep_succeeded"],
+					"default": "fail_group",
+					"description": "What a join that can no longer be met does."
+				}
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "policy": { "const": "quorum" } } },
+					"then": { "required": ["count"] },
+					"else": { "not": { "required": ["count"] } }
+				},
+				{
+					"if": {
+						"properties": {
+							"policy": { "const": "first_matching" }
+						}
+					},
+					"then": { "required": ["when"] },
+					"else": { "not": { "required": ["when"] } }
+				}
+			]
+		},
+		"interrupt": {
+			"type": "object",
+			"additionalProperties": false,
+			"description": "Makes the node an interrupt boundary: the run freezes after it until a person answers (FR-HITL-01). `{}` is a plain boundary.",
+			"properties": {
+				"timeout_ms": { "$ref": "#/$defs/positiveMs" },
+				"on_reject": {
+					"$ref": "#/$defs/name",
+					"description": "The route a rejection takes."
+				},
+				"on_timeout": {
+					"$ref": "#/$defs/name",
+					"description": "The route a timeout takes. Needs `timeout_ms`."
+				},
+				"form": {
+					"$ref": "#/$defs/jsonSchema",
+					"description": "The part of the state a reviewer may change, checked against a signal's overrides before a resume (STRATA-SPEC-007 §5.4)."
+				}
+			},
+			"dependentRequired": { "on_timeout": ["timeout_ms"] }
+		},
+		"nodeType": {
+			"type": "string",
+			"pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)+$",
+			"description": "A node type in the catalog: lowercase, dot-separated, at least two segments. `strata.*` is reserved for built-in types; others use a reverse-domain or package prefix (`acme.crm.lookup`)."
+		},
+		"typedNode": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "type"],
+			"properties": {
+				"name": { "$ref": "#/$defs/name" },
+				"type": { "$ref": "#/$defs/nodeType" },
+				"config": {
+					"type": "object",
+					"description": "Checked against the type's config_schema. Defaults to {}."
+				},
+				"inputs": { "$ref": "#/$defs/inputs" },
+				"output": {
+					"$ref": "#/$defs/path",
+					"description": "Where the node's result is written. Without it, nothing is written."
+				},
+				"retry": { "$ref": "#/$defs/retry" },
+				"timeout_ms": {
+					"$ref": "#/$defs/positiveMs",
+					"description": "Each attempt's timeout; a timeout is a transient failure."
+				},
+				"fallback": {
+					"$ref": "#/$defs/name",
+					"description": "The node to run when this one gives up."
+				},
+				"interrupt": { "$ref": "#/$defs/interrupt" },
+				"metadata": { "$ref": "#/$defs/metadata" }
+			}
+		},
+		"branch": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "type"],
+			"description": "One branch of a parallel group: a typed node with no edges, retry, timeout, fallback or interrupt of its own (the group has them).",
+			"properties": {
+				"name": { "$ref": "#/$defs/name" },
+				"type": { "$ref": "#/$defs/nodeType" },
+				"config": { "type": "object" },
+				"inputs": { "$ref": "#/$defs/inputs" },
+				"output": { "$ref": "#/$defs/path" },
+				"metadata": { "$ref": "#/$defs/metadata" }
+			}
+		},
+		"parallelGroup": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "kind", "branches"],
+			"properties": {
+				"name": { "$ref": "#/$defs/name" },
+				"kind": { "const": "parallel_group" },
+				"branches": {
+					"type": "array",
+					"items": { "$ref": "#/$defs/branch" }
+				},
+				"join": { "$ref": "#/$defs/join" },
+				"concurrency": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "At most this many branches at once. Default: all."
+				},
+				"branch_timeout_ms": { "$ref": "#/$defs/positiveMs" },
+				"cancel_siblings_on_failure": { "type": "boolean" },
+				"timeout_ms": {
+					"$ref": "#/$defs/positiveMs",
+					"description": "The whole group's timeout."
+				},
+				"retry": { "$ref": "#/$defs/retry" },
+				"fallback": { "$ref": "#/$defs/name" },
+				"metadata": { "$ref": "#/$defs/metadata" }
+			}
+		},
+		"inlineFlow": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["nodes", "edges"],
+			"description": "A flow inside a node: a map's template or an inline sub-flow. Its identity is derived: id `<parent id>/<node name>`, the parent's version.",
+			"properties": {
+				"state": {
+					"$ref": "#/$defs/jsonSchema",
+					"description": "Its state's schema. In a map's template, `item` and `index` are added and may not be declared."
+				},
+				"entry_point": { "$ref": "#/$defs/name" },
+				"nodes": {
+					"type": "array",
+					"items": { "$ref": "#/$defs/node" }
+				},
+				"edges": {
+					"type": "array",
+					"items": { "$ref": "#/$defs/edge" }
+				},
+				"metadata": { "$ref": "#/$defs/metadata" }
+			}
+		},
+		"map": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "kind", "items", "flow", "output"],
+			"description": "Runs `flow` once per item of an array (design/27). Each item's key is its index, as text.",
+			"properties": {
+				"name": { "$ref": "#/$defs/name" },
+				"kind": { "const": "map" },
+				"items": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["path"],
+					"properties": { "path": { "$ref": "#/$defs/path" } },
+					"description": "A path to an array whose every step is a required, non-null property."
+				},
+				"flow": { "$ref": "#/$defs/inlineFlow" },
+				"inputs": {
+					"$ref": "#/$defs/staticInputs",
+					"description": "Values from the parent's state, written into each item's state beside `item` and `index`."
+				},
+				"output": {
+					"$ref": "#/$defs/path",
+					"description": "Where the array of results is written, in item order."
+				},
+				"result": {
+					"$ref": "#/$defs/path",
+					"description": "The path in an item's final state whose value is its result. Default: the whole final state."
+				},
+				"join": { "$ref": "#/$defs/join" },
+				"concurrency": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "At most this many items at once. Default: the engine's (8)."
+				},
+				"max_items": { "type": "integer", "minimum": 1 },
+				"item_timeout_ms": { "$ref": "#/$defs/positiveMs" },
+				"cancel_siblings_on_failure": { "type": "boolean" },
+				"timeout_ms": { "$ref": "#/$defs/positiveMs" },
+				"retry": { "$ref": "#/$defs/retry" },
+				"fallback": { "$ref": "#/$defs/name" },
+				"metadata": { "$ref": "#/$defs/metadata" }
+			}
+		},
+		"flowRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["ref"],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["id", "version"],
+					"properties": {
+						"id": { "$ref": "#/$defs/name" },
+						"version": { "type": "string", "minLength": 1 }
+					},
+					"description": "A flow the host's resolver supplies (STRATA_ERR_UNRESOLVED_FLOW), at an exact version, so a parent rebuilt for recovery gets the same child (STRATA-SPEC-007 §3.3)."
+				}
+			}
+		},
+		"subflow": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "kind", "flow"],
+			"properties": {
+				"name": { "$ref": "#/$defs/name" },
+				"kind": { "const": "subflow" },
+				"flow": {
+					"oneOf": [
+						{ "$ref": "#/$defs/inlineFlow" },
+						{ "$ref": "#/$defs/flowRef" }
+					]
+				},
+				"inputs": {
+					"$ref": "#/$defs/staticInputs",
+					"description": "The child's initial state, from the parent's."
+				},
+				"output": {
+					"$ref": "#/$defs/path",
+					"description": "Where the child's result is written. Without it, nothing is written."
+				},
+				"result": {
+					"$ref": "#/$defs/path",
+					"description": "The path in the child's final state whose value is its result. Default: the whole final state."
+				},
+				"timeout_ms": { "$ref": "#/$defs/positiveMs" },
+				"retry": { "$ref": "#/$defs/retry" },
+				"fallback": { "$ref": "#/$defs/name" },
+				"metadata": { "$ref": "#/$defs/metadata" }
+			},
+			"dependentRequired": { "result": ["output"] }
+		},
+		"wait": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "kind", "wait"],
+			"description": "A node after which the run freezes until an event or a timer (design/29).",
+			"properties": {
+				"name": { "$ref": "#/$defs/name" },
+				"kind": { "const": "wait" },
+				"wait": {
+					"oneOf": [
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["event_type"],
+							"properties": {
+								"event_type": {
+									"type": "string",
+									"minLength": 1
+								},
+								"timeout_ms": { "$ref": "#/$defs/positiveMs" },
+								"on_timeout": { "$ref": "#/$defs/name" }
+							},
+							"dependentRequired": {
+								"on_timeout": ["timeout_ms"]
+							}
+						},
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["delay_ms"],
+							"properties": {
+								"delay_ms": { "$ref": "#/$defs/positiveMs" }
+							}
+						}
+					]
+				},
+				"metadata": { "$ref": "#/$defs/metadata" }
+			}
+		},
+		"node": {
+			"oneOf": [
+				{ "$ref": "#/$defs/typedNode" },
+				{ "$ref": "#/$defs/parallelGroup" },
+				{ "$ref": "#/$defs/map" },
+				{ "$ref": "#/$defs/subflow" },
+				{ "$ref": "#/$defs/wait" }
+			]
+		},
+		"edge": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["from", "to"],
+			"properties": {
+				"from": { "$ref": "#/$defs/name" },
+				"to": { "$ref": "#/$defs/name" },
+				"when": {
+					"$ref": "#/$defs/expression",
+					"description": "A boolean expression on the state `from` produced. Without it, the edge always matches."
+				}
+			}
+		}
+	}
+}

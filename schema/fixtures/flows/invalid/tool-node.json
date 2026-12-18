@@ -1,0 +1,118 @@
+{
+  "description": "strata.tool takes its inputs from its tool's parameters: each property is an input, and the required ones must be bound. A tool name the catalog doesn't have fails the config at config/tool, and the node then has no signature; so does an agent's tool name, at its place in config/tools.",
+  "catalog": [
+    "strata.tool",
+    "strata.agent",
+    "strata.pass"
+  ],
+  "tools": [
+    "inventory"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string"
+        },
+        "count": {
+          "type": "string"
+        },
+        "stock": {
+          "type": "object"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "name": "lookup",
+        "type": "strata.tool",
+        "config": {
+          "tool": "check_stok"
+        },
+        "inputs": {
+          "sku": {
+            "path": "sku"
+          },
+          "colour": {
+            "value": "red"
+          }
+        }
+      },
+      {
+        "name": "stock",
+        "type": "strata.tool",
+        "config": {
+          "tool": "check_stock"
+        },
+        "inputs": {
+          "warehouse_id": {
+            "path": "count"
+          },
+          "colour": {
+            "value": "red"
+          }
+        },
+        "output": "stock"
+      },
+      {
+        "name": "agent",
+        "type": "strata.agent",
+        "config": {
+          "model": "default",
+          "tools": [
+            "check_stock",
+            "restock"
+          ]
+        },
+        "inputs": {
+          "prompt": {
+            "template": "Restock {{ state.sku }}"
+          }
+        }
+      },
+      {
+        "name": "done",
+        "type": "strata.pass"
+      }
+    ],
+    "edges": [
+      {
+        "from": "lookup",
+        "to": "stock"
+      },
+      {
+        "from": "stock",
+        "to": "agent"
+      },
+      {
+        "from": "agent",
+        "to": "done"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/0/config/tool"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/1/inputs/colour"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_MISSING",
+      "pointer": "/nodes/1/inputs/sku"
+    },
+    {
+      "code": "STRATA_ERR_BINDING_TYPE",
+      "pointer": "/nodes/1/inputs/warehouse_id"
+    },
+    {
+      "code": "STRATA_ERR_NODE_CONFIG",
+      "pointer": "/nodes/2/config/tools/1"
+    }
+  ]
+}

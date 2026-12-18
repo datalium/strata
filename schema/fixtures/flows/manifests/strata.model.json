@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "type": "strata.model",
+  "title": "Model call",
+  "description": "One model call through a named model or model route (FR-AI-01, FR-AI-03). Its output schema is its config's output_schema, for a structured answer; without one, its answer is text.",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "model"
+    ],
+    "properties": {
+      "model": {
+        "type": "string",
+        "minLength": 1,
+        "description": "A named model or model route the host supplies."
+      },
+      "instructions": {
+        "type": "string",
+        "description": "The system prompt."
+      },
+      "max_tokens": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "temperature": {
+        "type": "number",
+        "minimum": 0
+      },
+      "output_schema": {
+        "type": "object"
+      }
+    }
+  },
+  "inputs": {
+    "prompt": {
+      "type": "string"
+    }
+  },
+  "required_inputs": [
+    "prompt"
+  ],
+  "output": {
+    "from_config": "output_schema",
+    "otherwise": {
+      "type": "string"
+    }
+  },
+  "streams": true
+}

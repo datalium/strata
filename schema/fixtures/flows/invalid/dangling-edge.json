@@ -1,0 +1,112 @@
+{
+  "description": "Names that dangle, each at the name: edge ends (both, when both dangle), a fallback, a reject route, a wait's timeout route, and an inline flow's edge to a node of its parent (a node at another level). The dangling edges and routes are left out of check 12, which finds nothing else.",
+  "catalog": [
+    "strata.pass"
+  ],
+  "flow": {
+    "schema_version": "1.0.0",
+    "id": "diagnostics",
+    "state": {
+      "type": "object"
+    },
+    "nodes": [
+      {
+        "name": "start",
+        "type": "strata.pass",
+        "fallback": "recover",
+        "interrupt": {
+          "on_reject": "rejected",
+          "timeout_ms": 1000,
+          "on_timeout": "late"
+        }
+      },
+      {
+        "name": "late",
+        "type": "strata.pass"
+      },
+      {
+        "name": "hold",
+        "kind": "wait",
+        "wait": {
+          "event_type": "ack",
+          "timeout_ms": 10,
+          "on_timeout": "remind"
+        }
+      },
+      {
+        "name": "inner",
+        "kind": "subflow",
+        "flow": {
+          "nodes": [
+            {
+              "name": "s",
+              "type": "strata.pass"
+            }
+          ],
+          "edges": [
+            {
+              "from": "s",
+              "to": "hold"
+            }
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "start",
+        "to": "hold"
+      },
+      {
+        "from": "hold",
+        "to": "inner"
+      },
+      {
+        "from": "ghost",
+        "to": "inner"
+      },
+      {
+        "from": "inner",
+        "to": "nowhere"
+      },
+      {
+        "from": "ghost",
+        "to": "nowhere"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/edges/2/from"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/edges/3/to"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/edges/4/from"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/edges/4/to"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/nodes/0/fallback"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/nodes/0/interrupt/on_reject"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/nodes/2/wait/on_timeout"
+    },
+    {
+      "code": "STRATA_ERR_DANGLING_EDGE",
+      "pointer": "/nodes/3/flow/edges/0/to"
+    }
+  ]
+}
